@@ -1,0 +1,53 @@
+use crate::process::{self, Exit};
+use serde::Deserialize;
+use std::{collections::VecDeque, path::Path, process::Command, sync::atomic::AtomicBool, time::Duration};
+
+const LIMIT: usize = 64 * 1024;
+
+const PREAMBLE: &str = r#"export -n WELL_COMMAND
+command -v direnv >/dev/null && eval "$(DIRENV_LOG_FORMAT= direnv export bash)"
+eval "$WELL_COMMAND""#;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Args {
+    command: String,
+    #[serde(rename = "timeoutMs")]
+    timeout_ms: Option<u64>,
+}
+
+pub fn run(arguments: &str, cwd: &Path, cancel: &AtomicBool, mut live: impl FnMut(&str)) -> String {
+    let args: Args = match serde_json::from_str(arguments) {
+        Ok(args) => args,
+        Err(e) => return format!("[invalid arguments: {e}]"),
+    };
+    let timeout = args.timeout_ms.unwrap_or(120_000);
+    let mut bash = Command::new("bash");
+    bash.args(["-c", PREAMBLE]).current_dir(cwd).env("WELL_COMMAND", &args.command);
+    bash.envs([("TERM", "dumb"), ("NO_COLOR", "1")]);
+    let (mut head, mut tail, mut total) = (vec![], VecDeque::new(), 0);
+    let exit = process::run(&mut bash, None, Duration::from_millis(timeout), cancel, |_, bytes| {
+        if total < LIMIT {
+            live(&String::from_utf8_lossy(&bytes[..bytes.len().min(LIMIT - total)]));
+        }
+        total += bytes.len();
+        let n = bytes.len().min(LIMIT / 2 - head.len());
+        head.extend_from_slice(&bytes[..n]);
+        tail.extend(&bytes[n..]);
+        tail.drain(..tail.len().saturating_sub(LIMIT / 2));
+        Ok(())
+    });
+    let mut text = String::from_utf8_lossy(&head).into_owned();
+    if total > LIMIT {
+        text.push_str(&format!("\n[… {} bytes omitted …]\n", total - LIMIT));
+    }
+    text.push_str(&String::from_utf8_lossy(tail.make_contiguous()));
+    match exit {
+        Ok(Exit::Code(0)) => {}
+        Ok(Exit::Code(code)) => text.push_str(&format!("\n[exit {code}]")),
+        Ok(Exit::TimedOut) => text.push_str(&format!("\n[timed out after {timeout} ms; process group killed]")),
+        Ok(Exit::Cancelled) => text.push_str("\n[cancelled by user; process group killed]"),
+        Err(e) => text.push_str(&format!("\n[error: {e}]")),
+    }
+    text
+}

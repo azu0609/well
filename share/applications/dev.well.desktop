@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=well
+Comment=An agent per window
+Exec=well %F
+Icon=utilities-terminal
+Terminal=false
+MimeType=application/x-well;
+Categories=Development;
+StartupNotify=true
+DBusActivatable=false

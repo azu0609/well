@@ -1,5 +1,5 @@
 {
-  description = "well — the desktop is the agent harness";
+  description = "well — a session is a file, an agent is a process";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   inputs.treefmt-nix = {
@@ -47,21 +47,15 @@
               ];
             };
             cargoLock.lockFile = ./Cargo.lock;
-            nativeBuildInputs = with pkgs; [
-              pkg-config
-              wrapGAppsHook4
-            ];
-            buildInputs = [ pkgs.gtk4 ];
+            nativeBuildInputs = [ pkgs.makeWrapper ];
             postInstall = ''
               cp -r share $out/
-            '';
-            preFixup = ''
-              gappsWrapperArgs+=(--prefix PATH : ${
+              wrapProgram $out/bin/well --prefix PATH : ${
                 pkgs.lib.makeBinPath [
                   pkgs.bash
                   pkgs.curl
                 ]
-              })
+              }
             '';
           };
         }
@@ -79,8 +73,6 @@
               rustc
               rust-analyzer
               clippy
-              pkg-config
-              gtk4
               bash
               curl
               treefmt.${system}.config.build.wrapper

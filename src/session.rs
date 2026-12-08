@@ -1,6 +1,11 @@
 use crate::Result;
 use serde_json::{Value, json};
-use std::{collections::HashSet, fs, io::Write, path::Path};
+use std::{
+    collections::HashSet,
+    fs::{self, File, TryLockError},
+    io::Write,
+    path::Path,
+};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind {
@@ -32,6 +37,15 @@ pub fn append(path: &Path, item: &Value) -> Result<()> {
     Ok(file.sync_data()?)
 }
 
+pub fn lock(path: &Path) -> Result<Option<File>> {
+    let file = File::open(path)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(e)) => Err(e.into()),
+    }
+}
+
 pub fn user(text: &str) -> Value {
     json!({"role": "user", "content": text})
 }
@@ -40,13 +54,40 @@ pub fn output(call: &Value, text: &str) -> Value {
     json!({"type": "function_call_output", "call_id": call["call_id"], "output": text})
 }
 
-pub fn next(items: &[Value]) -> Next {
+pub fn pending(items: &[Value]) -> Vec<Value> {
     let answered: HashSet<_> =
         items.iter().filter(|item| item["type"] == "function_call_output").map(|item| &item["call_id"]).collect();
-    if let Some(call) =
-        items.iter().find(|item| item["type"] == "function_call" && !answered.contains(&item["call_id"]))
-    {
-        return Next::Call(call.clone());
+    items
+        .iter()
+        .filter(|item| item["type"] == "function_call" && !answered.contains(&item["call_id"]))
+        .cloned()
+        .collect()
+}
+
+pub fn input(items: &[Value]) -> Vec<&Value> {
+    let (mut input, mut held, mut open) = (vec![], vec![], HashSet::new());
+    for item in items {
+        match item["type"].as_str() {
+            Some("function_call") => _ = open.insert(&item["call_id"]),
+            Some("function_call_output") => _ = open.remove(&item["call_id"]),
+            _ => {}
+        }
+        if item["role"] == "user" && !open.is_empty() {
+            held.push(item);
+        } else {
+            input.push(item);
+        }
+        if open.is_empty() {
+            input.append(&mut held);
+        }
+    }
+    input.extend(held);
+    input
+}
+
+pub fn next(items: &[Value]) -> Next {
+    if let Some(call) = pending(items).into_iter().next() {
+        return Next::Call(call);
     }
     match items.last() {
         Some(item) if item["role"] == "user" || item["type"] == "function_call_output" => Next::Reply,

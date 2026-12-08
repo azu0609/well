@@ -16,14 +16,15 @@ struct Args {
     timeout_ms: Option<u64>,
 }
 
-pub fn run(arguments: &str, cwd: &Path, cancel: &AtomicBool, mut live: impl FnMut(&str)) -> String {
+pub fn run(arguments: &str, session: &Path, cancel: &AtomicBool, mut live: impl FnMut(&str)) -> String {
     let args: Args = match serde_json::from_str(arguments) {
         Ok(args) => args,
         Err(e) => return format!("[invalid arguments: {e}]"),
     };
     let timeout = args.timeout_ms.unwrap_or(120_000);
     let mut bash = Command::new("bash");
-    bash.args(["-c", PREAMBLE]).current_dir(cwd).env("WELL_COMMAND", &args.command);
+    bash.args(["-c", PREAMBLE]).current_dir(session.parent().unwrap());
+    bash.env("WELL_COMMAND", &args.command).env("WELL_SESSION", session);
     bash.envs([("TERM", "dumb"), ("NO_COLOR", "1")]);
     let (mut head, mut tail, mut total) = (vec![], VecDeque::new(), 0);
     let exit = process::run(&mut bash, None, Duration::from_millis(timeout), cancel, |_, bytes| {

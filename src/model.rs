@@ -11,7 +11,7 @@ pub enum Live {
     Text(String),
 }
 
-fn var(name: &str) -> Result<Option<String>> {
+pub fn var(name: &str) -> Result<Option<String>> {
     for name in [format!("WELL_{name}"), format!("OPENAI_{name}")] {
         if let Some(value) = env::var(&name).ok().filter(|value| !value.is_empty()) {
             return Ok(Some(value));
@@ -27,7 +27,7 @@ fn var(name: &str) -> Result<Option<String>> {
 fn body(items: &[Value], instructions: &str) -> Result<Value> {
     let mut body = json!({
         "model": var("MODEL")?.ok_or("WELL_MODEL is not set")?,
-        "instructions": instructions, "input": items,
+        "instructions": instructions, "input": session::input(items),
         "stream": true, "store": false, "include": ["reasoning.encrypted_content"],
         "reasoning": {"summary": "auto"}, "parallel_tool_calls": true,
         "tools": [{"type": "function", "name": "bash", "strict": false,

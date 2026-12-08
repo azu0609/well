@@ -24,6 +24,26 @@ fn kill(group: i32) {
     }
 }
 
+pub static SIGNALED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn flag(_: libc::c_int) {
+    SIGNALED.store(true, Ordering::Relaxed);
+}
+
+extern "C" fn shrug(_: libc::c_int) {}
+
+// Shrugged signals are caught rather than ignored so that children get their defaults back on exec.
+pub fn trap(stopping: &[libc::c_int], shrugged: &[libc::c_int]) {
+    let handlers: [(_, extern "C" fn(libc::c_int)); 2] = [(stopping, flag), (shrugged, shrug)];
+    for (signals, handler) in handlers {
+        for &signal in signals {
+            unsafe {
+                libc::signal(signal, handler as libc::sighandler_t);
+            }
+        }
+    }
+}
+
 pub enum Exit {
     Code(i32),
     TimedOut,

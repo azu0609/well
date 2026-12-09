@@ -32,32 +32,61 @@
         system:
         let
           pkgs = pkgsFor system;
+          inherit (pkgs.lib) makeBinPath;
         in
-        {
-          default = pkgs.rustPlatform.buildRustPackage {
+        rec {
+          well = pkgs.rustPlatform.buildRustPackage {
             pname = "well";
             version = "0.1.0";
             src = pkgs.lib.fileset.toSource {
               root = ./.;
               fileset = pkgs.lib.fileset.unions [
-                ./src
-                ./share
+                ./crates
+                ./doc
                 ./Cargo.toml
                 ./Cargo.lock
               ];
             };
             cargoLock.lockFile = ./Cargo.lock;
-            nativeBuildInputs = [ pkgs.makeWrapper ];
+            nativeBuildInputs = with pkgs; [
+              makeWrapper
+              scdoc
+              installShellFiles
+            ];
             postInstall = ''
-              cp -r share $out/
-              wrapProgram $out/bin/well --prefix PATH : ${
-                pkgs.lib.makeBinPath [
-                  pkgs.bash
-                  pkgs.curl
-                ]
-              }
+              cp -r crates/tui/share $out/
+              for page in well.1 well-tui.1 well.5 well-serve.8; do
+                scdoc < doc/$page.scd > $page
+                installManPage $page
+              done
+              for program in well well-tui well-serve; do
+                wrapProgram $out/bin/$program --prefix PATH : $out/bin:${
+                  makeBinPath [
+                    pkgs.bash
+                    pkgs.curl
+                    pkgs.ripgrep
+                  ]
+                }
+              done
+              for script in crates/tui/bin/*; do
+                install -Dm755 $script $out/bin/''${script##*/}
+                wrapProgram $out/bin/''${script##*/} --prefix PATH : $out/bin:${
+                  makeBinPath (
+                    with pkgs;
+                    [
+                      coreutils
+                      findutils
+                      gawk
+                      gnused
+                      curl
+                      jq
+                    ]
+                  )
+                }
+              done
             '';
           };
+          default = well;
         }
       );
 
@@ -68,6 +97,7 @@
         in
         {
           default = pkgs.mkShell {
+            shellHook = ''export PATH="$PWD/crates/tui/bin:$PATH"'';
             packages = with pkgs; [
               cargo
               rustc
@@ -75,6 +105,8 @@
               clippy
               bash
               curl
+              ripgrep
+              scdoc
               treefmt.${system}.config.build.wrapper
             ];
           };

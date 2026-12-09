@@ -1,53 +1,70 @@
-use crate::Result;
+use crate::{
+    Result,
+    watch::{self, Bell},
+};
 use std::{
     io::{Read, Write},
     os::unix::process::CommandExt,
     process::{Child, Command, Stdio},
     sync::{
-        Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicI32, Ordering},
         mpsc,
     },
     thread,
     time::{Duration, Instant},
 };
 
-static GROUPS: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+pub static STOP: AtomicBool = AtomicBool::new(false);
+static BELL: AtomicI32 = AtomicI32::new(-1);
 
-pub fn kill_all() {
-    GROUPS.lock().unwrap().iter().for_each(|&group| kill(group));
-}
-
-fn kill(group: i32) {
-    unsafe {
-        libc::kill(-group, libc::SIGKILL);
+extern "C" fn rouse(_: libc::c_int) {
+    let bell = BELL.load(Ordering::Relaxed);
+    if bell >= 0 {
+        watch::ring(bell);
     }
 }
 
-pub static SIGNALED: AtomicBool = AtomicBool::new(false);
-
-extern "C" fn flag(_: libc::c_int) {
-    SIGNALED.store(true, Ordering::Relaxed);
+extern "C" fn flag(signal: libc::c_int) {
+    STOP.store(true, Ordering::Relaxed);
+    rouse(signal);
 }
 
-extern "C" fn shrug(_: libc::c_int) {}
+pub fn ring_on_signal(bell: &Bell) {
+    BELL.store(bell.fd(), Ordering::Relaxed);
+    std::mem::forget(bell.clone());
+}
 
-// Shrugged signals are caught rather than ignored so that children get their defaults back on exec.
-pub fn trap(stopping: &[libc::c_int], shrugged: &[libc::c_int]) {
-    let handlers: [(_, extern "C" fn(libc::c_int)); 2] = [(stopping, flag), (shrugged, shrug)];
-    for (signals, handler) in handlers {
-        for &signal in signals {
-            unsafe {
-                libc::signal(signal, handler as libc::sighandler_t);
-            }
+pub fn trap() {
+    for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+        unsafe {
+            libc::signal(signal, flag as *const () as libc::sighandler_t);
         }
+    }
+    unsafe {
+        libc::signal(libc::SIGCHLD, rouse as *const () as libc::sighandler_t);
+    }
+}
+
+pub fn stopped() -> bool {
+    STOP.load(Ordering::Relaxed)
+}
+
+pub fn signal(pid: i32) {
+    unsafe {
+        libc::kill(pid, libc::SIGTERM);
+    }
+}
+
+pub fn kill(group: u32) {
+    unsafe {
+        libc::kill(-(group as i32), libc::SIGKILL);
     }
 }
 
 pub enum Exit {
     Code(i32),
     TimedOut,
-    Cancelled,
+    Stopped,
 }
 
 struct Group {
@@ -57,12 +74,10 @@ struct Group {
 
 impl Drop for Group {
     fn drop(&mut self) {
-        let group = self.child.id() as i32;
         if !self.exited {
-            kill(group);
+            kill(self.child.id());
         }
         let _ = self.child.wait();
-        GROUPS.lock().unwrap().retain(|&g| g != group);
     }
 }
 
@@ -70,13 +85,11 @@ pub fn run(
     command: &mut Command,
     input: Option<Vec<u8>>,
     timeout: Duration,
-    cancel: &AtomicBool,
     mut chunk: impl FnMut(bool, &[u8]) -> Result<()>,
 ) -> Result<Exit> {
     let stdin = if input.is_some() { Stdio::piped() } else { Stdio::null() };
     let child = command.process_group(0).stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
     let mut group = Group { child, exited: false };
-    GROUPS.lock().unwrap().push(group.child.id() as i32);
     if let Some(input) = input {
         let mut stdin = group.child.stdin.take().unwrap();
         thread::spawn(move || stdin.write_all(&input));
@@ -104,21 +117,21 @@ pub fn run(
     }
     drop(tx);
     let start = Instant::now();
-    let mut stopped = None;
+    let mut ended: Option<(Exit, Instant)> = None;
     loop {
-        if stopped.is_none() {
-            stopped = match () {
-                _ if cancel.load(Ordering::Relaxed) => Some((Exit::Cancelled, Instant::now())),
+        if ended.is_none() {
+            ended = match () {
+                _ if stopped() => Some((Exit::Stopped, Instant::now())),
                 _ if start.elapsed() >= timeout => Some((Exit::TimedOut, Instant::now())),
                 _ => None,
             };
-            if stopped.is_some() {
-                kill(group.child.id() as i32);
+            if ended.is_some() {
+                kill(group.child.id());
             }
         }
         // An escaped descendant may still hold a pipe open after its group was killed.
-        if stopped.as_ref().is_some_and(|(_, at)| at.elapsed() >= Duration::from_millis(250)) {
-            return Ok(stopped.unwrap().0);
+        if ended.as_ref().is_some_and(|(_, at)| at.elapsed() >= Duration::from_millis(250)) {
+            return Ok(ended.unwrap().0);
         }
         match rx.recv_timeout(Duration::from_millis(25)) {
             Ok(read) => {
@@ -129,7 +142,7 @@ pub fn run(
             Err(mpsc::RecvTimeoutError::Disconnected) => match group.child.try_wait()? {
                 Some(status) => {
                     group.exited = true;
-                    return Ok(stopped.map_or(Exit::Code(status.code().unwrap_or(-1)), |(exit, _)| exit));
+                    return Ok(ended.map_or(Exit::Code(status.code().unwrap_or(-1)), |(exit, _)| exit));
                 }
                 None => thread::sleep(Duration::from_millis(25)),
             },

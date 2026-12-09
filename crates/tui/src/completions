@@ -1,0 +1,5 @@
+# Offers for what follows an alias's name, one per line, optionally with a tab and a description; see well(1).
+resume   well-sessions
+model    well-models
+effort   [ $# -gt 0 ] || printf '%s\n' none minimal low medium high xhigh
+context  [ $# -gt 0 ] || printf '%s\n' none 128000 200000 272000 400000 1000000

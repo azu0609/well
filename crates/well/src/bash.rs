@@ -1,11 +1,23 @@
-use crate::process::{self, Exit};
+use crate::{
+    process::{self, Exit},
+    runner,
+};
 use serde::Deserialize;
-use std::{collections::VecDeque, path::Path, process::Command, sync::atomic::AtomicBool, time::Duration};
+use std::{
+    collections::VecDeque,
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+    time::Duration,
+};
 
 const LIMIT: usize = 64 * 1024;
 
 const PREAMBLE: &str = r#"export -n WELL_COMMAND
 command -v direnv >/dev/null && eval "$(DIRENV_LOG_FORMAT= direnv export bash)"
+view_image() { realpath -e -- "$@" >>"$WELL_VIEW"; }
+export -f view_image
+exec 2>&1
 eval "$WELL_COMMAND""#;
 
 #[derive(Deserialize)]
@@ -16,18 +28,23 @@ struct Args {
     timeout_ms: Option<u64>,
 }
 
-pub fn run(arguments: &str, session: &Path, cancel: &AtomicBool, mut live: impl FnMut(&str)) -> String {
+pub fn run(arguments: &str, session: &Path, mut live: impl FnMut(&str)) -> (String, Vec<PathBuf>) {
     let args: Args = match serde_json::from_str(arguments) {
         Ok(args) => args,
-        Err(e) => return format!("[invalid arguments: {e}]"),
+        Err(e) => return (format!("[invalid arguments: {e}]"), vec![]),
     };
+    let view = runner::socket(session).with_extension("view");
+    let _ = fs::remove_file(&view);
     let timeout = args.timeout_ms.unwrap_or(120_000);
     let mut bash = Command::new("bash");
     bash.args(["-c", PREAMBLE]).current_dir(session.parent().unwrap());
-    bash.env("WELL_COMMAND", &args.command).env("WELL_SESSION", session);
+    bash.env("WELL_COMMAND", &args.command).env("WELL_SESSION", session).env("WELL_VIEW", &view);
     bash.envs([("TERM", "dumb"), ("NO_COLOR", "1")]);
     let (mut head, mut tail, mut total) = (vec![], VecDeque::new(), 0);
-    let exit = process::run(&mut bash, None, Duration::from_millis(timeout), cancel, |_, bytes| {
+    let exit = process::run(&mut bash, None, Duration::from_millis(timeout), |stderr, bytes| {
+        if stderr {
+            return Ok(());
+        }
         if total < LIMIT {
             live(&String::from_utf8_lossy(&bytes[..bytes.len().min(LIMIT - total)]));
         }
@@ -40,15 +57,17 @@ pub fn run(arguments: &str, session: &Path, cancel: &AtomicBool, mut live: impl 
     });
     let mut text = String::from_utf8_lossy(&head).into_owned();
     if total > LIMIT {
-        text.push_str(&format!("\n[… {} bytes omitted …]\n", total - LIMIT));
+        text.push_str(&format!("\n[… {} bytes left out …]\n", total - LIMIT));
     }
     text.push_str(&String::from_utf8_lossy(tail.make_contiguous()));
     match exit {
         Ok(Exit::Code(0)) => {}
         Ok(Exit::Code(code)) => text.push_str(&format!("\n[exit {code}]")),
         Ok(Exit::TimedOut) => text.push_str(&format!("\n[timed out after {timeout} ms; process group killed]")),
-        Ok(Exit::Cancelled) => text.push_str("\n[cancelled by user; process group killed]"),
+        Ok(Exit::Stopped) => text.push_str("\n[stopped by user; process group killed]"),
         Err(e) => text.push_str(&format!("\n[error: {e}]")),
     }
-    text
+    let viewed = fs::read_to_string(&view).unwrap_or_default().lines().map(PathBuf::from).collect();
+    let _ = fs::remove_file(view);
+    (text, viewed)
 }

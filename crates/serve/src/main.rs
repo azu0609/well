@@ -1,0 +1,209 @@
+mod http;
+
+use http::{Reply, Request};
+use serde_json::json;
+use std::{
+    env, fs,
+    io::{self, Write},
+    net::{TcpListener, TcpStream},
+    path::{Component, Path},
+    process::{self, Command},
+    sync::Mutex,
+    thread,
+    time::{Duration, Instant},
+};
+use well::{Entry, Event, Session};
+
+const REMEMBERED: usize = 1000;
+const HEARTBEAT: Duration = Duration::from_secs(15);
+
+static DELIVERIES: Mutex<()> = Mutex::new(());
+
+enum Action<'a> {
+    View,
+    Deliver,
+    Upload,
+    Mentions,
+    Recall(&'a str),
+    Stop,
+}
+
+fn split(rest: &str) -> (&str, Action<'_>) {
+    let suffixes = [
+        ("/inbox", Action::Deliver),
+        ("/files", Action::Upload),
+        ("/mentions", Action::Mentions),
+        ("/stop", Action::Stop),
+    ];
+    for (suffix, action) in suffixes {
+        if let Some(session) = rest.strip_suffix(suffix) {
+            return (session, action);
+        }
+    }
+    match rest.rsplit_once("/inbox/") {
+        Some((session, name)) if session.ends_with(".well") => (session, Action::Recall(name)),
+        _ => (rest, Action::View),
+    }
+}
+
+fn plain(name: &str) -> bool {
+    !name.is_empty() && !name.contains('/') && !name.starts_with('.')
+}
+
+fn session(rest: &str, create: bool) -> Option<Session> {
+    let normal = Path::new(rest).components().all(|part| matches!(part, Component::Normal(_)));
+    if !normal || !rest.ends_with(".well") {
+        return None;
+    }
+    let path = Path::new("/").join(rest);
+    if let Some(session) = Session::existing(&path) {
+        return Some(session);
+    }
+    let dir = path.parent()?;
+    (create && dir.canonicalize().ok()? == dir).then(|| Session::create(&path).ok()).flatten()
+}
+
+fn wake(session: &Session) -> Reply {
+    let mut command = Command::new("systemd-run");
+    command.args(["--user", "--collect", "--quiet", "well"]).arg(&session.path);
+    match command.status() {
+        Ok(status) if status.success() => Reply::done(),
+        Ok(status) => Reply::text(500, format!("systemd-run: {status}")),
+        Err(e) => Reply::text(500, format!("systemd-run: {e}")),
+    }
+}
+
+fn deliver(session: &Session, request: &Request) -> io::Result<Reply> {
+    let Some(id) = request
+        .query
+        .get("id")
+        .filter(|id| !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+    else {
+        return Ok(Reply::text(400, "id must be letters, digits, - and _"));
+    };
+    let json = request.headers.get("content-type").is_some_and(|kind| kind.starts_with("application/json"));
+    let entry = match json {
+        true => match well::settings(&String::from_utf8_lossy(&request.body)) {
+            Some(set) => Entry::Set(set),
+            None => return Ok(Reply::text(400, "application/json must be a well.set line")),
+        },
+        false => Entry::Text(String::from_utf8_lossy(&request.body).into_owned()),
+    };
+    let guard = DELIVERIES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let record = well::state("well-serve", &session.path).join("delivered");
+    let text = fs::read_to_string(&record).unwrap_or_default();
+    let mut ids: Vec<_> = text.lines().collect();
+    if !ids.contains(&id.as_str()) {
+        session.send(&entry, Some(&format!("serve-{id}")))?;
+        ids.push(id);
+        let kept = ids[ids.len().saturating_sub(REMEMBERED)..].join("\n");
+        fs::create_dir_all(record.parent().unwrap())?;
+        let tmp = record.with_extension("tmp");
+        fs::write(&tmp, kept + "\n")?;
+        fs::rename(tmp, record)?;
+    }
+    drop(guard);
+    Ok(wake(session))
+}
+
+fn upload(session: &Session, request: &Request) -> io::Result<Reply> {
+    match request.query.get("name").filter(|name| plain(name)) {
+        Some(name) => Ok(Reply::text(200, session.upload(name, &request.body)?.to_string_lossy())),
+        None => Ok(Reply::text(400, "name may hold no slash and not start with a dot")),
+    }
+}
+
+fn mentions(session: &Session, request: &Request) -> io::Result<Reply> {
+    let offers = session.mentions(request.query.get("q").map_or("", String::as_str))?;
+    Ok(Reply::text(200, offers.join("\n")))
+}
+
+fn recall(session: &Session, name: &str) -> io::Result<Reply> {
+    if !plain(name) {
+        return Ok(Reply::text(400, "bad name"));
+    }
+    match session.recall(name)? {
+        Some(_) => Ok(Reply::done()),
+        None => Ok(Reply::text(409, "already taken, or never queued")),
+    }
+}
+
+fn event(out: &mut impl Write, name: &str, id: Option<&str>, data: &str) -> io::Result<()> {
+    let id = id.map_or(String::new(), |id| format!("id{}{id}\n", if id.is_empty() { "" } else { ": " }));
+    write!(out, "event: {name}\n{id}data: {data}\n\n")
+}
+
+fn view(out: &mut TcpStream, session: &Session, request: &Request) -> io::Result<()> {
+    let from = request.headers.get("last-event-id").or(request.query.get("from"));
+    let mut follow = session.follow(from.and_then(|from| from.parse().ok()).unwrap_or(0))?;
+    http::head(out, 200, "text/event-stream")?;
+    out.write_all(b"\r\n")?;
+    let mut beat = Instant::now();
+    loop {
+        for change in follow.poll()? {
+            match change {
+                Event::Reset => event(out, "reset", Some(""), "null")?,
+                Event::Line(end, line) => event(out, "line", Some(&end.to_string()), &line.to_string())?,
+                Event::Live(live) => event(out, "live", None, &json!(live).to_string())?,
+                Event::Inbox(queued) => event(out, "inbox", None, &json!(queued).to_string())?,
+                Event::Runner(pid) => event(out, "running", None, &json!(pid.is_some()).to_string())?,
+            }
+        }
+        out.flush()?;
+        follow.wait(Some(HEARTBEAT.saturating_sub(beat.elapsed())), &[])?;
+        if beat.elapsed() >= HEARTBEAT {
+            out.write_all(b": still here\n\n")?;
+            beat = Instant::now();
+        }
+    }
+}
+
+fn sessions() -> Reply {
+    let lines: Vec<_> = well::sessions().iter().map(|summary| json!(summary).to_string() + "\n").collect();
+    Reply { status: 200, kind: "application/x-ndjson", body: lines.concat().into_bytes() }
+}
+
+fn route(request: &Request, out: &mut TcpStream) -> io::Result<Option<Reply>> {
+    let method = request.method.as_str();
+    if request.path == "/sessions" {
+        return Ok(Some(if method == "GET" { sessions() } else { Reply::text(405, "") }));
+    }
+    let Some(rest) = request.path.strip_prefix("/session/") else { return Ok(Some(Reply::text(404, "not found"))) };
+    let (rest, action) = split(rest);
+    let create = method == "POST" && matches!(action, Action::Deliver | Action::Upload);
+    let Some(session) = session(rest, create) else { return Ok(Some(Reply::text(404, "no such session"))) };
+    Ok(Some(match (method, action) {
+        ("GET", Action::View) => {
+            let _ = view(out, &session, request);
+            return Ok(None);
+        }
+        ("POST", Action::Deliver) => deliver(&session, request)?,
+        ("POST", Action::Upload) => upload(&session, request)?,
+        ("GET", Action::Mentions) => mentions(&session, request)?,
+        ("DELETE", Action::Recall(name)) => recall(&session, name)?,
+        ("POST", Action::Stop) if session.stop()? => Reply::done(),
+        ("POST", Action::Stop) => Reply::text(409, "nobody is running it"),
+        _ => Reply::text(405, "method not allowed"),
+    }))
+}
+
+fn serve(mut stream: TcpStream) {
+    let reply = match http::read(&stream) {
+        Ok(request) => route(&request, &mut stream).unwrap_or_else(|e| Some(Reply::text(500, e.to_string()))),
+        Err(e) => Some(Reply::text(400, e.to_string())),
+    };
+    if let Some(reply) = reply {
+        let _ = http::send(&mut stream, reply);
+    }
+}
+
+fn main() {
+    let address = env::args().nth(1).unwrap_or_else(|| "127.0.0.1:7070".into());
+    let listener = TcpListener::bind(&address).unwrap_or_else(|e| {
+        eprintln!("well-serve: {address}: {e}");
+        process::exit(1);
+    });
+    for stream in listener.incoming().flatten() {
+        thread::spawn(move || serve(stream));
+    }
+}

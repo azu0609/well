@@ -1,0 +1,10 @@
+#!/bin/sh
+# Lists sessions, newest first, each followed by a tab and its last message.
+[ $# -eq 0 ] || exit 0
+find "${XDG_STATE_HOME:-$HOME/.local/state}/well" -type d -name '*.well' -prune -printf '/%P\n' 2>/dev/null |
+  xargs -rd '\n' ls -dt -- 2>/dev/null |
+  while IFS= read -r session; do
+    last=$(tail -n 32 "$session" | jq -Rrn '[inputs | fromjson? | select(.type == "message")] | last | .content |
+      if type == "string" then . else .[0].text // "" end')
+    printf '%s\t%s\n' "$session" "$(printf %s "$last" | tr '\t\n' '  ' | cut -c1-100)"
+  done

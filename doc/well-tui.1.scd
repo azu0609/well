@@ -1,0 +1,121 @@
+well-tui(1)
+
+# NAME
+
+well-tui - open a well session on the terminal
+
+# SYNOPSIS
+
+*well-tui* [_session_]
+
+# DESCRIPTION
+
+well-tui shows _session_ and lets you talk in it, following the rules of
+well(5). Without _session_, it creates a new one in the current directory
+once there is a message for it, named after the message's first words. A
+_session_ not ending in .well gets it appended.
+
+# INTERFACE
+
+The interface draws the session file as it grows and what its runner is
+streaming below it,
+then a prompt and a status line. The status line shows the session's name, its
+model and effort, the tokens it has used and how many came from cache, how
+full its context is when the session knows its context window, and whether it
+is running, here or elsewhere, or was interrupted with nobody running it, as
+after a crash. Below each turn, the transcript shows when it ended.
+
+*Enter*
+	Delivers what is typed and wakes the session.
+
+*Esc*
+	Stops the session's runner, whoever started it. Until the runner is gone,
+	the status line says so, and what you deliver waits for it.
+
+*Ctrl-C*
+	Clears what is typed; with nothing typed, stops the runner, and with no
+	runner, quits.
+
+*Ctrl-D*
+	With nothing typed, quits.
+
+*Alt-Enter*, *Shift-Enter*, *Ctrl-J*
+	Starts a new line.
+
+*Up*, *Down*
+	Move between the lines of what is typed; past the first or last line,
+	recall the messages of the session.
+
+*Ctrl-Up*
+	With nothing typed, takes the newest queued message back out of the inbox
+	and into the prompt, unless a runner took it first.
+
+*Tab*
+	Completes; see *COMPLETION*.
+
+*Ctrl-Z*, *Ctrl-L*
+	Suspend well, and clear the screen.
+
+The interface is a client like any other. To wake a session, it starts *well*
+_session_ as its own child, so quitting stops the run it started and no
+other. Messages typed while the session runs steer it: they wait in the inbox
+until the runner takes them, between steps. Queued messages, whoever sent
+them, are shown below the session until then; queued settings are not
+messages, and show on the status line instead.
+
+Messages show as typed. What they brought along shows after them, briefly:
+an image by its path, a text file by its path and length.
+
+# COMPLETION
+
+While a word being typed starts with @, the interface offers what it could
+mention. A path starting with /, ~/, ./ or ../ is completed from its
+directory; anything else is matched loosely against the files under the
+session's directory, as rg --files lists them. Taking a file ends the mention
+with a space; taking a directory leaves it open. A path with whitespace, " or
+\\ in it is offered in quotes. While the message starts with / and the alias
+name is unfinished, it offers the aliases. Tab takes the first offer.
+
+Past an alias's name, the offers come from the command
+$XDG_CONFIG_HOME/well/completions gives for it. That file is like the aliases
+file. Its command runs with bash once each time a new word starts, with the
+words before it as its arguments, never as part of the command line, so
+nothing typed is run as shell. It runs in the session's directory, with
+WELL_SESSION set, for at most 10 seconds; Esc gives up on it, and so does
+leaving the word. Each line it prints
+is an offer, optionally followed by a tab and a description, and the offers
+are narrowed down to the word as it is typed.
+
+# ALIASES
+
+Each line of $XDG_CONFIG_HOME/well/aliases holds a name and a command; lines
+starting with # are ignored. Typing /_name_ followed by anything runs the
+command with that appended, with bash, in the session's directory, with
+WELL_SESSION set and the terminal handed over. The file is read again after
+each alias runs.
+
+An alias switches the interface to another session by writing its path, or
+nothing for a new one, to the file WELL_OPEN names. The interface then becomes
+*well-tui* run with it in the session's directory, keeping the runs it
+started.
+
+Some aliases are built in, and a line naming one replaces it:
+
+*/new* [_session_]
+	Switches to a new session, or to _session_.
+
+*/resume* [_session_]
+	Switches to _session_, or to one picked among the most recent.
+
+*/model* _model_, */effort* _effort_, */context* _n_
+	Queue a setting; none clears it.
+
+*/copy*
+	Copies the last assistant message.
+
+*/quit*
+	Quits.
+
+# SEE ALSO
+
+well(1), well(5), well-serve(8)

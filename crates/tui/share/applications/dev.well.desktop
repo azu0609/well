@@ -2,7 +2,7 @@
 Type=Application
 Name=well
 Comment=An agent per session
-Exec=well %f
+Exec=well-tui %f
 Icon=utilities-terminal
 Terminal=true
 MimeType=application/x-well;

@@ -1,0 +1,159 @@
+well-serve(8)
+
+# NAME
+
+well-serve - serve well sessions over HTTP
+
+# SYNOPSIS
+
+*well-serve* [_address_]
+
+# DESCRIPTION
+
+well-serve lets programs on other machines, such as a phone, use well sessions.
+It turns their HTTP requests into what well(5) asks of any client: reading
+session files, delivering to inboxes, waking sessions and stopping runners.
+It runs no agent and keeps no state beyond a list of the deliveries it has
+made, so it can be stopped or restarted at any time, and nothing else notices
+whether it runs at all.
+
+It listens on _address_, 127.0.0.1:7070 unless given, and neither
+authenticates nor encrypts. Give it an address only you can reach.
+
+Below, _path_ is a session's canonical path, as in well(5), without its
+leading slash. A session is served if it has an inbox. A POST to its inbox or
+files, for a path that ends in .well in a directory that exists, creates the
+session first.
+
+# REQUESTS
+
+*GET /sessions*
+	One JSON object per line for every session: its path, size, mtime, state
+	as well(5) defines it, whether a runner holds it, and the text of its last
+	message.
+
+*GET /session/*_path_
+	The session as server-sent events; see *EVENTS*. A client resuming sends
+	the last event id it saw in Last-Event-ID, or as ?from=; otherwise the
+	stream starts at the beginning of the file.
+
+*POST /session/*_path_*/inbox?id=*_id_
+	Delivers the body to the session's inbox, then wakes it.
+	application/json is a well.set line; anything else is a message's text.
+
+	_id_ is the client's own, of letters, digits, - and \_, and makes the
+	request safe to repeat: an _id_ already delivered to the session is
+	answered as if it had just been, without delivering it again.
+
+*POST /session/*_path_*/files?name=*_name_
+	Stores the body in the session's files/ under _name_, or a name like it
+	if that is taken, and answers with its path, for a message to mention.
+	_name_ may hold no slash and not start with a dot.
+
+*GET /session/*_path_*/mentions?q=*_query_
+	What a mention starting with _query_ could be, one path per line, found
+	as the interface of well(1) finds them.
+
+*DELETE /session/*_path_*/inbox/*_name_
+	Recalls a queued entry a runner has not taken yet, by its name in new/.
+	Fails with 409 if one has.
+
+*POST /session/*_path_*/stop*
+	Stops the runner, and answers once it is gone, so a message sent after
+	the answer is never caught in the stop. Fails with 409 if there is no
+	runner.
+
+# EVENTS
+
+Every event's data is one JSON value.
+
+*line*
+	One line of the session file, verbatim. Its id is the byte offset just past
+	the line, so resuming from an id never repeats or skips a line. Only
+	complete lines are sent.
+
+*live*
+	{"kind":_kind_,"text":_text_}: what the runner is streaming, as its socket
+	says, whenever that changes, or null once nothing is. It has no id, so it
+	never moves where a client resumes from.
+
+*inbox*
+	An array of {"name":_name_,"text":_text_} for a message and
+	{"name":_name_,"set":_line_} for settings: what is queued and not yet in the
+	session file, whenever that changes, entries in cur/ first, then those in
+	new/, each by name.
+
+*running*
+	true or false, whenever that changes.
+
+*reset*
+	null, with an empty id line, so the client forgets the last one. The file
+	shrank, changed inode, or the client's offset is past its end or not at
+	the end of a line; the client drops what it has, and the stream starts
+	over from the beginning.
+
+On connecting, a client gets every line after its offset, then whether the
+session is running, what is streaming, if anything, and what is queued. A
+comment every 15 seconds keeps the connection honest.
+
+# WAKING
+
+well-serve wakes a session with:
+
+```
+systemd-run --user --collect --quiet well path
+```
+
+so a runner belongs to systemd, not to well-serve or the request that caused
+it; restarting well-serve kills nothing. The runner gets its configuration
+from the environment of systemd --user; see environment.d(5).
+
+# NAMES
+
+An inbox entry well-serve delivers is named _ns_.serve-_id_: well-serve's own
+clock, so the order of deliveries never depends on a phone's clock, then
+serve- and the client's _id_, by which a client finds its own entries.
+well-serve remembers the last thousand ids it delivered to each session.
+
+# FILES
+
+$XDG_STATE_HOME/well-serve/_path_/delivered
+	The ids well-serve has delivered to a session, one per line, newest last.
+
+# EXAMPLES
+
+Run it for your user on the LAN:
+
+```
+systemd-run --user --unit well-serve well-serve 192.168.1.2:7070
+```
+
+Follow a session from another machine:
+
+```
+curl -N http://192.168.1.2:7070/session/home/u/notes/a.well
+```
+
+Send it a message:
+
+```
+curl -d 'how did it go?' \\
+  'http://192.168.1.2:7070/session/home/u/notes/a.well/inbox?id=1'
+```
+
+# CAVEATS
+
+Anyone who reaches _address_ can drive every session you have. Keep it on a
+network only you are on.
+
+A request repeated after a thousand other deliveries to the same session is
+delivered again.
+
+# OPEN QUESTIONS
+
+- Telling a phone that is asleep about something needs a push service; the
+  wake command is where a notifier would hook in.
+
+# SEE ALSO
+
+well(5), systemd-run(1), environment.d(5)

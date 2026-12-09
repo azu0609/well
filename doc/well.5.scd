@@ -1,0 +1,384 @@
+well(5)
+
+# NAME
+
+well - session files and the conventions around them
+
+# SYNOPSIS
+
+_name_.well
+
+$XDG_STATE_HOME/well/_path_/{tmp,new,cur,files}/
+
+$XDG_RUNTIME_DIR/well/_hash_
+
+# DESCRIPTION
+
+A session is a file. Everything well does is four rules around it:
+
+- the *session file* holds the conversation and is the only durable state;
+- the *inbox* is how a message gets into a session;
+- the *lock* decides who runs it;
+- the *socket* says whether anyone does, and what is streaming.
+
+Any program that follows these rules is a client: well(1), well-tui(1),
+a timer, a shell script, a network gateway. There is no
+daemon, and no client is special.
+
+Below, _path_ stands for the session file's canonical path, so the inbox of
+/home/u/notes/a.well is $XDG_STATE_HOME/well/home/u/notes/a.well/.
+
+# SESSION FILE
+
+A session file's name ends in .well. Its content is UTF-8 JSON Lines: one
+object per line, each ending in a newline. A last line without its newline is
+still being written; readers ignore it.
+
+The file is append-only. It is never rewritten, truncated or reordered, so a
+reader that has consumed _n_ bytes only ever needs what comes after byte _n_.
+The one exception is a last line left without its newline by a runner that
+died writing it: the next runner cuts it off, and no reader has read it.
+To fork a session, copy a prefix of it into a new file. A reader that sees the
+file shrink or change inode starts over.
+
+Only the runner appends to a session file. Nothing else writes to it, ever.
+
+Each line is one of:
+
+*Responses API items*
+	User messages, assistant messages, reasoning, function_call and
+	function_call_output, exactly as the API produced or accepts them. These are
+	sent to the model verbatim, except that a user message appearing between a
+	function_call and its output is sent after the output. What a message
+	mentions is inline, images base64-encoded, so a session file is
+	self-contained.
+
+*{"type":"well.set","model":*_m_*,"effort":*_e_*,"context":*_n_*}*
+	Changes the session's settings; see *SETTINGS*.
+
+*{"type":"well.usage","model":*_m_*,"input_tokens":*_n_*,"output_tokens":*_n_*,"cached_tokens":*_n_*}*
+	Appended after every model reply, naming the model that gave it.
+	cached_tokens, how many input tokens came from cache, is there when the
+	API says.
+
+*{"type":"well.end","time":*_t_*}*
+	Ends a turn, at _t_ seconds since the Unix epoch. A turn that failed also
+	has "error":_text_, and one that was stopped "stopped":true.
+
+Lines whose type begins with "well." are never sent to the model.
+
+# STATE
+
+A turn begins with a message and ends with a well.end. A session's state is
+derived from its file, never stored. Ignoring well.set lines, when the last
+line is:
+
+*a well.end*
+	the session is *idle*, or *failed* or *stopped* when that end says so.
+
+*anything else*
+	the session is *open*: a turn has begun and not ended. A runner is working
+	on it, or the one that was died.
+
+An empty session is idle.
+
+Nothing carries on a turn that has ended. To retry or resume, send another
+message.
+
+# SETTINGS
+
+A session's model, effort and context window are each the latest value a
+well.set line gives it, or else WELL_MODEL, WELL_EFFORT and WELL_CONTEXT. A
+well.set line may give any of the three; one it leaves out keeps its value,
+and one it gives as null leaves the session without it, whatever the
+environment says.
+
+The runner reads the settings before every model reply. A session keeps them
+whoever wakes it, and a change reaches whichever runner the session has from
+its next reply on.
+
+The context window is never sent anywhere. It lets a client show how full a
+session is, against the input_tokens of its last well.usage.
+
+# INBOX
+
+To send a message, write it into _inbox_/tmp/, then rename it into
+_inbox_/new/, where _inbox_ is $XDG_STATE_HOME/well/_path_. The rename is the
+delivery, so a half-written message is never seen.
+
+Whoever creates a session file creates its inbox along with it. A sender that
+finds the inbox missing creates it.
+
+A message is a file holding its text; see *MENTIONS* for what else it can
+bring. An empty message is discarded.
+
+An entry whose name ends in .json is not a message but a single well.set line,
+appended as it is; one holding anything else is discarded.
+
+Names in new/ sort in delivery order: the time in nanoseconds, a dot, then
+anything making it unique.
+
+A message sent from inside another session begins with "[from _path_]" on a
+line of its own.
+
+A message can be recalled by deleting it from new/ before a runner takes it.
+
+After delivering, the sender wakes the session. Delivering without waking is
+allowed; the entry waits for the next run.
+
+# MENTIONS
+
+A message mentions a file with @ at its start or after whitespace, followed by
+a path up to the next whitespace, or by a path in double quotes, where \\" and
+\\\\ stand for " and \\. A path is relative to the receiving session's
+directory, unless it starts with / or ~/.
+
+The runner reads what a message mentions when it takes the message from the
+inbox, and appends a user message whose first part is the text as written,
+followed by one part for each file mentioned, once each:
+
+- a PNG, JPEG, GIF or WebP image of up to 20 MiB, as a text part "Image:
+  _path_" followed by the image, at most 8 to a message;
+- UTF-8 text of up to 1 MiB, as text beginning with a line "File: _path_",
+  up to 4 MiB in all.
+
+_path_ is the path as the message wrote it.
+
+A mention of anything else, or of nothing, stays mere text; a message is never
+refused for what it mentions.
+
+_inbox_/files/ is where clients put files for a message to mention, such as
+uploads. It goes when the inbox goes.
+
+# RUNNER
+
+The runner is the process holding an exclusive flock(2) on the session file.
+There is at most one per session.
+
+Only runners take the lock. A client must never lock a session file to look at
+it: a runner arriving at that moment would find it taken and leave, and the
+message that woke it would wait unseen. To learn whether a session is running,
+and by which process, connect to its socket; see *SOCKET*.
+
+To *wake* a session is to start a runner for it. If the lock is taken, the new
+runner exits at once; the one running will see the inbox.
+
+A runner:
+
+. takes the lock, or exits, cuts off a last line without its newline, and
+  binds the socket;
+. ends a turn left open by a runner that died: answers every function_call
+  without output with "[interrupted]" and appends a well.end with the error
+  "interrupted";
+. drains the inbox: moves each entry in new/, in name order, into cur/,
+  appends what it carries, and deletes it. Entries already in cur/ were left
+  by a runner that died, and go first. Settings alone never begin a turn;
+. while the session is open and some function_call has no output, or the
+  last item, ignoring well.\* lines, is a user message or a
+  function_call_output, performs one step (a model reply or one function
+  call) and drains the inbox again. Then it ends the turn, with the error if
+  a step failed;
+. removes the socket and stops accepting on it, releases the lock, then
+  closes the connections it still has. It checks again: if the inbox is not
+  empty, it starts over; otherwise it exits.
+
+To steer a running session, deliver to it: the runner takes the message
+after the step under way, and the model's next reply sees it.
+
+To stop one, send its runner SIGINT, SIGTERM or SIGHUP. The runner kills the
+current step's process group, answers open function calls with "[cancelled by
+user]", ends the turn as stopped, releases the lock and exits. What is still in
+the inbox stays there, and can still be recalled, until the next wake.
+
+A stop is done only once the lock is released, which a client connected to
+the socket sees as the connection closing. A client that stops a session and
+then delivers to it waits for that; otherwise its wake may find the session
+still running, and its message wait for the next one.
+
+A runner belongs to whoever started it, and stops when that process dies.
+Closing a terminal stops the runner that terminal started, and no other. A runner started by a timer, a gateway or
+systemd-run(1) lives until the inbox is empty. Viewing a session never makes
+anyone its owner; any client may signal its runner.
+
+well-tui(1) is a client like any other.
+
+# SOCKET
+
+While it holds the lock, the runner listens on a Unix socket at
+$XDG_RUNTIME_DIR/well/_hash_, or ~/.cache/well/_hash_ without XDG_RUNTIME_DIR,
+where _hash_ is the 64-bit FNV-1a hash of _path_ in 16 lowercase hex digits.
+
+A session whose socket accepts a connection is running, and SO_PEERCRED on
+that connection names its runner. A socket that refuses is stale.
+
+The runner writes to every connection, one JSON value per line, what it is
+streaming:
+
+*{"start":*_kind_*}*
+	A new item started streaming; _kind_ is thought, agent, call or output.
+
+*{"push":*_text_*}*
+	More of its text arrived.
+
+*"clear"*
+	It is in the session file now, and nothing is streaming.
+
+A new connection first gets the item streaming, if any, as a start and a push
+of its text so far. A connection that does not keep up is closed; connect
+again. What the socket says, the session file will hold; nothing the runner
+writes is ever read back.
+
+# INSTRUCTIONS
+
+Before its first model reply, after the inbox has been drained, a runner
+builds the model's instructions from, in order:
+
+- each file in $XDG_CONFIG_HOME/well/agents.d/ in name order, skipping
+  dot files. An executable file is run in the session's directory with a
+  10 second limit, with WELL_SESSION and the session's settings as
+  WELL_MODEL, WELL_EFFORT and WELL_CONTEXT in its environment, and its
+  output is used instead; if it fails, so does the reply;
+- every AGENTS.md from / down to the session's directory;
+- the session's directory and file name.
+
+There is no built-in prompt.
+
+The session's directory decides everything else: which AGENTS.md apply, and
+where bash runs. A directory gets hooks of its own through a program in
+agents.d that tells sessions apart by where it runs. Nothing found in a
+session's directory is ever run by itself, so a cloned repository can say
+things to the model but cannot run code by being there.
+
+# TOOLS
+
+The model has one tool, bash, which takes a command and, optionally,
+timeoutMs. The runner runs the command with bash in the session's directory,
+after loading whatever direnv(1) has for it, with WELL_SESSION set, standard
+input empty, TERM=dumb and NO_COLOR=1. Once timeoutMs is up, two minutes
+unless given, the command's process group is killed.
+
+In it, *view_image* _path_... shows the model images. Once the command is
+done, each PNG, JPEG, GIF or WebP of up to 20 MiB it named, at most 8, follows
+its output in a user message whose first part is the text "view_image", then
+"Image: _path_" and the image for each, _path_ made absolute. Anything else it
+named is noted at the end of the output. The tool's description says as much.
+
+The output is standard output and error together. Past 64 KiB, only the first
+and last 32 KiB are kept, with a note of how much was left out between them. A
+non-zero exit, a timeout or a stop is noted at the end.
+
+A call to any other tool is answered "[unknown tool; only bash exists]".
+
+# SESSIONS
+
+Since every session has an inbox, the tree under $XDG_STATE_HOME/well/ is
+also the list of sessions: each directory there named \*.well stands for the
+session file at the path it mirrors. A session's recency is its file's mtime.
+
+An inbox whose session file is gone is stale. Removing it forgets the session
+and discards whatever was still queued for it.
+
+# ENVIRONMENT
+
+*WELL_MODEL*, *WELL_EFFORT*, *WELL_CONTEXT*
+	Settings for a session whose file gives none; see *SETTINGS*.
+
+*WELL_BASE_URL*, *WELL_API_KEY*
+	Where the Responses API is, and the key to it. WELL_BASE_URL has no
+	default; a reply without it, or without a model, fails.
+
+*WELL_SESSION*
+	Set to _path_ for bash commands and agents.d programs.
+
+Each of these but WELL_SESSION falls back to its OPENAI\_ counterpart, and
+may be given instead as a file named by the variable with \_FILE appended.
+
+A runner gets these from whoever started it. One started by a timer,
+systemd-run(1) or well-serve(8) gets the environment of systemd --user, which
+environment.d(5) sets, so they belong there as much as in your shell.
+
+XDG_CONFIG_HOME and XDG_STATE_HOME default to ~/.config and ~/.local/state.
+
+# EXAMPLES
+
+List sessions, newest first:
+
+```
+find ~/.local/state/well -type d -name '*.well' -printf '/%P\\n' |
+  xargs -rd '\\n' ls -dt -- 2>/dev/null
+```
+
+Send a message without the well command, then wake the session:
+
+```
+inbox=~/.local/state/well$(realpath a.well)
+mkdir -p "$inbox/tmp" "$inbox/new"
+name=$(date +%s%N).$$
+printf '%s' 'how did it go?' > "$inbox/tmp/$name"
+mv "$inbox/tmp/$name" "$inbox/new/"
+well a.well < /dev/null
+```
+
+Ask about a photo, using the same inbox:
+
+```
+name=$(date +%s%N).$$
+printf '%s' 'what is this? @~/photo.jpg' > "$inbox/tmp/$name"
+mv "$inbox/tmp/$name" "$inbox/new/"
+```
+
+Switch the model, from the next reply on, whoever runs it:
+
+```
+name=$(date +%s%N).$$.json
+printf '%s\\n' '{"type":"well.set","model":"gpt-x"}' > "$inbox/tmp/$name"
+mv "$inbox/tmp/$name" "$inbox/new/"
+well a.well < /dev/null
+```
+
+Watch a session as it happens:
+
+```
+tail -n +1 -F a.well
+```
+
+Give sessions under ~/buddy the date and an index of their notes, from
+$XDG_CONFIG_HOME/well/agents.d/50-buddy:
+
+```
+#!/bin/sh
+case $PWD in ~/buddy | ~/buddy/*) ;; *) exit 0 ;; esac
+date
+cat memory/index.md
+```
+
+Follow up on a session in two hours:
+
+```
+systemd-run --user --on-active=2h well "$WELL_SESSION" 'check whether CI passed'
+```
+
+# CAVEATS
+
+Renaming a session leaves its inbox behind, along with anything queued in it.
+Move the inbox too, and not while the session is running.
+
+A directory of your own named \*.well would show up as a session.
+
+Delivery is at least once: a runner killed between appending a message and
+deleting it from cur/ appends it again next time.
+
+A mentioned file is read when the runner takes the message, not when it was
+sent, so a message that waits sees the file as it is by then.
+
+The inbox is only drained between steps, so a long model reply or command
+delays a steering message. Stopping, then delivering, does not wait.
+
+A runner acts with your full authority, and anything it reads can steer it: a
+web page, a cloned repository's AGENTS.md, whatever a timer feeds it. Confining
+a runner is the job of whoever starts it, for instance with systemd-run -p or
+a separate user.
+
+# SEE ALSO
+
+well(1), well-tui(1), well-serve(8), flock(2), maildir(5), environment.d(5), systemd-run(1)

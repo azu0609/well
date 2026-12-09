@@ -1,0 +1,13 @@
+#!/bin/sh
+# Copies the last assistant message of $WELL_SESSION to the clipboard.
+text=$(jq -Rrn '[inputs | fromjson? | select(.role == "assistant")] | last // empty |
+  [.content[] | select(.type == "output_text") | .text] | join("\n\n")' "$WELL_SESSION")
+[ -n "$text" ] || { echo 'nothing to copy' >&2; exit 1; }
+if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-copy >/dev/null; then
+  printf %s "$text" | wl-copy
+elif [ -n "$DISPLAY" ] && command -v xclip >/dev/null; then
+  printf %s "$text" | xclip -selection clipboard
+else
+  printf '\033]52;c;%s\a' "$(printf %s "$text" | base64 | tr -d '\n')" >/dev/tty
+fi
+echo "copied the last answer, $(printf %s "$text" | wc -c) bytes"

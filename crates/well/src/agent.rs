@@ -1,0 +1,279 @@
+use crate::{
+    Result, bash, clock,
+    inbox::{Entry, Inbox},
+    mention, model,
+    process::{self, Exit},
+    runner::{Kind, Server},
+    session::{self, Settings, State},
+};
+use base64::{Engine, prelude::BASE64_STANDARD};
+use serde_json::{Value, json};
+use std::{
+    collections::HashSet,
+    fs::{self, File, OpenOptions, TryLockError},
+    io::{Read, Write},
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+    process::Command,
+    time::Duration,
+};
+
+const MIB: u64 = 1024 * 1024;
+const IMAGES: usize = 8;
+
+struct Run {
+    path: PathBuf,
+    dir: PathBuf,
+    file: File,
+    lines: Vec<Value>,
+    inbox: Inbox,
+    live: Server,
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        self.live.close();
+    }
+}
+
+impl Run {
+    fn lock(path: &Path) -> Result<Option<Self>> {
+        let file = OpenOptions::new().read(true).append(true).open(path)?;
+        match file.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => return Ok(None),
+            Err(TryLockError::Error(e)) => return Err(e.into()),
+        }
+        let mut bytes = vec![];
+        (&file).read_to_end(&mut bytes)?;
+        let complete = bytes.iter().rposition(|&b| b == b'\n').map_or(0, |end| end + 1);
+        if complete < bytes.len() {
+            file.set_len(complete as u64)?;
+        }
+        let text = String::from_utf8_lossy(&bytes[..complete]);
+        let inbox = Inbox::of(path);
+        inbox.create()?;
+        Ok(Some(Run {
+            path: path.into(),
+            dir: path.parent().unwrap().into(),
+            file,
+            lines: text.lines().filter_map(session::parse).collect(),
+            inbox,
+            live: Server::bind(path)?,
+        }))
+    }
+
+    fn append(&mut self, line: Value) -> Result<()> {
+        let mut bytes = serde_json::to_vec(&line)?;
+        bytes.push(b'\n');
+        (&self.file).write_all(&bytes)?;
+        self.file.sync_data()?;
+        self.lines.push(line);
+        Ok(())
+    }
+
+    fn answer(&mut self, output: &str) -> Result<()> {
+        let open: Vec<_> = session::open_calls(&self.lines).into_iter().map(|call| call["call_id"].clone()).collect();
+        for call_id in open {
+            self.append(json!({"type": "function_call_output", "call_id": call_id, "output": output}))?;
+        }
+        Ok(())
+    }
+
+    fn end(&mut self, mut end: Value) -> Result<()> {
+        if session::state(&self.lines) != State::Open {
+            return Ok(());
+        }
+        end["type"] = "well.end".into();
+        end["time"] = clock::now().into();
+        self.append(end)
+    }
+
+    fn drain(&mut self) -> Result<()> {
+        let mut names = self.inbox.entries("cur");
+        for name in self.inbox.entries("new") {
+            match fs::rename(self.inbox.dir.join("new").join(&name), self.inbox.dir.join("cur").join(&name)) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                result => result?,
+            }
+            names.push(name);
+        }
+        for name in names {
+            self.take(&name)?;
+        }
+        Ok(())
+    }
+
+    fn take(&mut self, name: &str) -> Result<()> {
+        match self.inbox.read("cur", name) {
+            Some(Entry::Set(set)) => self.append(set)?,
+            Some(Entry::Text(text)) if !text.trim().is_empty() => self.append(message(&text, &self.dir))?,
+            _ => {}
+        }
+        Ok(fs::remove_file(self.inbox.dir.join("cur").join(name))?)
+    }
+
+    fn work(&mut self, instructions: &mut Option<String>) -> Result<()> {
+        while !process::stopped() && session::state(&self.lines) == State::Open && session::owed(&self.lines) {
+            let step = self.step(instructions);
+            self.live.clear();
+            if process::stopped() {
+                break;
+            }
+            if let Err(e) = step {
+                return self.end(json!({"error": e.to_string()}));
+            }
+            self.drain()?;
+        }
+        if process::stopped() {
+            self.answer("[cancelled by user]")?;
+            return self.end(json!({"stopped": true}));
+        }
+        self.end(json!({}))
+    }
+
+    fn step(&mut self, instructions: &mut Option<String>) -> Result<()> {
+        if let Some(call) = session::open_calls(&self.lines).first().map(|&call| call.clone()) {
+            self.live.start(Kind::Output);
+            let (mut output, viewed) = match call["name"].as_str() {
+                Some("bash") => {
+                    bash::run(call["arguments"].as_str().unwrap_or(""), &self.path, |text| self.live.push(text))
+                }
+                _ => ("[unknown tool; only bash exists]".into(), vec![]),
+            };
+            let mut content = vec![json!({"type": "input_text", "text": "view_image"})];
+            for path in viewed {
+                let label = path.display().to_string();
+                if content.len() > 2 * IMAGES {
+                    output += &format!("\n[view_image: {label} is past the {IMAGES} images a command can show]");
+                    continue;
+                }
+                let fits = fs::metadata(&path).is_ok_and(|meta| meta.is_file() && meta.len() <= 20 * MIB);
+                match fs::read(&path).ok().filter(|_| fits).and_then(|bytes| picture(&label, &bytes)) {
+                    Some(parts) => content.extend(parts),
+                    None => output += &format!("\n[view_image: {label} is no PNG, JPEG, GIF or WebP of up to 20 MiB]"),
+                }
+            }
+            self.append(json!({"type": "function_call_output", "call_id": call["call_id"], "output": output}))?;
+            if content.len() > 1 {
+                self.append(json!({"type": "message", "role": "user", "content": content}))?;
+            }
+            return Ok(());
+        }
+        let settings = session::settings(&self.lines)?;
+        if instructions.is_none() {
+            *instructions = Some(self.instructions(&settings)?);
+        }
+        let reply = model::reply(&self.lines, instructions.as_deref().unwrap(), &settings, &self.live)?;
+        for item in reply.items {
+            self.append(item)?;
+        }
+        self.append(reply.usage)
+    }
+
+    fn instructions(&self, settings: &Settings) -> Result<String> {
+        let entries = fs::read_dir(crate::config("agents.d")).into_iter().flatten().flatten();
+        let mut programs: Vec<_> = entries
+            .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
+            .map(|entry| entry.path())
+            .filter(|path| path.is_file())
+            .collect();
+        programs.sort();
+        let mut parts = programs.iter().map(|file| self.agent(file, settings)).collect::<Result<Vec<_>>>()?;
+        let mut project: Vec<_> =
+            self.dir.ancestors().filter_map(|dir| fs::read_to_string(dir.join("AGENTS.md")).ok()).collect();
+        project.reverse();
+        parts.extend(project);
+        let name = self.path.file_name().unwrap().to_string_lossy();
+        parts.push(format!("cwd: {}\nsession: {name}", self.dir.display()));
+        let parts: Vec<_> = parts.iter().map(|part| part.trim()).filter(|part| !part.is_empty()).collect();
+        Ok(parts.join("\n\n"))
+    }
+
+    fn agent(&self, file: &Path, settings: &Settings) -> Result<String> {
+        if fs::metadata(file)?.permissions().mode() & 0o111 == 0 {
+            return Ok(fs::read_to_string(file)?);
+        }
+        let mut command = Command::new(file);
+        command.current_dir(&self.dir).env("WELL_SESSION", &self.path);
+        let context = settings.context.map(|n| n.to_string());
+        for (name, value) in
+            [("WELL_MODEL", &settings.model), ("WELL_EFFORT", &settings.effort), ("WELL_CONTEXT", &context)]
+        {
+            match value {
+                Some(value) => command.env(name, value),
+                None => command.env_remove(name),
+            };
+        }
+        let (mut stdout, mut stderr) = (vec![], vec![]);
+        let exit = process::run(&mut command, None, Duration::from_secs(10), |error, bytes| {
+            (if error { &mut stderr } else { &mut stdout }).extend_from_slice(bytes);
+            Ok(())
+        })?;
+        match exit {
+            Exit::Code(0) => Ok(String::from_utf8(stdout)?),
+            Exit::Stopped => Err("stopped".into()),
+            _ => Err(format!("{} failed: {}", file.display(), String::from_utf8_lossy(&stderr).trim()).into()),
+        }
+    }
+}
+
+fn image(bytes: &[u8]) -> Option<&'static str> {
+    match bytes {
+        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
+        [0xff, 0xd8, 0xff, ..] => Some("image/jpeg"),
+        [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
+        _ => None,
+    }
+}
+
+fn picture(label: &str, bytes: &[u8]) -> Option<[Value; 2]> {
+    let url = format!("data:{};base64,{}", image(bytes)?, BASE64_STANDARD.encode(bytes));
+    Some([
+        json!({"type": "input_text", "text": format!("Image: {label}")}),
+        json!({"type": "input_image", "image_url": url, "detail": "auto"}),
+    ])
+}
+
+fn message(text: &str, dir: &Path) -> Value {
+    let mut content = vec![json!({"type": "input_text", "text": text})];
+    let (mut images, mut room, mut seen) = (0, 4 * MIB, HashSet::new());
+    for path in mention::parse(text) {
+        let file = mention::resolve(&path, dir);
+        let Ok(meta) = fs::metadata(&file) else { continue };
+        if !meta.is_file() || meta.len() > 20 * MIB || !seen.insert(file.canonicalize().unwrap_or(file.clone())) {
+            continue;
+        }
+        let Ok(bytes) = fs::read(&file) else { continue };
+        if let Some(parts) = picture(&path, &bytes) {
+            if images < IMAGES {
+                images += 1;
+                content.extend(parts);
+            }
+        } else if meta.len() <= MIB.min(room)
+            && !bytes.contains(&0)
+            && let Ok(body) = String::from_utf8(bytes)
+        {
+            room -= meta.len();
+            content.push(json!({"type": "input_text", "text": format!("File: {path}\n{body}")}));
+        }
+    }
+    json!({"type": "message", "role": "user", "content": content})
+}
+
+pub fn run(path: &Path) -> Result<bool> {
+    let (mut ran, mut instructions) = (false, None);
+    loop {
+        let Some(mut run) = Run::lock(path)? else { return Ok(ran) };
+        ran = true;
+        run.answer("[interrupted]")?;
+        run.end(json!({"error": "interrupted"}))?;
+        run.drain()?;
+        run.work(&mut instructions)?;
+        drop(run);
+        if process::stopped() || !Inbox::of(path).pending() {
+            return Ok(true);
+        }
+    }
+}

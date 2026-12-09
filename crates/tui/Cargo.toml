@@ -1,0 +1,13 @@
+[package]
+name = "well-tui"
+description = "Open well sessions in a terminal."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+crossterm.workspace = true
+libc.workspace = true
+serde_json.workspace = true
+unicode-width.workspace = true
+well.workspace = true

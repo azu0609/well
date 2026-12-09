@@ -123,11 +123,19 @@ impl Completer {
         self.seen = None;
     }
 
-    pub fn alias(&self, text: &str) -> Option<String> {
+    pub fn alias(&self, text: &str) -> Option<Result<String, String>> {
         let typed = text.strip_prefix('/')?;
         let (name, rest) = typed.split_once(char::is_whitespace).unwrap_or((typed, ""));
-        let (_, command) = self.aliases.iter().find(|(alias, _)| alias == name)?;
-        Some(format!("{command} {rest}").trim_end().to_owned())
+        if name.contains('/') {
+            return None;
+        }
+        let exact = self.aliases.iter().find(|(alias, _)| alias == name);
+        let mut started = self.aliases.iter().filter(|(alias, _)| alias.starts_with(name));
+        let only = started.next().filter(|_| started.next().is_none());
+        let Some((_, command)) = exact.or(only) else {
+            return Some(Err(format!("no alias /{name}")));
+        };
+        Some(Ok(format!("{command} {rest}").trim_end().to_owned()))
     }
 
     pub fn running(&self) -> bool {

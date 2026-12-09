@@ -1,7 +1,8 @@
 use serde::Serialize;
 use serde_json::Value;
 use std::{
-    env, fs,
+    env,
+    fs::{self, File},
     io::{self, Write},
     path::{Path, PathBuf},
     process,
@@ -117,16 +118,21 @@ impl Inbox {
     }
 
     pub fn file(&self, name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
-        let files = self.dir.join("files");
-        fs::create_dir_all(&files)?;
+        let (path, mut file) = self.new_file("files", name)?;
+        file.write_all(bytes).map(|()| path)
+    }
+
+    pub fn new_file(&self, sub: &str, name: &str) -> io::Result<(PathBuf, File)> {
+        let dir = self.dir.join(sub);
+        fs::create_dir_all(&dir)?;
         let (stem, ext) = match name.rsplit_once('.') {
             Some((stem, ext)) if !stem.is_empty() => (stem, format!(".{ext}")),
             _ => (name, String::new()),
         };
         for n in 0.. {
-            let path = files.join(if n == 0 { name.into() } else { format!("{stem}-{n}{ext}") });
+            let path = dir.join(if n == 0 { name.into() } else { format!("{stem}-{n}{ext}") });
             match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
-                Ok(mut file) => return file.write_all(bytes).map(|()| path),
+                Ok(file) => return Ok((path, file)),
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
                 Err(e) => return Err(e),
             }

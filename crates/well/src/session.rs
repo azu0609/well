@@ -34,6 +34,11 @@ pub fn is_agent(line: &Value) -> bool {
     line["role"] == "assistant"
 }
 
+pub fn id(line: &Value) -> Option<&str> {
+    let key = if kind(line) == "function_call_output" { "call_id" } else { "id" };
+    line[key].as_str()
+}
+
 pub fn open_calls(lines: &[Value]) -> Vec<&Value> {
     let answered: HashSet<_> =
         lines.iter().filter(|line| kind(line) == "function_call_output").map(|line| &line["call_id"]).collect();

@@ -134,7 +134,7 @@ impl Run {
 
     fn step(&mut self, instructions: &mut Option<String>) -> Result<()> {
         if let Some(call) = session::open_calls(&self.lines).first().map(|&call| call.clone()) {
-            self.live.start(Kind::Output);
+            self.live.start(Kind::Output, call["call_id"].as_str().unwrap_or(""));
             let (mut output, viewed) = match call["name"].as_str() {
                 Some("bash") => {
                     bash::run(call["arguments"].as_str().unwrap_or(""), &self.path, |text| self.live.push(text))

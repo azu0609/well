@@ -71,12 +71,15 @@ pub fn reply(lines: &[Value], instructions: &str, settings: &Settings, live: &Se
     let mut event = |mut event: Value| -> Result<()> {
         let item = &event["item"];
         match event["type"].as_str().unwrap_or("") {
-            "response.output_item.added" => match item["type"].as_str() {
-                Some("reasoning") => live.start(Kind::Thought),
-                Some("message") => live.start(Kind::Agent),
-                Some("function_call") => live.start(Kind::Call),
-                _ => {}
-            },
+            "response.output_item.added" => {
+                let id = item["id"].as_str().unwrap_or("");
+                match item["type"].as_str() {
+                    Some("reasoning") => live.start(Kind::Thought, id),
+                    Some("message") => live.start(Kind::Agent, id),
+                    Some("function_call") => live.start(Kind::Call, id),
+                    _ => {}
+                }
+            }
             "response.output_item.done" => {
                 if item["type"] == "function_call" {
                     live.push(&session::command(item));

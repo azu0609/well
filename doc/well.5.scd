@@ -214,18 +214,22 @@ that connection names its runner. A socket that refuses is stale.
 The runner writes to every connection, one JSON value per line, what it is
 streaming:
 
-*{"start":*_kind_*}*
-	A new item started streaming; _kind_ is thought, agent, call or output.
+*{"start":{"kind":*_kind_*,"id":*_id_*,"text":*_text_*}}*
+	A new item started streaming after those before it; _kind_ is thought,
+	agent, call or output. _id_ is the id of the line it becomes, or for
+	output the call_id of the call it answers.
 
 *{"push":*_text_*}*
-	More of its text arrived.
+	More text arrived for the newest item.
 
 *"clear"*
-	It is in the session file now, and nothing is streaming.
+	Nothing is streaming; what was is in the session file, unless it failed.
 
-A new connection first gets the item streaming, if any, as a start and a push
-of its text so far. A connection that does not keep up is closed; connect
-again. What the socket says, the session file will hold; nothing the runner
+An item is in the session file once a line with its id is, which may be before
+the clear. Reading the socket before the file therefore never shows an item
+twice, nor an item missing. A new connection first gets each item streaming as a
+start with its text so far. A connection that does not keep up is closed;
+connect again. What the socket says, the session file will hold; nothing the runner
 writes is ever read back.
 
 # INSTRUCTIONS
@@ -264,7 +268,8 @@ its output in a user message whose first part is the text "view_image", then
 named is noted at the end of the output. The tool's description says as much.
 
 The output is standard output and error together. Past 64 KiB, only the first
-and last 32 KiB are kept, with a note of how much was left out between them. A
+and last 32 KiB are kept, with a note of how much was left out between them and
+of where all of it is: a new file in output/ under the session's inbox. A
 non-zero exit, a timeout or a stop is noted at the end.
 
 A call to any other tool is answered "[unknown tool; only bash exists]".

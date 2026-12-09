@@ -25,6 +25,11 @@ full its context is when the session knows its context window, and whether it
 is running, here or elsewhere, or was interrupted with nobody running it, as
 after a crash. Below each turn, the transcript shows when it ended.
 
+The transcript goes into the terminal's own scrollback. Replies and thoughts
+are markdown, highlighted as written; a command shows with the last lines of its
+output, once that output is in. When the terminal's width changes, the
+transcript is drawn again from the start, at the new width.
+
 *Enter*
 	Delivers what is typed and wakes the session.
 
@@ -54,7 +59,7 @@ after a crash. Below each turn, the transcript shows when it ended.
 	Completes; see *COMPLETION*.
 
 *Ctrl-Z*, *Ctrl-L*
-	Suspend well, and clear the screen.
+	Suspend well, and draw the screen again.
 
 The interface is a client like any other. To wake a session, it starts *well*
 _session_ as its own child, so quitting stops the run it started and no
@@ -92,7 +97,10 @@ Each line of $XDG_CONFIG_HOME/well/aliases holds a name and a command; lines
 starting with # are ignored. Typing /_name_ followed by anything runs the
 command with that appended, with bash, in the session's directory, with
 WELL_SESSION set and the terminal handed over. The file is read again after
-each alias runs.
+each alias runs. A _name_ may be cut short to what only one alias starts
+with. A message starting with a /_name_ that is no alias is
+not sent, and stays in the prompt; one starting with a path such as /etc/hosts
+is.
 
 An alias switches the interface to another session by writing its path, or
 nothing for a new one, to the file WELL_OPEN names. The interface then becomes

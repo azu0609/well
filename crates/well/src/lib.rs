@@ -16,6 +16,7 @@ pub use runner::{Kind, Live};
 pub use watch::Bell;
 
 use inbox::Inbox;
+use rustix::process::{Signal, set_parent_process_death_signal};
 use serde::Serialize;
 use serde_json::Value;
 use session::State;
@@ -190,10 +191,7 @@ impl Session {
         let mut well = Command::new(if sibling.is_file() { sibling.into_os_string() } else { "well".into() });
         well.arg(&self.path).stdin(Stdio::null()).stdout(Stdio::null()).stderr(stderr);
         unsafe {
-            well.pre_exec(|| {
-                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
-                Ok(())
-            });
+            well.pre_exec(|| Ok(set_parent_process_death_signal(Some(Signal::TERM))?));
         }
         well.spawn()
     }

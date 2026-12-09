@@ -1,13 +1,12 @@
-use crate::{
-    Result,
-    watch::{self, Bell},
-};
+use crate::{Result, watch::Bell};
+use rustix::process::{Pid, Signal, kill_process, kill_process_group};
 use std::{
     io::{Read, Write},
     os::unix::process::CommandExt,
     process::{Child, Command, Stdio},
     sync::{
-        atomic::{AtomicBool, AtomicI32, Ordering},
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
         mpsc,
     },
     thread,
@@ -15,12 +14,11 @@ use std::{
 };
 
 pub static STOP: AtomicBool = AtomicBool::new(false);
-static BELL: AtomicI32 = AtomicI32::new(-1);
+static BELL: OnceLock<Bell> = OnceLock::new();
 
 extern "C" fn rouse(_: libc::c_int) {
-    let bell = BELL.load(Ordering::Relaxed);
-    if bell >= 0 {
-        watch::ring(bell);
+    if let Some(bell) = BELL.get() {
+        bell.ring();
     }
 }
 
@@ -30,18 +28,14 @@ extern "C" fn flag(signal: libc::c_int) {
 }
 
 pub fn ring_on_signal(bell: &Bell) {
-    BELL.store(bell.fd(), Ordering::Relaxed);
-    std::mem::forget(bell.clone());
+    let _ = BELL.set(bell.clone());
 }
 
 pub fn trap() {
-    for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
-        unsafe {
-            libc::signal(signal, flag as *const () as libc::sighandler_t);
-        }
-    }
-    unsafe {
-        libc::signal(libc::SIGCHLD, rouse as *const () as libc::sighandler_t);
+    let stop = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP].map(|signal| (signal, flag as extern "C" fn(_)));
+    let wake = [libc::SIGCHLD, libc::SIGWINCH].map(|signal| (signal, rouse as extern "C" fn(_)));
+    for (signal, handler) in stop.into_iter().chain(wake) {
+        unsafe { libc::signal(signal, handler as libc::sighandler_t) };
     }
 }
 
@@ -50,14 +44,14 @@ pub fn stopped() -> bool {
 }
 
 pub fn signal(pid: i32) {
-    unsafe {
-        libc::kill(pid, libc::SIGTERM);
+    if let Some(pid) = Pid::from_raw(pid) {
+        let _ = kill_process(pid, Signal::TERM);
     }
 }
 
 pub fn kill(group: u32) {
-    unsafe {
-        libc::kill(-(group as i32), libc::SIGKILL);
+    if let Some(group) = Pid::from_raw(group as i32) {
+        let _ = kill_process_group(group, Signal::KILL);
     }
 }
 

@@ -1,14 +1,12 @@
+use crate::process;
+use rustix::net::{self, Shutdown, sockopt};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, DirBuilder},
     io::{self, Write},
-    mem,
-    os::{
-        fd::AsRawFd,
-        unix::{
-            fs::DirBuilderExt,
-            net::{UnixListener, UnixStream},
-        },
+    os::unix::{
+        fs::DirBuilderExt,
+        net::{UnixListener, UnixStream},
     },
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -27,27 +25,28 @@ pub enum Kind {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct Live {
     pub kind: Kind,
+    pub id: String,
     pub text: String,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Note {
-    Start(Kind),
+    Start(Live),
     Push(String),
     Clear,
 }
 
 impl Note {
-    pub fn apply(self, live: &mut Option<Live>) {
+    pub fn apply(self, live: &mut Vec<Live>) {
         match self {
-            Note::Start(kind) => *live = Some(Live { kind, text: String::new() }),
+            Note::Start(item) => live.push(item),
             Note::Push(text) => {
-                if let Some(live) = live {
-                    live.text += &text;
+                if let Some(item) = live.last_mut() {
+                    item.text += &text;
                 }
             }
-            Note::Clear => *live = None,
+            Note::Clear => live.clear(),
         }
     }
 }
@@ -66,12 +65,8 @@ pub fn socket(session: &Path) -> PathBuf {
 
 pub fn connect(session: &Path) -> Option<(i32, UnixStream)> {
     let stream = UnixStream::connect(socket(session)).ok()?;
-    let mut cred = libc::ucred { pid: 0, uid: 0, gid: 0 };
-    let mut len = mem::size_of::<libc::ucred>() as libc::socklen_t;
-    let got = unsafe {
-        libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&raw mut cred).cast(), &mut len)
-    };
-    (got == 0 && cred.pid > 0).then_some((cred.pid, stream))
+    let pid = sockopt::socket_peercred(&stream).ok()?.pid;
+    Some((pid.as_raw_nonzero().get(), stream))
 }
 
 pub fn find(session: &Path) -> Option<i32> {
@@ -80,14 +75,14 @@ pub fn find(session: &Path) -> Option<i32> {
 
 pub fn stop(session: &Path) -> io::Result<bool> {
     let Some((pid, stream)) = connect(session) else { return Ok(false) };
-    unsafe { libc::kill(pid, libc::SIGTERM) };
+    process::signal(pid);
     io::copy(&mut &stream, &mut io::sink())?;
     Ok(true)
 }
 
 #[derive(Default)]
 struct Shared {
-    live: Option<Live>,
+    live: Vec<Live>,
     viewers: Vec<UnixStream>,
 }
 
@@ -114,11 +109,8 @@ impl Server {
         thread::spawn(move || {
             for mut viewer in accepting.incoming().map_while(Result::ok) {
                 let mut shared = into.lock().unwrap();
-                let welcome = match &shared.live {
-                    Some(live) => vec![Note::Start(live.kind), Note::Push(live.text.clone())],
-                    None => vec![],
-                };
-                if viewer.set_nonblocking(true).is_ok() && welcome.iter().all(|note| send(&mut viewer, note)) {
+                let mut welcome = shared.live.iter().map(|item| Note::Start(item.clone()));
+                if viewer.set_nonblocking(true).is_ok() && welcome.all(|note| send(&mut viewer, &note)) {
                     shared.viewers.push(viewer);
                 }
             }
@@ -132,8 +124,8 @@ impl Server {
         note.apply(&mut shared.live);
     }
 
-    pub fn start(&self, kind: Kind) {
-        self.note(Note::Start(kind));
+    pub fn start(&self, kind: Kind, id: &str) {
+        self.note(Note::Start(Live { kind, id: id.into(), text: String::new() }));
     }
 
     pub fn push(&self, text: &str) {
@@ -148,7 +140,7 @@ impl Server {
     pub fn close(&mut self) {
         if let Some(path) = self.path.take() {
             let _ = fs::remove_file(path);
-            unsafe { libc::shutdown(self.listener.as_raw_fd(), libc::SHUT_RDWR) };
+            let _ = net::shutdown(&self.listener, Shutdown::Both);
         }
     }
 }

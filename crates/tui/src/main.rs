@@ -1,6 +1,10 @@
 mod complete;
 mod editor;
+mod markdown;
 mod screen;
+mod term;
+mod text;
+mod transcript;
 mod tui;
 
 use std::{env, path::Path, process::ExitCode};

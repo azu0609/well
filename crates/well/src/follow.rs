@@ -7,7 +7,10 @@ use crate::{
 use serde_json::Value;
 use std::{
     io::{self, Read},
-    os::{fd::AsRawFd, fd::RawFd, unix::net::UnixStream},
+    os::{
+        fd::{AsFd, BorrowedFd},
+        unix::net::UnixStream,
+    },
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -16,7 +19,7 @@ use std::{
 pub enum Event {
     Reset,
     Line(u64, Value),
-    Live(Option<Live>),
+    Live(Vec<Live>),
     Inbox(Vec<Queued>),
     Runner(Option<i32>),
 }
@@ -29,7 +32,7 @@ struct Viewer {
 
 #[derive(Default)]
 struct Shown {
-    live: Option<Option<Live>>,
+    live: Option<Vec<Live>>,
     queued: Option<Vec<Queued>>,
     runner: Option<Option<i32>>,
 }
@@ -39,13 +42,13 @@ struct Bound {
     tail: Tail,
     inbox: Inbox,
     viewer: Option<Viewer>,
-    live: Option<Live>,
+    live: Vec<Live>,
     shown: Shown,
 }
 
 impl Bound {
     fn connect(&mut self) {
-        self.live = None;
+        self.live.clear();
         self.viewer = runner::connect(&self.path)
             .filter(|(_, stream)| stream.set_nonblocking(true).is_ok())
             .map(|(pid, stream)| Viewer { pid, stream, pending: vec![] });
@@ -94,7 +97,8 @@ impl Follow {
     pub fn bind(&mut self, path: &Path, from: u64) {
         self.watch.watch(path);
         let (tail, inbox) = (Tail::new(path, from), Inbox::of(path));
-        self.bound = Some(Bound { path: path.into(), tail, inbox, viewer: None, live: None, shown: Shown::default() });
+        self.bound =
+            Some(Bound { path: path.into(), tail, inbox, viewer: None, live: vec![], shown: Shown::default() });
     }
 
     pub fn bell(&self) -> Bell {
@@ -104,13 +108,18 @@ impl Follow {
     pub fn poll(&mut self) -> io::Result<Vec<Event>> {
         let Some(bound) = &mut self.bound else { return Ok(vec![]) };
         let mut events = vec![];
+        // Before the file, so whatever the runner cleared is already there to read.
+        bound.listen();
         for change in bound.tail.read()? {
             match change {
                 Change::Reset => events.push(Event::Reset),
-                Change::Line(end, line) => events.extend(session::parse(&line).map(|line| Event::Line(end, line))),
+                Change::Line(end, line) => {
+                    let Some(line) = session::parse(&line) else { continue };
+                    bound.live.retain(|live| session::id(&line) != Some(&live.id));
+                    events.push(Event::Line(end, line));
+                }
             }
         }
-        bound.listen();
         let runner = bound.viewer.as_ref().map(|viewer| viewer.pid);
         let shown = &mut bound.shown;
         if shown.runner != Some(runner) {
@@ -129,9 +138,8 @@ impl Follow {
         Ok(events)
     }
 
-    pub fn wait(&mut self, timeout: Option<Duration>, also: &[RawFd]) -> io::Result<()> {
-        let viewer =
-            self.bound.as_ref().and_then(|bound| bound.viewer.as_ref()).map(|viewer| viewer.stream.as_raw_fd());
+    pub fn wait(&mut self, timeout: Option<Duration>, also: &[BorrowedFd]) -> io::Result<()> {
+        let viewer = self.bound.as_ref().and_then(|bound| bound.viewer.as_ref()).map(|viewer| viewer.stream.as_fd());
         let fds: Vec<_> = also.iter().copied().chain(viewer).collect();
         self.watch.wait(timeout, &fds)
     }

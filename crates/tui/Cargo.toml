@@ -6,8 +6,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-crossterm.workspace = true
-libc.workspace = true
+pulldown-cmark.workspace = true
+rustix = { workspace = true, features = ["event", "process", "termios"] }
 serde_json.workspace = true
 unicode-width.workspace = true
 well.workspace = true

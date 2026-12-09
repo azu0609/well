@@ -1,24 +1,18 @@
 use crate::{
     complete::Completer,
     editor::Editor,
-    screen::{self, Block, Kind, Screen, compact},
+    screen::{self, Screen},
+    term::{self, Input, Key, Keyboard, Mods},
+    text::{ACCENT, Color, GRAY, Line, clean, colored},
+    transcript::{self, Block, Kind},
 };
-use crossterm::{
-    cursor::{self, MoveTo},
-    event::{
-        self, DisableBracketedPaste, EnableBracketedPaste, KeyCode, KeyEvent, KeyEventKind, KeyModifiers,
-        KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
-    },
-    execute,
-    style::Stylize,
-    terminal::{self, Clear, ClearType},
-};
+use rustix::process::{Pid, Signal, WaitOptions, getpid, kill_process, waitpid};
 use serde_json::Value;
 use std::{
     env, fs,
     io::{self, Write},
     mem,
-    os::unix::process::CommandExt,
+    os::{fd::AsFd, unix::process::CommandExt},
     panic,
     path::{Path, PathBuf},
     process::{Command, ExitCode, Stdio},
@@ -26,29 +20,19 @@ use std::{
 };
 use unicode_width::UnicodeWidthStr;
 use well::{
-    Entry, Event, Follow, Queued, Result, Session, process,
+    Entry, Event, Follow, Live, Queued, Result, Session, process,
     session::{self, Settings, State, Usage},
 };
 
 const SPINNER: [char; 10] = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
-
-fn raw(on: bool, kitty: bool) -> io::Result<()> {
-    let mut out = io::stdout();
-    let keys = KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES;
-    if on {
-        terminal::enable_raw_mode()?;
-        execute!(out, EnableBracketedPaste)?;
-        if kitty {
-            execute!(out, PushKeyboardEnhancementFlags(keys))?;
-        }
-        return Ok(());
-    }
-    if kitty {
-        execute!(out, PopKeyboardEnhancementFlags)?;
-    }
-    execute!(out, DisableBracketedPaste)?;
-    terminal::disable_raw_mode()
-}
+const GREETINGS: [&str; 6] = [
+    "drop a message down the well",
+    "the well is listening",
+    "what shall we fish up today?",
+    "echo… echo… echo…",
+    "well, well, well",
+    "deep breath, then ask",
+];
 
 struct Tui {
     dir: PathBuf,
@@ -57,7 +41,8 @@ struct Tui {
     settings: Settings,
     usage: Option<Usage>,
     fresh: Vec<Block>,
-    live: Option<Block>,
+    calls: Vec<Value>,
+    live: Vec<Live>,
     queued: Vec<Queued>,
     runner: Option<i32>,
     stopping: Option<i32>,
@@ -68,17 +53,19 @@ struct Tui {
     completer: Completer,
     follow: Follow,
     screen: Screen,
-    kitty: bool,
+    width: usize,
+    keyboard: Keyboard,
+    greeting: Option<&'static str>,
+    greet: bool,
 }
 
 pub fn run(session: Option<Session>) -> Result<ExitCode> {
     process::trap();
     let follow = Follow::new()?;
     process::ring_on_signal(&follow.bell());
-    let kitty = terminal::supports_keyboard_enhancement().unwrap_or(false);
     let hook = panic::take_hook();
     panic::set_hook(Box::new(move |info| {
-        let _ = raw(false, kitty);
+        let _ = term::leave();
         hook(info);
     }));
     let dir = match &session {
@@ -91,7 +78,8 @@ pub fn run(session: Option<Session>) -> Result<ExitCode> {
         settings: session::settings(&[]).unwrap_or_default(),
         usage: None,
         fresh: vec![],
-        live: None,
+        calls: vec![],
+        live: vec![],
         queued: vec![],
         runner: None,
         stopping: None,
@@ -102,20 +90,23 @@ pub fn run(session: Option<Session>) -> Result<ExitCode> {
         completer: Completer::new(&dir, follow.bell()),
         follow,
         screen: Screen::default(),
-        kitty,
+        width: screen::width(),
+        keyboard: Keyboard::default(),
+        greeting: None,
+        greet: false,
         dir,
     };
     if let Some(session) = session {
         tui.bind(session);
     }
-    raw(true, kitty)?;
+    term::enter()?;
     let result = tui.run();
     let open = tui.open.take();
     if open.is_none() {
         tui.stop_children();
     }
     tui.leave();
-    raw(false, kitty)?;
+    term::leave()?;
     result?;
     let Some(session) = open else { return Ok(ExitCode::SUCCESS) };
     let mut well = Command::new(env::current_exe()?);
@@ -142,19 +133,21 @@ impl Tui {
     }
 
     fn run(&mut self) -> Result<()> {
+        self.poll();
+        if self.lines.is_empty() {
+            let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().subsec_nanos();
+            self.greeting = Some(GREETINGS[nanos as usize % GREETINGS.len()]);
+            self.greet = true;
+        }
         while !process::stopped() && self.open.is_none() {
             self.poll();
             self.draw()?;
-            self.follow.wait(self.timeout(), &[libc::STDIN_FILENO])?;
-            while event::poll(Duration::ZERO)? {
-                match event::read()? {
-                    event::Event::Key(key) if key.kind != KeyEventKind::Release => {
-                        if self.key(key)? {
-                            return Ok(());
-                        }
-                    }
-                    event::Event::Paste(text) => self.editor.insert(&screen::clean(&text.replace('\r', "\n"))),
-                    _ => {}
+            self.follow.wait(self.timeout(), &[io::stdin().as_fd()])?;
+            for input in self.keyboard.read()? {
+                match input {
+                    Input::Key(key, mods) if self.key(key, mods)? => return Ok(()),
+                    Input::Key(..) => {}
+                    Input::Paste(text) => self.editor.insert(&clean(&text.replace('\r', "\n"))),
                 }
             }
         }
@@ -176,7 +169,7 @@ impl Tui {
             process::signal(pid);
         }
         for pid in mem::take(&mut self.children) {
-            unsafe { libc::waitpid(pid, std::ptr::null_mut(), 0) };
+            let _ = waitpid(Pid::from_raw(pid), WaitOptions::empty());
         }
     }
 
@@ -188,51 +181,47 @@ impl Tui {
         }
         self.completer.give_up();
         self.poll();
-        let fresh = screen::render(&mem::take(&mut self.fresh), screen::width(), false);
-        let _ = self.screen.draw(&fresh, vec![], None);
+        let held = self.calls.drain(..).flat_map(|call| transcript::blocks(&call));
+        let fresh: Vec<_> = mem::take(&mut self.fresh).into_iter().chain(held).collect();
+        let _ = self.screen.draw(&transcript::render(&fresh, screen::width()), vec![], None);
     }
 
-    fn key(&mut self, key: KeyEvent) -> io::Result<bool> {
-        let [ctrl, alt, shift] =
-            [KeyModifiers::CONTROL, KeyModifiers::ALT, KeyModifiers::SHIFT].map(|m| key.modifiers.contains(m));
+    fn key(&mut self, key: Key, Mods { ctrl, alt, shift }: Mods) -> io::Result<bool> {
         let e = &mut self.editor;
-        match key.code {
-            KeyCode::Enter if alt || shift => e.insert("\n"),
-            KeyCode::Char('j') if ctrl => e.insert("\n"),
-            KeyCode::Enter => self.submit()?,
-            KeyCode::Char('c') if ctrl && !e.text.is_empty() => _ = e.take(),
-            KeyCode::Char('c') if ctrl && self.runner.is_some() => self.stop(),
-            KeyCode::Char('c') if ctrl => return Ok(true),
-            KeyCode::Char('d') if ctrl && e.text.is_empty() => return Ok(true),
-            KeyCode::Char('d') if ctrl => e.delete(e.at..e.right()),
-            KeyCode::Char('z') if ctrl => self.away(|| unsafe { _ = libc::raise(libc::SIGTSTP) })?,
-            KeyCode::Char('l') if ctrl => {
-                execute!(io::stdout(), Clear(ClearType::All), MoveTo(0, 0))?;
-                self.screen = Screen::default();
-            }
-            KeyCode::Char('a') if ctrl => e.at = e.home(),
-            KeyCode::Char('e') if ctrl => e.at = e.end(),
-            KeyCode::Char('u') if ctrl => e.delete(e.home()..e.at),
-            KeyCode::Char('k') if ctrl => e.delete(e.at..e.end()),
-            KeyCode::Char('w') if ctrl => e.delete(e.word()..e.at),
-            KeyCode::Backspace if ctrl || alt => e.delete(e.word()..e.at),
-            KeyCode::Backspace => e.delete(e.left()..e.at),
-            KeyCode::Delete => e.delete(e.at..e.right()),
-            KeyCode::Left => e.at = e.left(),
-            KeyCode::Right => e.at = e.right(),
-            KeyCode::Home => e.at = e.home(),
-            KeyCode::End => e.at = e.end(),
-            KeyCode::Up if ctrl && e.text.is_empty() => self.unqueue(),
-            KeyCode::Up if !e.vertical(true) => e.recall(true),
-            KeyCode::Down if !e.vertical(false) => e.recall(false),
-            KeyCode::Tab => {
+        match key {
+            Key::Enter if alt || shift => e.insert("\n"),
+            Key::Char('j') if ctrl => e.insert("\n"),
+            Key::Enter => self.submit()?,
+            Key::Char('c') if ctrl && !e.text.is_empty() => _ = e.take(),
+            Key::Char('c') if ctrl && self.runner.is_some() => self.stop(),
+            Key::Char('c') if ctrl => return Ok(true),
+            Key::Char('d') if ctrl && e.text.is_empty() => return Ok(true),
+            Key::Char('d') if ctrl => e.delete(e.at..e.right()),
+            Key::Char('z') if ctrl => self.away(|| kill_process(getpid(), Signal::TSTP))??,
+            Key::Char('l') if ctrl => self.repaint(),
+            Key::Char('a') if ctrl => e.at = e.home(),
+            Key::Char('e') if ctrl => e.at = e.end(),
+            Key::Char('u') if ctrl => e.delete(e.home()..e.at),
+            Key::Char('k') if ctrl => e.delete(e.at..e.end()),
+            Key::Char('w') if ctrl => e.delete(e.word()..e.at),
+            Key::Backspace if ctrl || alt => e.delete(e.word()..e.at),
+            Key::Backspace => e.delete(e.left()..e.at),
+            Key::Delete => e.delete(e.at..e.right()),
+            Key::Left => e.at = e.left(),
+            Key::Right => e.at = e.right(),
+            Key::Home => e.at = e.home(),
+            Key::End => e.at = e.end(),
+            Key::Up if ctrl && e.text.is_empty() => self.unqueue(),
+            Key::Up if !e.vertical(true) => e.recall(true),
+            Key::Down if !e.vertical(false) => e.recall(false),
+            Key::Tab => {
                 if let Some(offer) = self.completer.offers.first() {
                     e.replace(offer.range.clone(), &offer.text);
                 }
             }
-            KeyCode::Esc if self.completer.running() => self.completer.give_up(),
-            KeyCode::Esc => self.stop(),
-            KeyCode::Char(c) if !ctrl => e.insert(c.encode_utf8(&mut [0; 4])),
+            Key::Esc if self.completer.running() => self.completer.give_up(),
+            Key::Esc => self.stop(),
+            Key::Char(c) if !ctrl => e.insert(c.encode_utf8(&mut [0; 4])),
             _ => {}
         }
         Ok(false)
@@ -243,15 +232,19 @@ impl Tui {
         if text.is_empty() {
             return Ok(());
         }
-        self.editor.take();
         match self.completer.alias(&text) {
-            Some(command) => self.shell(&text, &command),
+            Some(Err(error)) => self.fresh.push((Kind::Error, error)),
+            Some(Ok(command)) => {
+                self.editor.take();
+                self.shell(&text, &command)?;
+            }
             None => {
+                self.editor.take();
                 self.held.push(text);
                 self.deliver();
-                Ok(())
             }
         }
+        Ok(())
     }
 
     fn deliver(&mut self) {
@@ -303,7 +296,7 @@ impl Tui {
     }
 
     fn shell(&mut self, typed: &str, command: &str) -> io::Result<()> {
-        self.fresh.push((Kind::Note, typed.into()));
+        self.fresh.push((Kind::User, typed.into()));
         let open = env::temp_dir().join(format!("well-open.{}", std::process::id()));
         let _ = fs::remove_file(&open);
         let mut bash = Command::new("bash");
@@ -323,12 +316,12 @@ impl Tui {
     fn away<T>(&mut self, f: impl FnOnce() -> T) -> io::Result<T> {
         self.draw()?;
         self.screen.clear()?;
-        raw(false, self.kitty)?;
+        term::leave()?;
         let result = f();
-        raw(true, self.kitty)?;
-        if cursor::position()?.0 > 0 {
-            io::stdout().write_all(b"\r\n")?;
-        }
+        term::enter()?;
+        let mut out = io::stdout();
+        write!(out, "{}\r\x1b[K", " ".repeat(term::size().0))?;
+        out.flush()?;
         self.screen = Screen::default();
         Ok(result)
     }
@@ -341,14 +334,12 @@ impl Tui {
         for event in events {
             match event {
                 Event::Reset => {
-                    let _ = execute!(io::stdout(), Clear(ClearType::All), Clear(ClearType::Purge), MoveTo(0, 0));
-                    self.screen = Screen::default();
                     self.editor.history.clear();
                     self.lines.clear();
-                    self.fresh.clear();
+                    self.repaint();
                 }
                 Event::Line(_, line) => {
-                    self.fresh.extend(screen::blocks(&line));
+                    self.commit(&line);
                     if session::is_user(&line) {
                         self.editor.history.push(session::text(&line));
                     }
@@ -356,17 +347,55 @@ impl Tui {
                     self.settings = session::settings(&self.lines).unwrap_or_default();
                     self.usage = session::usage(&self.lines);
                 }
-                Event::Live(live) => self.live = live.map(|live| (Kind::live(live.kind), live.text)),
+                Event::Live(live) => self.live = live,
                 Event::Inbox(queued) => self.queued = queued,
                 Event::Runner(runner) => self.runner = runner,
             }
         }
-        self.children.retain(|&pid| unsafe { libc::waitpid(pid, std::ptr::null_mut(), libc::WNOHANG) } == 0);
+        self.children.retain(|&pid| waitpid(Pid::from_raw(pid), WaitOptions::NOHANG).is_ok_and(|exit| exit.is_none()));
         if self.stopping.is_some() && self.stopping != self.runner {
             self.stopping = None;
             self.deliver();
         }
         self.completer.update(&self.editor.text, self.editor.at);
+    }
+
+    fn commit(&mut self, line: &Value) {
+        match session::kind(line) {
+            "function_call" => return self.calls.push(line.clone()),
+            "function_call_output" => {
+                if let Some(i) = self.calls.iter().position(|call| call["call_id"] == line["call_id"]) {
+                    self.fresh.extend(transcript::blocks(&self.calls.remove(i)));
+                }
+            }
+            _ => {}
+        }
+        self.fresh.extend(transcript::blocks(line));
+    }
+
+    fn repaint(&mut self) {
+        let mut out = io::stdout();
+        let _ = write!(out, "\x1b[2J\x1b[3J\x1b[H").and_then(|()| out.flush());
+        self.screen = Screen::default();
+        self.greet = self.greeting.is_some();
+        self.fresh.clear();
+        self.calls.clear();
+        let lines = mem::take(&mut self.lines);
+        lines.iter().for_each(|line| self.commit(line));
+        self.lines = lines;
+    }
+
+    fn pending(&self) -> Vec<Block> {
+        let call = |live: &Live| self.calls.iter().position(|call| call["call_id"] == live.id.as_str());
+        let mut blocks = vec![];
+        for (i, held) in self.calls.iter().enumerate() {
+            blocks.extend(transcript::blocks(held));
+            blocks.extend(self.live.iter().filter(|live| call(live) == Some(i)).map(transcript::live));
+        }
+        blocks.extend(self.live.iter().filter(|live| call(live).is_none()).map(transcript::live));
+        let queued = self.texts().map(|(_, text)| text).chain(self.held.iter().map(String::as_str));
+        blocks.extend(queued.map(|text| (Kind::Queued, text.to_owned())));
+        blocks
     }
 
     fn tokens(&self) -> Option<String> {
@@ -390,62 +419,116 @@ impl Tui {
         }
     }
 
-    fn status(&self) -> (String, String) {
+    fn usage(&self) -> Line {
+        let mut line = Line::default();
+        for c in self.tokens().unwrap_or_default().chars() {
+            line.push(c.encode_utf8(&mut [0; 4]), colored(if c.is_ascii_digit() || c == '.' { ACCENT } else { GRAY }));
+        }
         let sets = self.queued.iter().filter_map(|queued| match &queued.entry {
-            Entry::Set(set) => Some(screen::describe(set)),
+            Entry::Set(set) => Some(transcript::describe(set)),
             Entry::Text(_) => None,
         });
         let sets: Vec<_> = sets.collect();
-        let next = (!sets.is_empty()).then(|| format!("next: {}", sets.join(", ")));
-        let left: Vec<_> = self.tokens().into_iter().chain(next).collect();
-        let frame = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() / 80;
-        let state = match (self.stopping, self.runner) {
-            (Some(_), _) => "stopping…".into(),
-            (None, Some(_)) if self.here() => {
-                format!("{} running · esc to stop", SPINNER[frame as usize % SPINNER.len()])
-            }
-            (None, Some(_)) => "running elsewhere · esc to stop".into(),
-            (None, None) if session::state(&self.lines) == State::Open => "interrupted".into(),
-            (None, None) => String::new(),
-        };
-        (left.join(" · "), state)
+        match (sets.is_empty(), line.spans.is_empty()) {
+            (true, _) => line,
+            (false, empty) => line
+                .and(if empty { "" } else { " · " }, colored(GRAY))
+                .and(format!("next: {}", sets.join(", ")), colored(Color::Yellow)),
+        }
     }
 
-    fn model(&self) -> String {
-        let model = [&self.settings.model, &self.settings.effort].into_iter().flatten().map(String::as_str);
-        model.collect::<Vec<_>>().join(" ")
+    fn state(&self) -> Line {
+        let gray = colored(GRAY);
+        let frame = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() / 80;
+        match (self.stopping, self.runner) {
+            (Some(_), _) => Line::new("stopping…", colored(Color::Yellow)),
+            (None, Some(_)) if self.here() => {
+                let spinner = SPINNER[frame as usize % SPINNER.len()];
+                Line::new(format!("{spinner} running"), colored(ACCENT)).and(" · esc to stop", gray)
+            }
+            (None, Some(_)) => Line::new("running elsewhere", colored(ACCENT)).and(" · esc to stop", gray),
+            (None, None) if session::state(&self.lines) == State::Open => {
+                Line::new("interrupted", colored(Color::Yellow))
+            }
+            (None, None) => Line::default(),
+        }
+    }
+
+    fn model(&self) -> Line {
+        let Settings { model, effort, .. } = &self.settings;
+        let effort = effort.as_ref().map(|effort| format!(" {effort}"));
+        Line::new(model.clone().unwrap_or_default(), Default::default()).and(effort.unwrap_or_default(), colored(GRAY))
+    }
+
+    fn greeting(&self, phrase: &str, width: usize) -> Vec<Line> {
+        let gray = colored(GRAY);
+        let model = match self.model() {
+            model if model.width() == 0 => Line::new("none yet · set WELL_MODEL", colored(Color::Yellow)),
+            model => model,
+        };
+        let place = if self.session.is_some() { "session    " } else { "directory  " };
+        let rows = [
+            Line::new("well", colored(ACCENT).bold()).and(format!(" · {phrase}"), gray.italic()),
+            Line::default(),
+            Line::new("model      ", gray).append(model),
+            Line::new(place, gray).and(self.place(), Default::default()),
+            Line::default(),
+            Line::new("/ runs an alias · @ mentions a file · esc stops", gray),
+        ];
+        let inner = rows.iter().map(Line::width).max().unwrap_or(0).min(width.saturating_sub(4));
+        let edge = |left, right| Line::new(format!("{left}{}{right}", "─".repeat(inner + 2)), gray);
+        let rows = rows.into_iter().map(|row| {
+            let row = row.clip(inner);
+            let pad = " ".repeat(inner - row.width());
+            Line::new("│ ", gray).append(row).and(pad, Default::default()).and(" │", gray)
+        });
+        [edge('╭', '╮')].into_iter().chain(rows).chain([edge('╰', '╯')]).collect()
     }
 
     fn draw(&mut self) -> io::Result<()> {
         let width = screen::width();
-        let fresh = screen::render(&mem::take(&mut self.fresh), width, false);
-        let live = self.live.iter().filter(|_| self.runner.is_some()).cloned();
-        let queued = self.texts().map(|(_, text)| text).chain(self.held.iter().map(String::as_str));
-        let queued = queued.map(|text| (Kind::Queued, text.to_owned()));
-        let mut rows = screen::render(&live.chain(queued).collect::<Vec<_>>(), width, true);
-        rows.push(String::new());
-        let bar = "▌ ".cyan();
+        if width != self.width {
+            self.width = width;
+            self.repaint();
+        }
+        let mut fresh = match (mem::take(&mut self.greet), self.greeting) {
+            (true, Some(phrase)) => self.greeting(phrase, width),
+            _ => vec![],
+        };
+        fresh.extend(transcript::render(&mem::take(&mut self.fresh), width));
+        let mut rows = transcript::render(&self.pending(), width);
+        rows.push(Line::default());
+        let bar = Line::new("▌ ", colored(ACCENT));
         let (lines, (row, col)) = self.editor.layout(width - 2);
         let cursor = (rows.len() + row, 2 + col);
         if self.editor.text.is_empty() {
-            rows.push(format!("{bar}{}", "message".dim()));
+            rows.push(bar.and("message", colored(GRAY)));
         } else {
-            rows.extend(lines.iter().map(|line| format!("{bar}{line}")));
+            rows.extend(lines.into_iter().map(|line| bar.clone().and(line, Default::default())));
         }
+        let indent = Line::new("  ", Default::default());
         let offers = &self.completer.offers[..self.completer.offers.len().min(8)];
         let pad = offers.iter().map(|offer| offer.label.width()).max().unwrap_or(0);
         for offer in offers {
-            let label = format!("{}{}", offer.label, " ".repeat(pad - offer.label.width()));
-            let room = width.saturating_sub(pad + 4);
-            rows.push(format!(
-                "  {}  {}",
-                screen::clip(&label, width - 2).cyan(),
-                screen::clip(&offer.desc, room).dim()
-            ));
+            let label = format!("{}{}  ", offer.label, " ".repeat(pad - offer.label.width()));
+            let desc = Line::new(&offer.desc, colored(GRAY));
+            rows.push(indent.clone().append(Line::new(label, colored(ACCENT)).append(desc).clip(width - 2)));
         }
-        let (tokens, state) = self.status();
-        rows.push(format!("  {}", screen::spread(&tokens, &state, width - 2).dim()));
-        rows.push(format!("  {}", screen::spread(&self.place(), &self.model(), width - 2).dim()));
+        rows.push(Line::default());
+        let (usage, state) = (self.usage(), self.state());
+        if usage.width() + state.width() > 0 {
+            rows.push(indent.clone().append(Line::spread(usage, state, width - 2)));
+        }
+        let place = Line::new(self.place(), colored(GRAY));
+        rows.push(indent.append(Line::spread(place, self.model(), width - 2)));
         self.screen.draw(&fresh, rows, Some(cursor))
     }
+}
+
+fn compact(n: u64) -> String {
+    const UNITS: [(char, u64); 4] = [('k', 1_000), ('M', 1_000_000), ('B', 1_000_000_000), ('T', 1_000_000_000_000)];
+    let Some(&(suffix, unit)) = UNITS.iter().rev().find(|&&(_, unit)| n >= unit - unit / 20_000) else {
+        return n.to_string();
+    };
+    format!("{:.1}{suffix}", n as f64 / unit as f64)
 }

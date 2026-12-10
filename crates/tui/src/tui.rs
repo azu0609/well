@@ -4,12 +4,13 @@ use crate::{
     screen::{self, Screen},
     term::{self, Input, Key, Keyboard, Mods},
     text::{ACCENT, Color, GRAY, Line, clean, colored},
-    transcript::{self, Block, Kind},
+    transcript::{self, Block, Kind, Status},
 };
 use rustix::process::{Pid, Signal, WaitOptions, getpid, kill_process, waitpid};
 use serde_json::Value;
 use std::{
-    env, fs,
+    env,
+    fs::{self, File},
     io::{self, Write},
     mem,
     os::{fd::AsFd, unix::process::CommandExt},
@@ -24,7 +25,6 @@ use well::{
     session::{self, Settings, State, Usage},
 };
 
-const SPINNER: [char; 10] = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 const GREETINGS: [&str; 6] = [
     "drop a message down the well",
     "the well is listening",
@@ -42,6 +42,7 @@ struct Tui {
     usage: Option<Usage>,
     fresh: Vec<Block>,
     calls: Vec<Value>,
+    answered: Option<Value>,
     live: Vec<Live>,
     queued: Vec<Queued>,
     runner: Option<i32>,
@@ -58,6 +59,7 @@ struct Tui {
     keyboard: Keyboard,
     greeting: Option<&'static str>,
     greet: bool,
+    full: bool,
 }
 
 pub fn run(session: Option<Session>) -> Result<ExitCode> {
@@ -80,6 +82,7 @@ pub fn run(session: Option<Session>) -> Result<ExitCode> {
         usage: None,
         fresh: vec![],
         calls: vec![],
+        answered: None,
         live: vec![],
         queued: vec![],
         runner: None,
@@ -96,6 +99,7 @@ pub fn run(session: Option<Session>) -> Result<ExitCode> {
         keyboard: Keyboard::default(),
         greeting: None,
         greet: false,
+        full: false,
         dir,
     };
     if let Some(session) = session {
@@ -161,7 +165,7 @@ impl Tui {
     }
 
     fn timeout(&self) -> Option<Duration> {
-        let spinner = self.here().then_some(Duration::from_millis(80));
+        let spinner = self.runner.is_some().then_some(Duration::from_millis(80));
         let job = self.completer.deadline().map(|deadline| deadline.saturating_duration_since(Instant::now()));
         spinner.into_iter().chain(job).min()
     }
@@ -183,9 +187,10 @@ impl Tui {
         }
         self.completer.give_up();
         self.poll();
-        let held = self.calls.drain(..).flat_map(|call| transcript::blocks(&call));
+        self.settle(None);
+        let held = self.calls.drain(..).map(|call| transcript::call(&call, Status::Waiting));
         let fresh: Vec<_> = mem::take(&mut self.fresh).into_iter().chain(held).collect();
-        let _ = self.screen.draw(&transcript::render(&fresh, screen::width()), vec![], None);
+        let _ = self.screen.draw(&transcript::render(&fresh, screen::width(), self.full), vec![], None);
     }
 
     fn key(&mut self, key: Key, Mods { ctrl, alt, shift }: Mods) -> io::Result<bool> {
@@ -201,6 +206,10 @@ impl Tui {
             Key::Char('d') if ctrl => e.delete(e.at..e.right()),
             Key::Char('z') if ctrl => self.away(|| kill_process(getpid(), Signal::TSTP))??,
             Key::Char('l') if ctrl => self.repaint(),
+            Key::Char('o') if ctrl => {
+                self.full = !self.full;
+                self.repaint();
+            }
             Key::Char('a') if ctrl => e.at = e.home(),
             Key::Char('e') if ctrl => e.at = e.end(),
             Key::Char('u') if ctrl => e.delete(e.home()..e.at),
@@ -303,9 +312,8 @@ impl Tui {
     }
 
     fn shell(&mut self, typed: &str, command: &str) -> io::Result<()> {
-        self.fresh.push((Kind::User, typed.into()));
-        let [open, draft] =
-            ["open", "draft"].map(|name| env::temp_dir().join(format!("well-{name}.{}", std::process::id())));
+        let [open, draft, said] =
+            ["open", "draft", "said"].map(|name| env::temp_dir().join(format!("well-{name}.{}", std::process::id())));
         let _ = [&open, &draft].map(fs::remove_file);
         let mut bash = Command::new("bash");
         complete::helpers(&mut bash).args(["-c", command]).current_dir(&self.dir).env("WELL_OPEN", &open);
@@ -313,17 +321,24 @@ impl Tui {
             Some(session) => bash.env("WELL_SESSION", &session.path),
             None => bash.env("WELL_DRAFT", &draft),
         };
-        match self.away(|| bash.status())? {
-            Ok(status) if status.success() => {}
-            Ok(status) => self.fresh.push((Kind::Error, status.to_string())),
-            Err(error) => self.fresh.push((Kind::Error, error.to_string())),
+        if let Ok(file) = File::create(&said) {
+            bash.stderr(file);
         }
+        let ran = self.away(|| bash.status())?;
+        let stderr = fs::read_to_string(&said).unwrap_or_default();
+        let (status, output) = match ran {
+            Ok(exit) if exit.success() => (Status::Passed, stderr),
+            Ok(exit) if stderr.trim().is_empty() => (Status::Failed, exit.to_string()),
+            Ok(_) => (Status::Failed, stderr),
+            Err(error) => (Status::Failed, error.to_string()),
+        };
+        self.fresh.extend([(Kind::Alias(status), typed.into()), (Kind::Said(status), output)]);
         self.open = fs::read_to_string(&open).ok();
         if let Ok(sets) = fs::read_to_string(&draft) {
             self.draft.extend(sets.lines().filter_map(well::settings));
             self.settings = session::settings(&self.draft).unwrap_or_default();
         }
-        let _ = [open, draft].map(fs::remove_file);
+        let _ = [open, draft, said].map(fs::remove_file);
         self.completer.reload();
         Ok(())
     }
@@ -376,16 +391,26 @@ impl Tui {
     }
 
     fn commit(&mut self, line: &Value) {
+        self.settle(Some(line));
         match session::kind(line) {
-            "function_call" => return self.calls.push(line.clone()),
-            "function_call_output" => {
-                if let Some(i) = self.calls.iter().position(|call| call["call_id"] == line["call_id"]) {
-                    self.fresh.extend(transcript::blocks(&self.calls.remove(i)));
-                }
-            }
-            _ => {}
+            "function_call" => self.calls.push(line.clone()),
+            "function_call_output" => self.answered = Some(line.clone()),
+            _ => self.fresh.extend(transcript::blocks(line)),
         }
-        self.fresh.extend(transcript::blocks(line));
+    }
+
+    fn settle(&mut self, next: Option<&Value>) {
+        let Some(output) = self.answered.take() else { return };
+        let ran = next.filter(|ran| session::kind(ran) == "well.call" && ran["call_id"] == output["call_id"]);
+        let status = match ran {
+            None => Status::Waiting,
+            Some(ran) if ran["code"] == 0 => Status::Passed,
+            Some(_) => Status::Failed,
+        };
+        if let Some(i) = self.calls.iter().position(|call| call["call_id"] == output["call_id"]) {
+            self.fresh.push(transcript::call(&self.calls.remove(i), status));
+        }
+        self.fresh.push(transcript::output(&output, status));
     }
 
     fn repaint(&mut self) {
@@ -395,6 +420,7 @@ impl Tui {
         self.greet = self.greeting.is_some();
         self.fresh.clear();
         self.calls.clear();
+        self.answered = None;
         let lines = mem::take(&mut self.lines);
         lines.iter().for_each(|line| self.commit(line));
         self.lines = lines;
@@ -404,8 +430,10 @@ impl Tui {
         let call = |live: &Live| self.calls.iter().position(|call| call["call_id"] == live.id.as_str());
         let mut blocks = vec![];
         for (i, held) in self.calls.iter().enumerate() {
-            blocks.extend(transcript::blocks(held));
-            blocks.extend(self.live.iter().filter(|live| call(live) == Some(i)).map(transcript::live));
+            let output: Vec<_> = self.live.iter().filter(|live| call(live) == Some(i)).map(transcript::live).collect();
+            let status = if output.is_empty() { Status::Waiting } else { Status::Running };
+            blocks.push(transcript::call(held, status));
+            blocks.extend(output);
         }
         blocks.extend(self.live.iter().filter(|live| call(live).is_none()).map(transcript::live));
         let queued = self.texts().map(|(_, text)| text).chain(self.held.iter().map(String::as_str));
@@ -464,13 +492,11 @@ impl Tui {
 
     fn state(&self) -> Line {
         let gray = colored(GRAY);
-        let frame = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() / 80;
         let activity = self.activity();
         match (self.stopping, self.runner) {
             (Some(_), _) => Line::new("stopping…", colored(Color::Yellow)),
             (None, Some(_)) if self.here() => {
-                let spinner = SPINNER[frame as usize % SPINNER.len()];
-                Line::new(format!("{spinner} {activity}"), colored(ACCENT)).and(" · esc to stop", gray)
+                Line::new(format!("{} {activity}", transcript::spinner()), colored(ACCENT)).and(" · esc to stop", gray)
             }
             (None, Some(_)) => Line::new(format!("{activity} elsewhere"), colored(ACCENT)).and(" · esc to stop", gray),
             (None, None) if session::state(&self.lines) == State::Open => {
@@ -521,8 +547,8 @@ impl Tui {
             (true, Some(phrase)) => self.greeting(phrase, width),
             _ => vec![],
         };
-        fresh.extend(transcript::render(&mem::take(&mut self.fresh), width));
-        let mut rows = transcript::render(&self.pending(), width);
+        fresh.extend(transcript::render(&mem::take(&mut self.fresh), width, self.full));
+        let mut rows = transcript::render(&self.pending(), width, self.full);
         rows.push(Line::default());
         let bar = Line::new("▌ ", colored(ACCENT));
         let (lines, (row, col)) = self.editor.layout(width - 2);

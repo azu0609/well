@@ -26,9 +26,11 @@ is running, here or elsewhere, or was interrupted with nobody running it, as
 after a crash. Below each turn, the transcript shows when it ended.
 
 The transcript goes into the terminal's own scrollback. Replies and thoughts
-are markdown, highlighted as written; a command shows with the last lines of its
-output, once that output is in. When the terminal's width changes, the
-transcript is drawn again from the start, at the new width.
+are markdown, highlighted as written. A command shows with a spinner while it
+runs, then ✓ if its well.call says it exited with 0, or ✗ if not, with the last
+lines of its output; until it runs, or with no well.call, it shows with $. When
+the terminal's width changes, the transcript is drawn again from the start, at
+the new width.
 
 *Enter*
 	Delivers what is typed and wakes the session.
@@ -57,6 +59,9 @@ transcript is drawn again from the start, at the new width.
 
 *Tab*
 	Completes; see *COMPLETION*.
+
+*Ctrl-O*
+	Shows commands' output in full, or again only its last lines.
 
 *Ctrl-Z*, *Ctrl-L*
 	Suspend well, and draw the screen again.
@@ -97,8 +102,9 @@ Each line of $XDG_CONFIG_HOME/well/aliases holds a name and a command; lines
 starting with # are ignored. Typing /_name_ followed by anything runs the
 command with that appended, with bash, in the session's directory, with
 WELL_SESSION set, well's own helpers, such as well-set, first on PATH, and the
-terminal handed over. The file is read again after
-each alias runs. A _name_ may be cut short to what only one alias starts
+terminal handed over but for its stderr. Once it is done, it shows as typed,
+followed by its stderr, beside a bar that is green if it succeeded and red if it
+failed. The file is read again after each alias runs. A _name_ may be cut short to what only one alias starts
 with. A message starting with a /_name_ that is no alias is
 not sent, and stays in the prompt; one starting with a path such as /etc/hosts
 is.
@@ -128,8 +134,9 @@ Some aliases are built in, and a line naming one replaces it:
 	without it, the model's full context, if the endpoint lists it. Tab offers
 	the endpoint's models, then efforts, then context windows.
 
-*/copy*
-	Copies the last assistant message.
+*/copy* [agent|user]
+	Copies the last agent message, or with *user*, the last message you sent.
+	Tab offers both.
 
 */quit*
 	Quits.

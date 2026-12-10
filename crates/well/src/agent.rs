@@ -79,12 +79,19 @@ impl Run {
         Ok(())
     }
 
-    fn answer(&mut self, output: &str) -> Result<()> {
+    fn answer(&mut self, output: &str, ran: Value) -> Result<()> {
         let open: Vec<_> = session::open_calls(&self.lines).into_iter().map(|call| call["call_id"].clone()).collect();
         for call_id in open {
-            self.append(json!({"type": "function_call_output", "call_id": call_id, "output": output}))?;
+            self.close(&call_id, output.into(), ran.clone())?;
         }
         Ok(())
+    }
+
+    fn close(&mut self, call_id: &Value, output: Value, mut ran: Value) -> Result<()> {
+        self.append(json!({"type": "function_call_output", "call_id": call_id, "output": output}))?;
+        ran["type"] = "well.call".into();
+        ran["call_id"] = call_id.clone();
+        self.append(ran)
     }
 
     fn end(&mut self, mut end: Value) -> Result<()> {
@@ -133,7 +140,7 @@ impl Run {
             self.drain()?;
         }
         if process::stopped() {
-            self.answer("[cancelled by user]")?;
+            self.answer("[cancelled by user]", json!({"stopped": true}))?;
             return self.end(json!({"stopped": true}));
         }
         self.end(json!({}))
@@ -146,8 +153,8 @@ impl Run {
         }
         let brief = brief.as_ref().unwrap();
         if let Some(call) = session::open_calls(&self.lines).first().map(|&call| call.clone()) {
-            let output = self.call(&call, &brief.programs);
-            return self.append(json!({"type": "function_call_output", "call_id": call["call_id"], "output": output}));
+            let (output, ran) = self.call(&call, &brief.programs);
+            return self.close(&call["call_id"], output, ran);
         }
         let reply = model::reply(&self.lines, &brief.instructions, &brief.tools, &settings, &self.live)?;
         for item in reply.items {
@@ -156,12 +163,19 @@ impl Run {
         self.append(reply.usage)
     }
 
-    fn call(&mut self, call: &Value, programs: &BTreeMap<String, PathBuf>) -> Value {
+    fn call(&mut self, call: &Value, programs: &BTreeMap<String, PathBuf>) -> (Value, Value) {
         let name = call["name"].as_str().unwrap_or("");
-        let Some(program) = programs.get(name) else { return format!("[unknown tool: {name}]").into() };
+        let Some(program) = programs.get(name) else {
+            return (format!("[unknown tool: {name}]").into(), json!({"error": format!("unknown tool: {name}")}));
+        };
         self.live.start(Kind::Output, call["call_id"].as_str().unwrap_or(""));
         let arguments = call["arguments"].as_str().unwrap_or("");
-        let (mut text, viewed) = tools::run(program, arguments, &self.path, |text| self.live.push(text));
+        let (mut text, viewed, exit) = tools::run(program, arguments, &self.path, |text| self.live.push(text));
+        let ran = match exit {
+            Ok(Exit::Code(code)) => json!({"code": code}),
+            Ok(Exit::Stopped | Exit::TimedOut) => json!({"stopped": true}),
+            Err(error) => json!({"error": error.to_string()}),
+        };
         let mut parts = vec![];
         for path in viewed {
             let label = path.display().to_string();
@@ -176,10 +190,10 @@ impl Run {
             }
         }
         if parts.is_empty() {
-            return text.into();
+            return (text.into(), ran);
         }
         parts.insert(0, json!({"type": "input_text", "text": text}));
-        parts.into()
+        (parts.into(), ran)
     }
 
     fn brief(&self, settings: &Settings) -> Result<Brief> {
@@ -303,7 +317,7 @@ pub fn run(path: &Path) -> Result<bool> {
     loop {
         let Some(mut run) = Run::lock(path)? else { return Ok(ran) };
         ran = true;
-        run.answer("[interrupted]")?;
+        run.answer("[interrupted]", json!({"error": "interrupted"}))?;
         run.end(json!({"error": "interrupted"}))?;
         run.drain()?;
         run.work(&mut brief)?;

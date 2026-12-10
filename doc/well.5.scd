@@ -65,6 +65,11 @@ Each line is one of:
 	cached_tokens, how many input tokens came from cache, is there when the
 	API says.
 
+*{"type":"well.call","call_id":*_id_*,"code":*_n_*}*
+	Appended after every function_call_output, with the exit code of the
+	tool. A call that was stopped has "stopped":true instead, and one that
+	could not run or was interrupted "error":_text_.
+
 *{"type":"well.end","time":*_t_*}*
 	Ends a turn, at _t_ seconds since the Unix epoch. A turn that failed also
 	has "error":_text_, and one that was stopped "stopped":true.

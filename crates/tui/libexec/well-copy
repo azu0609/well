@@ -1,7 +1,26 @@
 #!/bin/sh
-# Copies the last assistant message of $WELL_SESSION to the clipboard.
-text=$(jq -Rrn '[inputs | fromjson? | select(.role == "assistant")] | last // empty |
-  [.content[] | select(.type == "output_text") | .text] | join("\n\n")' "$WELL_SESSION")
+# well-copy [agent|user]: copies the last agent or user message of $WELL_SESSION to the clipboard.
+# well-copy --complete: offers agent and user, for the completions file.
+if [ "$1" = --complete ]; then
+  [ $# -eq 1 ] && printf '%s\n' 'agent	last agent message' 'user	last message you sent'
+  exit 0
+fi
+usage() {
+  echo 'usage: well-copy [agent|user]' >&2
+  exit 2
+}
+[ $# -le 1 ] || usage
+case ${1:-agent} in
+  agent) role=assistant ;;
+  user) role=user ;;
+  *) usage ;;
+esac
+text=$(jq -Rrn --arg role "$role" '
+  [inputs | fromjson? | select(.role == $role)] | last // empty |
+  .content | if type == "string" then .
+    elif $role == "user" then .[0].text // empty
+    else [.[] | select(.type == "output_text") | .text] | join("\n\n")
+    end' "$WELL_SESSION")
 [ -n "$text" ] || { echo 'nothing to copy' >&2; exit 1; }
 if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-copy >/dev/null; then
   printf %s "$text" | wl-copy
@@ -10,4 +29,3 @@ elif [ -n "$DISPLAY" ] && command -v xclip >/dev/null; then
 else
   printf '\033]52;c;%s\a' "$(printf %s "$text" | base64 | tr -d '\n')" >/dev/tty
 fi
-echo "copied the last answer, $(printf %s "$text" | wc -c) bytes"

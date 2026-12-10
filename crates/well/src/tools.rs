@@ -33,7 +33,12 @@ pub fn find() -> BTreeMap<String, PathBuf> {
     found
 }
 
-pub fn run(program: &Path, arguments: &str, session: &Path, mut live: impl FnMut(&str)) -> (String, Vec<PathBuf>) {
+pub fn run(
+    program: &Path,
+    arguments: &str,
+    session: &Path,
+    mut live: impl FnMut(&str),
+) -> (String, Vec<PathBuf>, crate::Result<Exit>) {
     let view = runner::socket(session).with_extension("view");
     let _ = fs::remove_file(&view);
     let mut tool = Command::new(program);
@@ -70,7 +75,7 @@ pub fn run(program: &Path, arguments: &str, session: &Path, mut live: impl FnMut
         });
     }
     text.push_str(&String::from_utf8_lossy(tail.make_contiguous()));
-    match exit {
+    match &exit {
         Ok(Exit::Code(0)) => {}
         Ok(Exit::Code(code)) => text.push_str(&format!("\n[exit {code}]")),
         Ok(Exit::Stopped | Exit::TimedOut) => text.push_str("\n[stopped by user; process group killed]"),
@@ -78,7 +83,7 @@ pub fn run(program: &Path, arguments: &str, session: &Path, mut live: impl FnMut
     }
     let viewed = fs::read_to_string(&view).unwrap_or_default().lines().map(PathBuf::from).collect();
     let _ = fs::remove_file(view);
-    (text, viewed)
+    (text, viewed, exit)
 }
 
 fn keep(kept: &[&[u8]]) -> io::Result<(PathBuf, File)> {

@@ -37,7 +37,7 @@ if [ "$1" = --complete ]; then
   exit 0
 fi
 
-if [ -z "$WELL_SESSION" ] || [ $# -lt 1 ] || [ $# -gt 3 ]; then
+if [ $# -lt 1 ] || [ $# -gt 3 ]; then
   echo 'usage: well-model MODEL [EFFORT|-] [CONTEXT]' >&2
   exit 2
 fi

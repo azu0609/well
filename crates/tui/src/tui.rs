@@ -47,6 +47,7 @@ struct Tui {
     runner: Option<i32>,
     stopping: Option<i32>,
     held: Vec<String>,
+    draft: Vec<Value>,
     children: Vec<i32>,
     open: Option<String>,
     editor: Editor,
@@ -84,6 +85,7 @@ pub fn run(session: Option<Session>) -> Result<ExitCode> {
         runner: None,
         stopping: None,
         held: vec![],
+        draft: vec![],
         children: children(),
         open: None,
         editor: Editor::default(),
@@ -258,6 +260,11 @@ impl Tui {
             }
         }
         let session = self.session.as_ref().unwrap();
+        for set in mem::take(&mut self.draft) {
+            if let Err(error) = session.send(&Entry::Set(set), None) {
+                self.fresh.push((Kind::Error, error.to_string()));
+            }
+        }
         for text in mem::take(&mut self.held) {
             if let Err(error) = session.send(&Entry::Text(text), None) {
                 self.fresh.push((Kind::Error, error.to_string()));
@@ -297,18 +304,26 @@ impl Tui {
 
     fn shell(&mut self, typed: &str, command: &str) -> io::Result<()> {
         self.fresh.push((Kind::User, typed.into()));
-        let open = env::temp_dir().join(format!("well-open.{}", std::process::id()));
-        let _ = fs::remove_file(&open);
+        let [open, draft] =
+            ["open", "draft"].map(|name| env::temp_dir().join(format!("well-{name}.{}", std::process::id())));
+        let _ = [&open, &draft].map(fs::remove_file);
         let mut bash = Command::new("bash");
         complete::helpers(&mut bash).args(["-c", command]).current_dir(&self.dir).env("WELL_OPEN", &open);
-        bash.envs(self.session.iter().map(|session| ("WELL_SESSION", &session.path)));
+        match &self.session {
+            Some(session) => bash.env("WELL_SESSION", &session.path),
+            None => bash.env("WELL_DRAFT", &draft),
+        };
         match self.away(|| bash.status())? {
             Ok(status) if status.success() => {}
             Ok(status) => self.fresh.push((Kind::Error, status.to_string())),
             Err(error) => self.fresh.push((Kind::Error, error.to_string())),
         }
         self.open = fs::read_to_string(&open).ok();
-        let _ = fs::remove_file(open);
+        if let Ok(sets) = fs::read_to_string(&draft) {
+            self.draft.extend(sets.lines().filter_map(well::settings));
+            self.settings = session::settings(&self.draft).unwrap_or_default();
+        }
+        let _ = [open, draft].map(fs::remove_file);
         self.completer.reload();
         Ok(())
     }

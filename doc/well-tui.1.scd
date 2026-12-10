@@ -108,6 +108,11 @@ nothing for a new one, to the file WELL_OPEN names. The interface then becomes
 *well-tui* run with it in the session's directory, keeping the runs it
 started.
 
+Before the interface has a session, an alias has no WELL_SESSION, and queues
+settings for the session the first message will create by appending well.set
+lines to the file WELL_DRAFT names instead, as well-set does. The status line
+shows them, and they are delivered before that message.
+
 Some aliases are built in, and a line naming one replaces it:
 
 */new* [_session_]

@@ -1,12 +1,20 @@
 #!/bin/sh
 # well-set KEY VALUE...: queues settings for $WELL_SESSION, from its next reply on; none clears one.
-if [ -z "$WELL_SESSION" ] || [ $# -eq 0 ] || [ $(($# % 2)) -ne 0 ]; then
+# Without a session, appends them to $WELL_DRAFT, for the session the interface is yet to create.
+if [ $# -eq 0 ] || [ $(($# % 2)) -ne 0 ]; then
   echo 'usage: well-set model|effort|context VALUE...' >&2
   exit 2
 fi
-inbox=${XDG_STATE_HOME:-$HOME/.local/state}/well$WELL_SESSION
-name=$(date +%s%N).$$.json
-mkdir -p "$inbox/tmp" "$inbox/new"
-jq -nc '$ARGS.positional as $a | reduce range(0; $a | length; 2) as $i ({type: "well.set"};
-  .[$a[$i]] = ($a[$i + 1] | if . == "none" then null elif test("^[0-9]+$") then tonumber else . end))' \
-  --args "$@" >"$inbox/tmp/$name" && mv "$inbox/tmp/$name" "$inbox/new/$name"
+set=$(jq -nc '$ARGS.positional as $a | reduce range(0; $a | length; 2) as $i ({type: "well.set"};
+  .[$a[$i]] = ($a[$i + 1] | if . == "none" then null elif test("^[0-9]+$") then tonumber else . end))' --args "$@") || exit
+if [ -n "$WELL_SESSION" ]; then
+  inbox=${XDG_STATE_HOME:-$HOME/.local/state}/well$WELL_SESSION
+  name=$(date +%s%N).$$.json
+  mkdir -p "$inbox/tmp" "$inbox/new"
+  printf '%s\n' "$set" >"$inbox/tmp/$name" && mv "$inbox/tmp/$name" "$inbox/new/$name"
+elif [ -n "$WELL_DRAFT" ]; then
+  printf '%s\n' "$set" >>"$WELL_DRAFT"
+else
+  echo 'well-set: no session; set WELL_SESSION' >&2
+  exit 1
+fi

@@ -46,8 +46,8 @@ session first.
 	answered as if it had just been, without delivering it again.
 
 *POST /session/*_path_*/files?name=*_name_
-	Stores the body in the session's files/ under _name_, or a name like it
-	if that is taken, and answers with its path, for a message to mention.
+	Stores the body in $XDG_CACHE_HOME/well/files/ under _name_, prefixed with
+	the time, and answers with its path, for a message to mention.
 	_name_ may hold no slash and not start with a dot.
 
 *GET /session/*_path_*/mentions?q=*_query_

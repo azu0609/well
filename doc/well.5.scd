@@ -8,7 +8,9 @@ well - session files and the conventions around them
 
 _name_.well
 
-$XDG_STATE_HOME/well/_path_/{tmp,new,cur,files}/
+$XDG_STATE_HOME/well/_path_/{tmp,new,cur}/
+
+$XDG_CACHE_HOME/well/{files,output}/
 
 $XDG_CONFIG_HOME/well/tools.d/_name_
 
@@ -149,8 +151,9 @@ _path_ is the path as the message wrote it.
 A mention of anything else, or of nothing, stays mere text; a message is never
 refused for what it mentions.
 
-_inbox_/files/ is where clients put files for a message to mention, such as
-uploads. It goes when the inbox goes.
+$XDG_CACHE_HOME/well/files/ is where clients put files for a message to
+mention, such as uploads. It belongs to no session: once taken, what a message
+mentions is in the session file, and the path is mere text.
 
 # RUNNER
 
@@ -277,7 +280,7 @@ tool: _name_]".
 
 The output is standard output and error together. Past 64 KiB, only the first
 and last 32 KiB are kept, with a note of how much was left out between them and
-of where all of it is: a new file in output/ under the session's inbox. A
+of where all of it is: a new file in $XDG_CACHE_HOME/well/output/. A
 non-zero exit or a stop is noted at the end.
 
 A tool shows the model images by writing their paths, one per line, to the
@@ -298,8 +301,10 @@ Since every session has an inbox, the tree under $XDG_STATE_HOME/well/ is
 also the list of sessions: each directory there named \*.well stands for the
 session file at the path it mirrors. A session's recency is its file's mtime.
 
-An inbox whose session file is gone is stale. Removing it forgets the session
-and discards whatever was still queued for it.
+An inbox holds nothing but what is queued, so it can be removed whenever the
+session is not running and nothing is queued, and a stale one, whose session
+file is gone, at any time. Removing it forgets the session until it next runs,
+since a runner creates its inbox, and discards whatever was still queued.
 
 # ENVIRONMENT
 
@@ -320,7 +325,8 @@ A runner gets these from whoever started it. One started by a timer,
 systemd-run(1) or well-serve(8) gets the environment of systemd --user, which
 environment.d(5) sets, so they belong there as much as in your shell.
 
-XDG_CONFIG_HOME and XDG_STATE_HOME default to ~/.config and ~/.local/state.
+XDG_CONFIG_HOME, XDG_STATE_HOME and XDG_CACHE_HOME default to ~/.config,
+~/.local/state and ~/.cache.
 
 # EXAMPLES
 
@@ -383,8 +389,9 @@ systemd-run --user --on-active=2h well "$WELL_SESSION" 'check whether CI passed'
 
 # CAVEATS
 
-Renaming a session leaves its inbox behind, along with anything queued in it.
-Move the inbox too, and not while the session is running.
+Renaming a session leaves its inbox behind, along with anything queued in it,
+and the renamed session is listed again once it next runs. Rename one that is
+neither running nor waiting for a message.
 
 A directory of your own named \*.well would show up as a session.
 

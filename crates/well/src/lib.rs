@@ -21,7 +21,9 @@ use serde::Serialize;
 use serde_json::Value;
 use session::State;
 use std::{
-    env, fs, io,
+    env,
+    fs::{self, File},
+    io::{self, Write},
     os::unix::{fs::MetadataExt, process::CommandExt},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
@@ -47,6 +49,25 @@ pub fn config(name: &str) -> PathBuf {
 
 pub fn state(tool: &str, session: &Path) -> PathBuf {
     under(xdg("XDG_STATE_HOME", ".local/state").join(tool), session)
+}
+
+pub(crate) fn cache(kind: &str, name: &str) -> io::Result<(PathBuf, File)> {
+    let dir = xdg("XDG_CACHE_HOME", ".cache").join("well").join(kind);
+    fs::create_dir_all(&dir)?;
+    let name = format!("{}-{name}", clock::format(clock::now(), c"%F-%H%M%S"));
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => (stem, format!(".{ext}")),
+        _ => (name.as_str(), String::new()),
+    };
+    for n in 0.. {
+        let path = dir.join(if n == 0 { name.clone() } else { format!("{stem}-{n}{ext}") });
+        match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(file) => return Ok((path, file)),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    unreachable!()
 }
 
 pub fn var(name: &str) -> Result<Option<String>> {
@@ -158,7 +179,8 @@ impl Session {
     }
 
     pub fn upload(&self, name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
-        self.inbox.file(name, bytes)
+        let (path, mut file) = cache("files", name)?;
+        file.write_all(bytes).map(|()| path)
     }
 
     pub fn mentions(&self, query: &str) -> io::Result<Vec<String>> {

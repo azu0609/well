@@ -1,6 +1,5 @@
 use crate::{
-    clock, config,
-    inbox::Inbox,
+    config,
     process::{self, Exit},
     runner,
 };
@@ -44,7 +43,7 @@ pub fn run(program: &Path, arguments: &str, session: &Path, mut live: impl FnMut
     let mut whole = None;
     let exit = process::run(&mut tool, Some(arguments.into()), Duration::MAX, |_, bytes| {
         if total <= LIMIT && total + bytes.len() > LIMIT {
-            whole = keep(session, &[&head, tail.make_contiguous()]).ok();
+            whole = keep(&[&head, tail.make_contiguous()]).ok();
         }
         if let Some((path, file)) = &mut whole
             && file.write_all(bytes).is_err()
@@ -82,9 +81,8 @@ pub fn run(program: &Path, arguments: &str, session: &Path, mut live: impl FnMut
     (text, viewed)
 }
 
-fn keep(session: &Path, kept: &[&[u8]]) -> io::Result<(PathBuf, File)> {
-    let name = clock::format(clock::now(), c"%F-%H%M%S.txt");
-    let (path, mut file) = Inbox::of(session).new_file("output", &name)?;
+fn keep(kept: &[&[u8]]) -> io::Result<(PathBuf, File)> {
+    let (path, mut file) = crate::cache("output", "output.txt")?;
     kept.iter().try_for_each(|bytes| file.write_all(bytes))?;
     Ok((path, file))
 }

@@ -98,8 +98,12 @@ impl Inbox {
     }
 
     pub fn queued(&self) -> Vec<Queued> {
-        let names = ["cur", "new"].into_iter().flat_map(|sub| self.entries(sub).into_iter().map(move |n| (sub, n)));
-        names.filter_map(|(sub, name)| Some(Queued { entry: self.read(sub, &name)?, name })).collect()
+        // new/ before cur/, both when listing and reading, so an entry being taken is never missed.
+        let new = self.entries("new");
+        let cur = self.entries("cur");
+        let names = cur.iter().chain(new.iter().filter(|name| !cur.contains(name)));
+        let entry = |name: &str| self.read("new", name).or_else(|| self.read("cur", name));
+        names.filter_map(|name| Some(Queued { entry: entry(name)?, name: name.clone() })).collect()
     }
 
     pub fn pending(&self) -> bool {

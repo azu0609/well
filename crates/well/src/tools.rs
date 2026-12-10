@@ -1,14 +1,15 @@
 use crate::{
-    clock,
+    clock, config,
     inbox::Inbox,
     process::{self, Exit},
     runner,
 };
-use serde::Deserialize;
 use std::{
-    collections::VecDeque,
+    collections::{BTreeMap, VecDeque},
+    env,
     fs::{self, File},
     io::{self, Write},
+    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::Command,
     time::Duration,
@@ -16,39 +17,32 @@ use std::{
 
 const LIMIT: usize = 64 * 1024;
 
-const PREAMBLE: &str = r#"export -n WELL_COMMAND
-command -v direnv >/dev/null && eval "$(DIRENV_LOG_FORMAT= direnv export bash)"
-view_image() { realpath -e -- "$@" >>"$WELL_VIEW"; }
-export -f view_image
-exec 2>&1
-eval "$WELL_COMMAND""#;
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Args {
-    command: String,
-    #[serde(rename = "timeoutMs")]
-    timeout_ms: Option<u64>,
+pub fn find() -> BTreeMap<String, PathBuf> {
+    let data = env::var("XDG_DATA_DIRS").ok().filter(|dirs| !dirs.is_empty());
+    let data = data.unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    let dirs = [config("tools.d")].into_iter().chain(data.split(':').map(|dir| Path::new(dir).join("well/tools.d")));
+    let mut found = BTreeMap::new();
+    for entry in dirs.flat_map(fs::read_dir).flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with('.') {
+            found.entry(name).or_insert(entry.path());
+        }
+    }
+    found.retain(|_, path| {
+        fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+    });
+    found
 }
 
-pub fn run(arguments: &str, session: &Path, mut live: impl FnMut(&str)) -> (String, Vec<PathBuf>) {
-    let args: Args = match serde_json::from_str(arguments) {
-        Ok(args) => args,
-        Err(e) => return (format!("[invalid arguments: {e}]"), vec![]),
-    };
+pub fn run(program: &Path, arguments: &str, session: &Path, mut live: impl FnMut(&str)) -> (String, Vec<PathBuf>) {
     let view = runner::socket(session).with_extension("view");
     let _ = fs::remove_file(&view);
-    let timeout = args.timeout_ms.unwrap_or(120_000);
-    let mut bash = Command::new("bash");
-    bash.args(["-c", PREAMBLE]).current_dir(session.parent().unwrap());
-    bash.env("WELL_COMMAND", &args.command).env("WELL_SESSION", session).env("WELL_VIEW", &view);
-    bash.envs([("TERM", "dumb"), ("NO_COLOR", "1")]);
+    let mut tool = Command::new(program);
+    tool.current_dir(session.parent().unwrap()).env("WELL_SESSION", session).env("WELL_VIEW", &view);
+    tool.envs([("TERM", "dumb"), ("NO_COLOR", "1")]);
     let (mut head, mut tail, mut total) = (vec![], VecDeque::new(), 0);
     let mut whole = None;
-    let exit = process::run(&mut bash, None, Duration::from_millis(timeout), |stderr, bytes| {
-        if stderr {
-            return Ok(());
-        }
+    let exit = process::run(&mut tool, Some(arguments.into()), Duration::MAX, |_, bytes| {
         if total <= LIMIT && total + bytes.len() > LIMIT {
             whole = keep(session, &[&head, tail.make_contiguous()]).ok();
         }
@@ -80,8 +74,7 @@ pub fn run(arguments: &str, session: &Path, mut live: impl FnMut(&str)) -> (Stri
     match exit {
         Ok(Exit::Code(0)) => {}
         Ok(Exit::Code(code)) => text.push_str(&format!("\n[exit {code}]")),
-        Ok(Exit::TimedOut) => text.push_str(&format!("\n[timed out after {timeout} ms; process group killed]")),
-        Ok(Exit::Stopped) => text.push_str("\n[stopped by user; process group killed]"),
+        Ok(Exit::Stopped | Exit::TimedOut) => text.push_str("\n[stopped by user; process group killed]"),
         Err(e) => text.push_str(&format!("\n[error: {e}]")),
     }
     let viewed = fs::read_to_string(&view).unwrap_or_default().lines().map(PathBuf::from).collect();

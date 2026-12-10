@@ -10,6 +10,8 @@ _name_.well
 
 $XDG_STATE_HOME/well/_path_/{tmp,new,cur,files}/
 
+$XDG_CONFIG_HOME/well/tools.d/_name_
+
 $XDG_RUNTIME_DIR/well/_hash_
 
 # DESCRIPTION
@@ -255,24 +257,40 @@ things to the model but cannot run code by being there.
 
 # TOOLS
 
-The model has one tool, bash, which takes a command and, optionally,
-timeoutMs. The runner runs the command with bash in the session's directory,
-after loading whatever direnv(1) has for it, with WELL_SESSION set, standard
-input empty, TERM=dumb and NO_COLOR=1. Once timeoutMs is up, two minutes
-unless given, the command's process group is killed.
+A tool is an executable named after it, in $XDG_CONFIG_HOME/well/tools.d/
+or in well/tools.d/ under one of $XDG_DATA_DIRS, /usr/local/share:/usr/share
+unless set. The first file of a name, in that order, is the one; dot files are
+skipped, and one that is not an executable file, such as a link to /dev/null,
+hides the tools of that name behind it. well ships *bash*.
 
-In it, *view_image* _path_... shows the model images. Once the command is
-done, each PNG, JPEG, GIF or WebP of up to 20 MiB it named, at most 8, follows
-its output in a user message whose first part is the text "view_image", then
-"Image: _path_" and the image for each, _path_ made absolute. Anything else it
-named is noted at the end of the output. The tool's description says as much.
+Before its first model reply, a runner asks each tool for its definition by
+running it with the argument _describe_, as it runs an agents.d program. It
+prints a JSON object with the tool's description and parameters, as the
+Responses API takes them, and the runner adds its type and name; a tool that
+prints nothing is not offered this run. If one fails, so does the reply.
+
+To answer a call, the runner runs the tool with the call's arguments on
+standard input, in the session's directory, with WELL_SESSION and WELL_VIEW set,
+TERM=dumb and NO_COLOR=1. When the tool exits, what it left running in its
+process group is killed. A call to a tool not offered is answered "[unknown
+tool: _name_]".
 
 The output is standard output and error together. Past 64 KiB, only the first
 and last 32 KiB are kept, with a note of how much was left out between them and
 of where all of it is: a new file in output/ under the session's inbox. A
-non-zero exit, a timeout or a stop is noted at the end.
+non-zero exit or a stop is noted at the end.
 
-A call to any other tool is answered "[unknown tool; only bash exists]".
+A tool shows the model images by writing their paths, one per line, to the
+file WELL_VIEW names. Each PNG, JPEG, GIF or WebP of up to 20 MiB, at most 8,
+follows the output in the function_call_output, which then is a list: the
+output as text, then the text "Image: _path_" and the image for each. Anything
+else is noted at the end of the output.
+
+*bash* takes a command and, optionally, timeoutMs. It runs the command with
+bash, after loading whatever direnv(1) has for it, with standard input empty.
+Once timeoutMs is up, two minutes unless given, it kills the command. In it,
+*view_image* _path_... shows the model images, _path_ made absolute; the
+tool's description says as much.
 
 # SESSIONS
 
@@ -293,7 +311,7 @@ and discards whatever was still queued for it.
 	default; a reply without it, or without a model, fails.
 
 *WELL_SESSION*
-	Set to _path_ for bash commands and agents.d programs.
+	Set to _path_ for tools and agents.d programs.
 
 Each of these but WELL_SESSION falls back to its OPENAI\_ counterpart, and
 may be given instead as a file named by the variable with \_FILE appended.

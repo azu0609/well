@@ -54,23 +54,25 @@
               installShellFiles
             ];
             postInstall = ''
-              cp -r crates/tui/share $out/
+              cp -r crates/tui/share crates/well/share $out/
               for page in well.1 well-tui.1 well.5 well-serve.8; do
                 scdoc < doc/$page.scd > $page
                 installManPage $page
               done
               for program in well well-tui well-serve; do
-                wrapProgram $out/bin/$program --prefix PATH : $out/bin:${
+                wrapProgram $out/bin/$program --prefix XDG_DATA_DIRS : $out/share --prefix PATH : $out/bin:${
                   makeBinPath [
                     pkgs.bash
+                    pkgs.coreutils
                     pkgs.curl
+                    pkgs.jq
                     pkgs.ripgrep
                   ]
                 }
               done
-              for script in crates/tui/bin/*; do
-                install -Dm755 $script $out/bin/''${script##*/}
-                wrapProgram $out/bin/''${script##*/} --prefix PATH : $out/bin:${
+              for script in crates/tui/libexec/*; do
+                install -Dm755 $script $out/libexec/well/''${script##*/}
+                wrapProgram $out/libexec/well/''${script##*/} --prefix PATH : $out/libexec/well:$out/bin:${
                   makeBinPath (
                     with pkgs;
                     [
@@ -97,7 +99,9 @@
         in
         {
           default = pkgs.mkShell {
-            shellHook = ''export PATH="$PWD/crates/tui/bin:$PATH"'';
+            shellHook = ''
+              export XDG_DATA_DIRS="$PWD/crates/well/share:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+            '';
             packages = with pkgs; [
               cargo
               rustc
@@ -105,6 +109,7 @@
               clippy
               bash
               curl
+              jq
               ripgrep
               scdoc
               treefmt.${system}.config.build.wrapper

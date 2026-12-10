@@ -96,7 +96,8 @@ are narrowed down to the word as it is typed.
 Each line of $XDG_CONFIG_HOME/well/aliases holds a name and a command; lines
 starting with # are ignored. Typing /_name_ followed by anything runs the
 command with that appended, with bash, in the session's directory, with
-WELL_SESSION set and the terminal handed over. The file is read again after
+WELL_SESSION set, well's own helpers, such as well-set, first on PATH, and the
+terminal handed over. The file is read again after
 each alias runs. A _name_ may be cut short to what only one alias starts
 with. A message starting with a /_name_ that is no alias is
 not sent, and stays in the prompt; one starting with a path such as /etc/hosts
@@ -113,10 +114,14 @@ Some aliases are built in, and a line naming one replaces it:
 	Switches to a new session, or to _session_.
 
 */resume* [_session_]
-	Switches to _session_, or to one picked among the most recent.
+	Switches to _session_, or to the most recent other session. Tab offers
+	sessions, newest first.
 
-*/model* _model_, */effort* _effort_, */context* _n_
-	Queue a setting; none clears it.
+*/model* _model_ [_effort_|-] [_context_]
+	Queues all three settings at once. Without _effort_, or with -, the
+	endpoint picks it. _context_ is a token count such as 200000, 128k or 1.5m;
+	without it, the model's full context, if the endpoint lists it. Tab offers
+	the endpoint's models, then efforts, then context windows.
 
 */copy*
 	Copies the last assistant message.

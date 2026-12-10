@@ -1,5 +1,4 @@
 mod agent;
-mod bash;
 pub mod clock;
 mod follow;
 mod inbox;
@@ -8,6 +7,7 @@ mod model;
 pub mod process;
 mod runner;
 pub mod session;
+mod tools;
 mod watch;
 
 pub use follow::{Event, Follow};

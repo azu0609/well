@@ -108,8 +108,9 @@ impl Follow {
     pub fn poll(&mut self) -> io::Result<Vec<Event>> {
         let Some(bound) = &mut self.bound else { return Ok(vec![]) };
         let mut events = vec![];
-        // Before the file, so whatever the runner cleared is already there to read.
+        // Before the file, so whatever the runner cleared or took from the inbox is already there to read.
         bound.listen();
+        let queued = Some(bound.inbox.queued());
         for change in bound.tail.read()? {
             match change {
                 Change::Reset => events.push(Event::Reset),
@@ -130,7 +131,6 @@ impl Follow {
             shown.live = Some(bound.live.clone());
             events.push(Event::Live(bound.live.clone()));
         }
-        let queued = Some(bound.inbox.queued());
         if shown.queued != queued {
             shown.queued = queued.clone();
             events.extend(queued.map(Event::Inbox));

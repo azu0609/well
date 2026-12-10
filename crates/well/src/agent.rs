@@ -1,15 +1,16 @@
 use crate::{
-    Result, bash, clock,
+    Result, clock,
     inbox::{Entry, Inbox},
     mention, model,
     process::{self, Exit},
     runner::{Kind, Server},
     session::{self, Settings, State},
+    tools,
 };
 use base64::{Engine, prelude::BASE64_STANDARD};
 use serde_json::{Value, json};
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     fs::{self, File, OpenOptions, TryLockError},
     io::{Read, Write},
     os::unix::fs::PermissionsExt,
@@ -20,6 +21,12 @@ use std::{
 
 const MIB: u64 = 1024 * 1024;
 const IMAGES: usize = 8;
+
+struct Brief {
+    instructions: String,
+    tools: Vec<Value>,
+    programs: BTreeMap<String, PathBuf>,
+}
 
 struct Run {
     path: PathBuf,
@@ -113,9 +120,9 @@ impl Run {
         Ok(fs::remove_file(self.inbox.dir.join("cur").join(name))?)
     }
 
-    fn work(&mut self, instructions: &mut Option<String>) -> Result<()> {
+    fn work(&mut self, brief: &mut Option<Brief>) -> Result<()> {
         while !process::stopped() && session::state(&self.lines) == State::Open && session::owed(&self.lines) {
-            let step = self.step(instructions);
+            let step = self.step(brief);
             self.live.clear();
             if process::stopped() {
                 break;
@@ -132,43 +139,67 @@ impl Run {
         self.end(json!({}))
     }
 
-    fn step(&mut self, instructions: &mut Option<String>) -> Result<()> {
-        if let Some(call) = session::open_calls(&self.lines).first().map(|&call| call.clone()) {
-            self.live.start(Kind::Output, call["call_id"].as_str().unwrap_or(""));
-            let (mut output, viewed) = match call["name"].as_str() {
-                Some("bash") => {
-                    bash::run(call["arguments"].as_str().unwrap_or(""), &self.path, |text| self.live.push(text))
-                }
-                _ => ("[unknown tool; only bash exists]".into(), vec![]),
-            };
-            let mut content = vec![json!({"type": "input_text", "text": "view_image"})];
-            for path in viewed {
-                let label = path.display().to_string();
-                if content.len() > 2 * IMAGES {
-                    output += &format!("\n[view_image: {label} is past the {IMAGES} images a command can show]");
-                    continue;
-                }
-                let fits = fs::metadata(&path).is_ok_and(|meta| meta.is_file() && meta.len() <= 20 * MIB);
-                match fs::read(&path).ok().filter(|_| fits).and_then(|bytes| picture(&label, &bytes)) {
-                    Some(parts) => content.extend(parts),
-                    None => output += &format!("\n[view_image: {label} is no PNG, JPEG, GIF or WebP of up to 20 MiB]"),
-                }
-            }
-            self.append(json!({"type": "function_call_output", "call_id": call["call_id"], "output": output}))?;
-            if content.len() > 1 {
-                self.append(json!({"type": "message", "role": "user", "content": content}))?;
-            }
-            return Ok(());
-        }
+    fn step(&mut self, brief: &mut Option<Brief>) -> Result<()> {
         let settings = session::settings(&self.lines)?;
-        if instructions.is_none() {
-            *instructions = Some(self.instructions(&settings)?);
+        if brief.is_none() {
+            *brief = Some(self.brief(&settings)?);
         }
-        let reply = model::reply(&self.lines, instructions.as_deref().unwrap(), &settings, &self.live)?;
+        let brief = brief.as_ref().unwrap();
+        if let Some(call) = session::open_calls(&self.lines).first().map(|&call| call.clone()) {
+            let output = self.call(&call, &brief.programs);
+            return self.append(json!({"type": "function_call_output", "call_id": call["call_id"], "output": output}));
+        }
+        let reply = model::reply(&self.lines, &brief.instructions, &brief.tools, &settings, &self.live)?;
         for item in reply.items {
             self.append(item)?;
         }
         self.append(reply.usage)
+    }
+
+    fn call(&mut self, call: &Value, programs: &BTreeMap<String, PathBuf>) -> Value {
+        let name = call["name"].as_str().unwrap_or("");
+        let Some(program) = programs.get(name) else { return format!("[unknown tool: {name}]").into() };
+        self.live.start(Kind::Output, call["call_id"].as_str().unwrap_or(""));
+        let arguments = call["arguments"].as_str().unwrap_or("");
+        let (mut text, viewed) = tools::run(program, arguments, &self.path, |text| self.live.push(text));
+        let mut parts = vec![];
+        for path in viewed {
+            let label = path.display().to_string();
+            if parts.len() == 2 * IMAGES {
+                text += &format!("\n[{label} is past the {IMAGES} images a call can show]");
+                continue;
+            }
+            let fits = fs::metadata(&path).is_ok_and(|meta| meta.is_file() && meta.len() <= 20 * MIB);
+            match fs::read(&path).ok().filter(|_| fits).and_then(|bytes| picture(&label, &bytes)) {
+                Some(picture) => parts.extend(picture),
+                None => text += &format!("\n[{label} is no PNG, JPEG, GIF or WebP of up to 20 MiB]"),
+            }
+        }
+        if parts.is_empty() {
+            return text.into();
+        }
+        parts.insert(0, json!({"type": "input_text", "text": text}));
+        parts.into()
+    }
+
+    fn brief(&self, settings: &Settings) -> Result<Brief> {
+        let (mut tools, mut programs) = (vec![], BTreeMap::new());
+        for (name, program) in tools::find() {
+            let mut describe = Command::new(&program);
+            describe.arg("describe");
+            let described = self.program(describe, settings)?;
+            if described.trim().is_empty() {
+                continue;
+            }
+            let Ok(Value::Object(mut tool)) = serde_json::from_str(&described) else {
+                return Err(format!("{} describe: not a JSON object", program.display()).into());
+            };
+            tool.insert("type".into(), "function".into());
+            tool.insert("name".into(), name.as_str().into());
+            tools.push(tool.into());
+            programs.insert(name, program);
+        }
+        Ok(Brief { instructions: self.instructions(settings)?, tools, programs })
     }
 
     fn instructions(&self, settings: &Settings) -> Result<String> {
@@ -194,7 +225,10 @@ impl Run {
         if fs::metadata(file)?.permissions().mode() & 0o111 == 0 {
             return Ok(fs::read_to_string(file)?);
         }
-        let mut command = Command::new(file);
+        self.program(Command::new(file), settings)
+    }
+
+    fn program(&self, mut command: Command, settings: &Settings) -> Result<String> {
         command.current_dir(&self.dir).env("WELL_SESSION", &self.path);
         let context = settings.context.map(|n| n.to_string());
         for (name, value) in
@@ -213,7 +247,10 @@ impl Run {
         match exit {
             Exit::Code(0) => Ok(String::from_utf8(stdout)?),
             Exit::Stopped => Err("stopped".into()),
-            _ => Err(format!("{} failed: {}", file.display(), String::from_utf8_lossy(&stderr).trim()).into()),
+            _ => {
+                let program = Path::new(command.get_program()).display();
+                Err(format!("{program} failed: {}", String::from_utf8_lossy(&stderr).trim()).into())
+            }
         }
     }
 }
@@ -263,14 +300,14 @@ fn message(text: &str, dir: &Path) -> Value {
 }
 
 pub fn run(path: &Path) -> Result<bool> {
-    let (mut ran, mut instructions) = (false, None);
+    let (mut ran, mut brief) = (false, None);
     loop {
         let Some(mut run) = Run::lock(path)? else { return Ok(ran) };
         ran = true;
         run.answer("[interrupted]")?;
         run.end(json!({"error": "interrupted"}))?;
         run.drain()?;
-        run.work(&mut instructions)?;
+        run.work(&mut brief)?;
         drop(run);
         if process::stopped() || !Inbox::of(path).pending() {
             return Ok(true);

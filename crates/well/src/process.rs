@@ -13,6 +13,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+const GRACE: Duration = Duration::from_millis(250);
+
 pub static STOP: AtomicBool = AtomicBool::new(false);
 static BELL: OnceLock<Bell> = OnceLock::new();
 
@@ -63,14 +65,11 @@ pub enum Exit {
 
 struct Group {
     child: Child,
-    exited: bool,
 }
 
 impl Drop for Group {
     fn drop(&mut self) {
-        if !self.exited {
-            kill(self.child.id());
-        }
+        kill(self.child.id());
         let _ = self.child.wait();
     }
 }
@@ -83,7 +82,7 @@ pub fn run(
 ) -> Result<Exit> {
     let stdin = if input.is_some() { Stdio::piped() } else { Stdio::null() };
     let child = command.process_group(0).stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
-    let mut group = Group { child, exited: false };
+    let mut group = Group { child };
     if let Some(input) = input {
         let mut stdin = group.child.stdin.take().unwrap();
         thread::spawn(move || stdin.write_all(&input));
@@ -114,30 +113,29 @@ pub fn run(
     let mut ended: Option<(Exit, Instant)> = None;
     loop {
         if ended.is_none() {
-            ended = match () {
-                _ if stopped() => Some((Exit::Stopped, Instant::now())),
-                _ if start.elapsed() >= timeout => Some((Exit::TimedOut, Instant::now())),
-                _ => None,
+            let exit = match group.child.try_wait()? {
+                Some(status) => Some(Exit::Code(status.code().unwrap_or(-1))),
+                None if stopped() => Some(Exit::Stopped),
+                None if start.elapsed() >= timeout => Some(Exit::TimedOut),
+                None => None,
             };
-            if ended.is_some() {
+            if let Some(exit) = exit {
                 kill(group.child.id());
+                ended = Some((exit, Instant::now()));
             }
-        }
-        // An escaped descendant may still hold a pipe open after its group was killed.
-        if ended.as_ref().is_some_and(|(_, at)| at.elapsed() >= Duration::from_millis(250)) {
-            return Ok(ended.unwrap().0);
         }
         match rx.recv_timeout(Duration::from_millis(25)) {
             Ok(read) => {
                 let (stderr, bytes) = read?;
                 chunk(stderr, &bytes)?;
             }
+            // An escaped descendant may still hold a pipe open after its group was killed.
+            Err(mpsc::RecvTimeoutError::Timeout) if ended.as_ref().is_some_and(|(_, at)| at.elapsed() >= GRACE) => {
+                return Ok(ended.unwrap().0);
+            }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(mpsc::RecvTimeoutError::Disconnected) => match group.child.try_wait()? {
-                Some(status) => {
-                    group.exited = true;
-                    return Ok(ended.map_or(Exit::Code(status.code().unwrap_or(-1)), |(exit, _)| exit));
-                }
+            Err(mpsc::RecvTimeoutError::Disconnected) => match ended {
+                Some((exit, _)) => return Ok(exit),
                 None => thread::sleep(Duration::from_millis(25)),
             },
         }

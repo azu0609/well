@@ -34,14 +34,11 @@ fn input(lines: &[Value]) -> Vec<&Value> {
     input
 }
 
-fn body(lines: &[Value], instructions: &str, model: &str, settings: &Settings) -> Value {
+fn body(lines: &[Value], instructions: &str, tools: &[Value], model: &str, settings: &Settings) -> Value {
     let mut body = json!({
         "model": model, "instructions": instructions, "input": input(lines),
         "stream": true, "store": false, "include": ["reasoning.encrypted_content"],
-        "reasoning": {"summary": "auto"}, "parallel_tool_calls": true,
-        "tools": [{"type": "function", "name": "bash", "description": "view_image PATH… shows you images", "strict": false,
-            "parameters": {"type": "object", "properties": {"command": {"type": "string"}, "timeoutMs": {"type": "integer"}},
-                "required": ["command"], "additionalProperties": false}}]
+        "reasoning": {"summary": "auto"}, "parallel_tool_calls": true, "tools": tools
     });
     if let Some(effort) = &settings.effort {
         body["reasoning"]["effort"] = effort.as_str().into();
@@ -63,7 +60,13 @@ fn curl() -> Result<Command> {
     Ok(curl)
 }
 
-pub fn reply(lines: &[Value], instructions: &str, settings: &Settings, live: &Server) -> Result<Reply> {
+pub fn reply(
+    lines: &[Value],
+    instructions: &str,
+    tools: &[Value],
+    settings: &Settings,
+    live: &Server,
+) -> Result<Reply> {
     let model = settings.model.as_deref().ok_or("the session has no model; set WELL_MODEL")?;
     let mut curl = curl()?;
     let (mut pending, mut data, mut errors) = (vec![], String::new(), vec![]);
@@ -97,7 +100,7 @@ pub fn reply(lines: &[Value], instructions: &str, settings: &Settings, live: &Se
         }
         Ok(())
     };
-    let request = serde_json::to_vec(&body(lines, instructions, model, settings))?;
+    let request = serde_json::to_vec(&body(lines, instructions, tools, model, settings))?;
     let exit = process::run(&mut curl, Some(request), Duration::from_secs(610), |stderr, bytes| {
         if stderr {
             errors.extend_from_slice(bytes);

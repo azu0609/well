@@ -67,7 +67,7 @@ pub fn blocks(line: &Value) -> Vec<Block> {
         "message" => (Kind::Agent, session::text(line)),
         "reasoning" => (Kind::Thought, session::texts(&line["summary"], "summary_text")),
         "function_call" => (Kind::Call, session::command(line)),
-        "function_call_output" => (Kind::Output, line["output"].as_str().unwrap_or("").into()),
+        "function_call_output" => (Kind::Output, session::output(line)),
         "well.end" => {
             let outcome = match line["error"].as_str() {
                 Some(error) => Some((Kind::Error, error.into())),

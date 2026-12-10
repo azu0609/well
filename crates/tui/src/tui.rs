@@ -1,5 +1,5 @@
 use crate::{
-    complete::Completer,
+    complete::{self, Completer},
     editor::Editor,
     screen::{self, Screen},
     term::{self, Input, Key, Keyboard, Mods},
@@ -300,7 +300,7 @@ impl Tui {
         let open = env::temp_dir().join(format!("well-open.{}", std::process::id()));
         let _ = fs::remove_file(&open);
         let mut bash = Command::new("bash");
-        bash.args(["-c", command]).current_dir(&self.dir).env("WELL_OPEN", &open);
+        complete::helpers(&mut bash).args(["-c", command]).current_dir(&self.dir).env("WELL_OPEN", &open);
         bash.envs(self.session.iter().map(|session| ("WELL_SESSION", &session.path)));
         match self.away(|| bash.status())? {
             Ok(status) if status.success() => {}

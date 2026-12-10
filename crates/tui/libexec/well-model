@@ -1,0 +1,55 @@
+#!/bin/sh
+# well-model MODEL [EFFORT|-] [CONTEXT]: switches $WELL_SESSION to MODEL from its next reply on.
+# - or no EFFORT leaves it to the endpoint; no CONTEXT takes the model's full context, if the endpoint says.
+# well-model --complete WORD...: offers for the word after WORD..., for the completions file.
+var() {
+  for name in "WELL_$1" "OPENAI_$1"; do
+    eval "value=\${$name-} file=\${${name}_FILE-}"
+    [ -n "$value" ] && printf %s "$value" && return
+    [ -n "$file" ] && tr -d '\n' <"$file" && return
+  done
+}
+models() {
+  base=$(var BASE_URL)
+  [ -n "$base" ] || return 1
+  key=$(var API_KEY)
+  printf 'header = "Authorization: Bearer %s"\n' "$key" |
+    curl -fsS --max-time 8 ${key:+--config -} --header 'anthropic-version: 2026-10-21' "${base%/}/models?limit=1000" |
+    jq -r '.data[] | [.id, (.max_input_tokens // 0)] | @tsv'
+}
+context() {
+  models | awk -F '\t' -v model="$1" '$1 == model && $2 > 0 { print $2 }'
+}
+compact='function compact(n) { return n % 1000000 == 0 ? n / 1000000 "m" : n % 1000 == 0 ? n / 1000 "k" : n }'
+
+if [ "$1" = --complete ]; then
+  shift
+  case $# in
+  0) models | sort | awk -F '\t' "$compact"' { print $1 "\t" ($2 > 0 ? compact($2) " context" : "") }' ;;
+  1) printf '%s\n' '-	endpoint default' minimal low medium high xhigh max ;;
+  2)
+    full=$(context "$1")
+    printf '%s\n' "$full" 1000000 400000 256000 200000 128000 |
+      awk -v full="${full:-0}" -v model="$1" "$compact"' $1 > 0 && (NR == 1 || full == 0 || $1 < full) {
+        print compact($1) (NR == 1 ? "\tfull context of " model : "") }'
+    ;;
+  esac
+  exit 0
+fi
+
+if [ -z "$WELL_SESSION" ] || [ $# -lt 1 ] || [ $# -gt 3 ]; then
+  echo 'usage: well-model MODEL [EFFORT|-] [CONTEXT]' >&2
+  exit 2
+fi
+effort=${2:--}
+[ "$effort" = - ] && effort=none
+if [ -n "$3" ]; then
+  context=$(printf '%s\n' "$3" | awk '/^[0-9]+(\.[0-9]+)?[kKmM]?$/ {
+    n = $0 + 0; if (/[kK]$/) n *= 1000; if (/[mM]$/) n *= 1000000; printf "%d\n", n; found = 1 } END { exit !found }') || {
+    echo "well-model: $3 is no token count, such as 128k or 1.5m" >&2
+    exit 2
+  }
+else
+  context=$(context "$1")
+fi
+exec well-set model "$1" effort "$effort" context "${context:-none}"

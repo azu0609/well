@@ -1,5 +1,5 @@
 use std::{
-    fs,
+    env, fs,
     io::{BufRead, BufReader},
     ops::Range,
     os::unix::process::CommandExt,
@@ -10,6 +10,18 @@ use std::{
     time::{Duration, Instant},
 };
 use well::{Bell, mention, process};
+
+pub fn helpers(command: &mut Command) -> &mut Command {
+    let installed = env::current_exe().ok().and_then(|exe| Some(exe.parent()?.parent()?.join("libexec/well")));
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("libexec");
+    if let Some(libexec) = installed.into_iter().chain([source]).find(|dir| dir.is_dir()) {
+        let path = env::var_os("PATH").unwrap_or_default();
+        if let Ok(path) = env::join_paths([libexec].into_iter().chain(env::split_paths(&path))) {
+            command.env("PATH", path);
+        }
+    }
+    command
+}
 
 pub fn table(name: &str) -> Vec<(String, String)> {
     let builtin = match name {
@@ -206,7 +218,7 @@ impl Completer {
         let before = &words[1..words.len() - usize::from(!range.is_empty())];
         let args: Vec<_> = before.iter().map(|word| &text[word.clone()]).collect();
         let mut bash = Command::new("bash");
-        bash.arg("-c").arg(format!("{command} \"$@\"")).arg("well").args(&args);
+        helpers(&mut bash).arg("-c").arg(format!("{command} \"$@\"")).arg("well").args(&args);
         bash.current_dir(&self.dir).envs(self.session.iter().map(|session| ("WELL_SESSION", session)));
         let lines = self.run(format!("{name}\0{}", args.join("\0")), bash, Some(Duration::from_secs(10)));
         let lines = lines.iter().map(|line| line.split_once('\t').unwrap_or((line, "")));

@@ -116,6 +116,13 @@ pub fn text(line: &Value) -> String {
     }
 }
 
+pub fn output(line: &Value) -> String {
+    match &line["output"] {
+        Value::String(text) => text.clone(),
+        parts => texts(parts, "input_text"),
+    }
+}
+
 pub fn command(call: &Value) -> String {
     let arguments = call["arguments"].as_str().unwrap_or("");
     let parsed: Value = serde_json::from_str(arguments).unwrap_or_default();

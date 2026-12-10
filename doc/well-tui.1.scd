@@ -119,7 +119,9 @@ settings for the session the first message will create by appending well.set
 lines to the file WELL_DRAFT names instead, as well-set does. The status line
 shows them, and they are delivered before that message.
 
-Some aliases are built in, and a line naming one replaces it:
+Lines also come from well/aliases under each of $XDG_DATA_DIRS,
+/usr/local/share:/usr/share unless set, and the first line naming an alias, in
+that order, is the one. These ship with well:
 
 */new* [_session_]
 	Switches to a new session, or to _session_.

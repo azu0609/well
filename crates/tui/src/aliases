@@ -1,6 +1,0 @@
-# /name runs its command with bash in the session's directory, with what follows appended; see well(1).
-new      well-open
-resume   well-resume
-model    well-model
-copy     well-copy
-quit     kill -TERM $PPID

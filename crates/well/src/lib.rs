@@ -47,6 +47,12 @@ pub fn config(name: &str) -> PathBuf {
     xdg("XDG_CONFIG_HOME", ".config").join("well").join(name)
 }
 
+pub fn layers(name: &str) -> Vec<PathBuf> {
+    let data = env::var("XDG_DATA_DIRS").ok().filter(|dirs| !dirs.is_empty());
+    let data = data.unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    [config(name)].into_iter().chain(data.split(':').map(|dir| Path::new(dir).join("well").join(name))).collect()
+}
+
 pub fn state(tool: &str, session: &Path) -> PathBuf {
     under(xdg("XDG_STATE_HOME", ".local/state").join(tool), session)
 }

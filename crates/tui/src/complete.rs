@@ -24,12 +24,8 @@ pub fn helpers(command: &mut Command) -> &mut Command {
 }
 
 pub fn table(name: &str) -> Vec<(String, String)> {
-    let builtin = match name {
-        "aliases" => include_str!("aliases"),
-        _ => include_str!("completions"),
-    };
     let mut table: Vec<(String, String)> = vec![];
-    for text in [fs::read_to_string(well::config(name)).unwrap_or_default().as_str(), builtin] {
+    for text in well::layers(name).into_iter().filter_map(|path| fs::read_to_string(path).ok()) {
         let lines = text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#'));
         for (name, command) in lines.filter_map(|line| line.split_once(char::is_whitespace)) {
             let name = name.trim_start_matches('/');

@@ -100,7 +100,7 @@
         {
           default = pkgs.mkShell {
             shellHook = ''
-              export XDG_DATA_DIRS="$PWD/crates/well/share:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+              export XDG_DATA_DIRS="$PWD/crates/well/share:$PWD/crates/tui/share:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
             '';
             packages = with pkgs; [
               cargo

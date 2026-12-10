@@ -1,11 +1,10 @@
 use crate::{
-    config,
+    layers,
     process::{self, Exit},
     runner,
 };
 use std::{
     collections::{BTreeMap, VecDeque},
-    env,
     fs::{self, File},
     io::{self, Write},
     os::unix::fs::PermissionsExt,
@@ -17,11 +16,8 @@ use std::{
 const LIMIT: usize = 64 * 1024;
 
 pub fn find() -> BTreeMap<String, PathBuf> {
-    let data = env::var("XDG_DATA_DIRS").ok().filter(|dirs| !dirs.is_empty());
-    let data = data.unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-    let dirs = [config("tools.d")].into_iter().chain(data.split(':').map(|dir| Path::new(dir).join("well/tools.d")));
     let mut found = BTreeMap::new();
-    for entry in dirs.flat_map(fs::read_dir).flatten().flatten() {
+    for entry in layers("tools.d").into_iter().flat_map(fs::read_dir).flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         if !name.starts_with('.') {
             found.entry(name).or_insert(entry.path());

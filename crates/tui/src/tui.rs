@@ -452,16 +452,27 @@ impl Tui {
         }
     }
 
+    fn activity(&self) -> &'static str {
+        match self.live.last().map(|live| live.kind) {
+            None => "waiting",
+            Some(well::Kind::Thought) => "thinking",
+            Some(well::Kind::Agent) => "writing",
+            Some(well::Kind::Call) => "writing command",
+            Some(well::Kind::Output) => "running command",
+        }
+    }
+
     fn state(&self) -> Line {
         let gray = colored(GRAY);
         let frame = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() / 80;
+        let activity = self.activity();
         match (self.stopping, self.runner) {
             (Some(_), _) => Line::new("stopping…", colored(Color::Yellow)),
             (None, Some(_)) if self.here() => {
                 let spinner = SPINNER[frame as usize % SPINNER.len()];
-                Line::new(format!("{spinner} running"), colored(ACCENT)).and(" · esc to stop", gray)
+                Line::new(format!("{spinner} {activity}"), colored(ACCENT)).and(" · esc to stop", gray)
             }
-            (None, Some(_)) => Line::new("running elsewhere", colored(ACCENT)).and(" · esc to stop", gray),
+            (None, Some(_)) => Line::new(format!("{activity} elsewhere"), colored(ACCENT)).and(" · esc to stop", gray),
             (None, None) if session::state(&self.lines) == State::Open => {
                 Line::new("interrupted", colored(Color::Yellow))
             }

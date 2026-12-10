@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 if [ "$1" = describe ]; then
   exec cat <<'JSON'
-{"description":"Extended commands: view_image","strict":false,"parameters":{"type":"object","properties":{"command":{"type":"string"},"timeoutMs":{"type":"integer"}},"required":["command"],"additionalProperties":false}}
+{"description":"Additional commands: view_image","strict":false,"parameters":{"type":"object","properties":{"command":{"type":"string"},"timeoutMs":{"type":"integer"}},"required":["command"],"additionalProperties":false}}
 JSON
 fi
 arguments=$(cat)

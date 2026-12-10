@@ -215,8 +215,7 @@ impl Run {
             self.dir.ancestors().filter_map(|dir| fs::read_to_string(dir.join("AGENTS.md")).ok()).collect();
         project.reverse();
         parts.extend(project);
-        let name = self.path.file_name().unwrap().to_string_lossy();
-        parts.push(format!("cwd: {}\nsession: {name}", self.dir.display()));
+        parts.push(format!("cwd: {}", self.dir.display()));
         let parts: Vec<_> = parts.iter().map(|part| part.trim()).filter(|part| !part.is_empty()).collect();
         Ok(parts.join("\n\n"))
     }

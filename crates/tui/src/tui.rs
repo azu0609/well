@@ -491,14 +491,13 @@ impl Tui {
     }
 
     fn state(&self) -> Line {
-        let gray = colored(GRAY);
         let activity = self.activity();
         match (self.stopping, self.runner) {
             (Some(_), _) => Line::new("stopping…", colored(Color::Yellow)),
             (None, Some(_)) if self.here() => {
-                Line::new(format!("{} {activity}", transcript::spinner()), colored(ACCENT)).and(" · esc to stop", gray)
+                Line::new(format!("{} {activity}", transcript::spinner()), colored(ACCENT))
             }
-            (None, Some(_)) => Line::new(format!("{activity} elsewhere"), colored(ACCENT)).and(" · esc to stop", gray),
+            (None, Some(_)) => Line::new(format!("{activity} elsewhere"), colored(ACCENT)),
             (None, None) if session::state(&self.lines) == State::Open => {
                 Line::new("interrupted", colored(Color::Yellow))
             }
@@ -525,7 +524,7 @@ impl Tui {
             Line::new("model      ", gray).append(model),
             Line::new(place, gray).and(self.place(), Default::default()),
             Line::default(),
-            Line::new("/ runs an alias · @ mentions a file · esc stops", gray),
+            Line::new("/ to run aliases · @ to mention a file · esc to stop", gray),
         ];
         let inner = rows.iter().map(Line::width).max().unwrap_or(0).min(width.saturating_sub(4));
         let edge = |left, right| Line::new(format!("{left}{}{right}", "─".repeat(inner + 2)), gray);

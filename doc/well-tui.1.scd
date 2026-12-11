@@ -60,7 +60,7 @@ the new width.
 	and into the prompt, unless a runner took it first.
 
 *Tab*
-	Takes the chosen offer, or the first; see *COMPLETION*.
+	Takes the chosen offer; see *COMPLETION*.
 
 *Ctrl-O*
 	Shows commands' output in full, or again only its last lines.
@@ -88,9 +88,11 @@ with a space; taking a directory leaves it open. A path with whitespace, " or
 \\ in it is offered in quotes. While the message starts with / and the alias
 name is unfinished, it offers the aliases.
 
-Up and Down choose an offer, Tab takes it, or the first when none is chosen, and
-Esc unchooses it. Enter with an offer chosen takes it too, then, in a message
-starting with /, runs the alias, so offers work as a menu.
+The arrow starts on the first offer and stays first as offers change, unless
+Up and Down move it, in which case it follows its offer. Tab takes the chosen
+offer, and so does Enter, which then, in a message starting with /, runs the
+alias, so offers work as a menu. Esc hides the offers until what is typed, or
+where, changes.
 
 Past an alias's name, the offers come from the command
 $XDG_CONFIG_HOME/well/completions gives for it. That file is like the aliases

@@ -170,9 +170,12 @@ impl Completer {
         if self.seen == seen(&self.job) {
             return;
         }
-        let chosen = self.chosen().map(|offer| offer.text.clone());
+        let retyped = self.seen.as_ref().is_none_or(|(seen, was, _)| seen != text || *was != at);
+        let dismissed = !retyped && self.chosen.is_none() && !self.offers.is_empty();
+        let below = self.chosen.filter(|&i| i > 0).and_then(|i| self.offers.get(i)).map(|offer| offer.text.clone());
         self.offers = self.offers(&text[..at]);
-        self.chosen = chosen.and_then(|chosen| self.offers.iter().position(|offer| offer.text == chosen));
+        let below = below.and_then(|below| self.offers.iter().position(|offer| offer.text == below));
+        self.chosen = below.or(Some(0)).filter(|_| !dismissed && !self.offers.is_empty());
         self.seen = seen(&self.job);
     }
 
@@ -182,13 +185,7 @@ impl Completer {
 
     pub fn choose(&mut self, up: bool) {
         let n = self.offers.len();
-        self.chosen = match (self.chosen, up) {
-            _ if n == 0 => None,
-            (None, true) => Some(n - 1),
-            (None, false) => Some(0),
-            (Some(i), true) => Some((i + n - 1) % n),
-            (Some(i), false) => Some((i + 1) % n),
-        };
+        self.chosen = self.chosen.map(|i| (i + if up { n - 1 } else { 1 }) % n);
     }
 
     fn run(&mut self, key: String, command: Command, limit: Option<Duration>) -> &[String] {

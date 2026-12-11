@@ -228,11 +228,11 @@ impl Tui {
             Key::Home => e.at = e.home(),
             Key::End => e.at = e.end(),
             Key::Up if ctrl && e.text.is_empty() => self.unqueue(),
-            Key::Up | Key::Down if !self.completer.offers.is_empty() => self.completer.choose(key == Key::Up),
+            Key::Up | Key::Down if self.completer.chosen.is_some() => self.completer.choose(key == Key::Up),
             Key::Up if !e.vertical(true) => e.recall(true),
             Key::Down if !e.vertical(false) => e.recall(false),
             Key::Tab => {
-                if let Some(offer) = self.completer.chosen().or(self.completer.offers.first()) {
+                if let Some(offer) = self.completer.chosen() {
                     e.replace(offer.range.clone(), &offer.text);
                 }
             }
@@ -530,13 +530,14 @@ impl Tui {
 
     fn offers(&self, width: usize) -> Vec<Line> {
         let all = &self.completer.offers;
-        let first = self.completer.chosen.map_or(0, |chosen| (chosen + 1).saturating_sub(OFFERS));
+        let Some(chosen) = self.completer.chosen else { return vec![] };
+        let first = (chosen + 1).saturating_sub(OFFERS);
         let shown = &all[first..all.len().min(first + OFFERS)];
         let pad = shown.iter().map(|offer| offer.label.width()).max().unwrap_or(0).min(width / 3);
         let mut rows: Vec<_> = (first..)
             .zip(shown)
             .map(|(i, offer)| {
-                let (mark, label, desc) = match self.completer.chosen == Some(i) {
+                let (mark, label, desc) = match chosen == i {
                     true => ("› ", colored(ACCENT).bold(), Default::default()),
                     false => ("  ", colored(ACCENT), colored(GRAY)),
                 };

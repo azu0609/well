@@ -506,15 +506,14 @@ impl Tui {
 
     fn greeting(&self, phrase: &str, width: usize) -> Vec<Line> {
         let gray = colored(GRAY);
-        let model = match self.model() {
-            model if model.width() == 0 => Line::new("none yet · set WELL_MODEL", colored(Color::Yellow)),
-            model => model,
-        };
+        let commit = option_env!("WELL_COMMIT").map(|commit| format!(" {commit}"));
         let place = if self.session.is_some() { "session    " } else { "directory  " };
         let rows = [
             Line::new("well", colored(ACCENT).bold()).and(format!(" · {phrase}"), gray.italic()),
             Line::default(),
-            Line::new("model      ", gray).append(model),
+            Line::new("version    ", gray)
+                .and(env!("CARGO_PKG_VERSION"), Default::default())
+                .and(commit.unwrap_or_default(), gray),
             Line::new(place, gray).and(self.place(), Default::default()),
             Line::default(),
             Line::new("/ to run aliases · @ to mention a file · esc to stop", gray),

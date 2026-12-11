@@ -48,6 +48,7 @@
               ];
             };
             cargoLock.lockFile = ./Cargo.lock;
+            env.WELL_COMMIT = self.shortRev or self.dirtyShortRev;
             nativeBuildInputs = with pkgs; [
               makeWrapper
               scdoc

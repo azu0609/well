@@ -71,10 +71,10 @@ pub fn texts(parts: &Value, kind: &str) -> String {
 }
 
 pub fn text(line: &Value) -> String {
-    match &line["content"] {
-        Value::String(text) => text.clone(),
-        parts if is_user(line) => parts[0]["text"].as_str().unwrap_or("").to_owned(),
-        parts => texts(parts, "output_text"),
+    if is_user(line) {
+        line["content"][0]["text"].as_str().unwrap_or("").to_owned()
+    } else {
+        texts(&line["content"], "output_text")
     }
 }
 

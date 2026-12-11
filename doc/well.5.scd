@@ -56,9 +56,10 @@ Each line is one of:
 
 *Responses API items*
 	User messages, assistant messages, reasoning, function_call and
-	function_call_output, exactly as the API produced or accepts them. These are
-	sent to the model verbatim, except that a user message appearing between a
-	function_call and its output is sent after the output. What a message
+	function_call_output, exactly as the API produced or accepts them. A
+	message's content is always an array of parts. These are sent to the model
+	verbatim, except that a user message appearing between a function_call and
+	its output is sent after the output. What a message
 	mentions is inline, images base64-encoded, so a session file is
 	self-contained.
 

@@ -62,7 +62,7 @@ impl Run {
         inbox.create()?;
         Ok(Some(Run {
             path: path.into(),
-            dir: path.parent().unwrap().into(),
+            dir: crate::dir(path).into(),
             file,
             lines: text.lines().filter_map(session::parse).collect(),
             inbox,

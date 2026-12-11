@@ -16,7 +16,7 @@ const USAGE: &str = "usage: well [SESSION [MESSAGE...]]
 Delivers standard input and MESSAGE to SESSION, waits until its turn ends and
 prints the answer, starting `well SESSION` to run it whenever nobody does.
 With nothing to deliver, runs SESSION unless somebody else is. SESSION
-defaults to a new file in the current directory. See well(1).";
+defaults to a new file in .well/ under the current directory. See well(1).";
 
 fn report(lines: &[Value], from: usize, answers_from: usize) -> ExitCode {
     let end = lines[from.min(lines.len())..].iter().rfind(|line| session::kind(line) == "well.end");

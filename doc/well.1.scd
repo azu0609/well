@@ -11,10 +11,10 @@ well - talk to an agent whose session is a file
 # DESCRIPTION
 
 well delivers messages to sessions and runs them, following the rules of
-well(5). Without _session_, it creates a new one in the current directory,
-named after the message's first words, and prints its path on standard error.
-A _session_ not ending in .well gets it appended. To open a session on the
-terminal, see well-tui(1).
+well(5). Without _session_, it creates a new one in .well/ under the current
+directory, named after the message's first words, and prints its path on
+standard error. A _session_ not ending in .well gets it appended. To open a
+session on the terminal, see well-tui(1).
 
 The message is what standard input carries, when it is not a terminal, then
 the _message_ words joined by spaces, a blank line between the two. With

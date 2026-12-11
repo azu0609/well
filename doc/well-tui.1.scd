@@ -11,9 +11,9 @@ well-tui - open a well session on the terminal
 # DESCRIPTION
 
 well-tui shows _session_ and lets you talk in it, following the rules of
-well(5). Without _session_, it creates a new one in the current directory
-once there is a message for it, named after the message's first words. A
-_session_ not ending in .well gets it appended.
+well(5). Without _session_, it creates a new one in .well/ under the current
+directory once there is a message for it, named after the message's first
+words. A _session_ not ending in .well gets it appended.
 
 # INTERFACE
 

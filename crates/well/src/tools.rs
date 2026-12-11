@@ -38,7 +38,7 @@ pub fn run(
     let view = runner::socket(session).with_extension("view");
     let _ = fs::remove_file(&view);
     let mut tool = Command::new(program);
-    tool.current_dir(session.parent().unwrap()).env("WELL_SESSION", session).env("WELL_VIEW", &view);
+    tool.current_dir(crate::dir(session)).env("WELL_SESSION", session).env("WELL_VIEW", &view);
     tool.envs([("TERM", "dumb"), ("NO_COLOR", "1")]);
     let (mut head, mut tail, mut total) = (vec![], VecDeque::new(), 0);
     let mut whole = None;

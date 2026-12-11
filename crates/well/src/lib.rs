@@ -39,6 +39,14 @@ pub(crate) fn xdg(name: &str, fallback: &str) -> PathBuf {
     env::var_os(name).filter(|dir| !dir.is_empty()).map(PathBuf::from).unwrap_or_else(|| home().join(fallback))
 }
 
+pub fn dir(session: &Path) -> &Path {
+    let parent = session.parent().unwrap();
+    match parent.file_name() {
+        Some(name) if name == ".well" => parent.parent().unwrap(),
+        _ => parent,
+    }
+}
+
 fn under(root: PathBuf, path: &Path) -> PathBuf {
     root.join(path.strip_prefix("/").unwrap_or(path))
 }
@@ -140,7 +148,10 @@ impl Session {
     }
 
     pub fn begin(dir: &Path, message: &str) -> io::Result<Session> {
-        let dir = dir.canonicalize()?;
+        let dir = dir.canonicalize()?.join(".well");
+        if fs::create_dir(&dir).is_ok() {
+            fs::write(dir.join(".gitignore"), "*\n")?;
+        }
         let stem = Some(slug(message))
             .filter(|slug| !slug.is_empty())
             .unwrap_or_else(|| clock::format(clock::now(), c"%F-%H%M%S"));
@@ -165,7 +176,7 @@ impl Session {
     }
 
     pub fn dir(&self) -> &Path {
-        self.path.parent().unwrap()
+        dir(&self.path)
     }
 
     pub fn lines(&self) -> io::Result<Vec<Value>> {

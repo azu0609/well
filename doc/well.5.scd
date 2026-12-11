@@ -38,6 +38,11 @@ A session file's name ends in .well. Its content is UTF-8 JSON Lines: one
 object per line, each ending in a newline. A last line without its newline is
 still being written; readers ignore it.
 
+A session's _directory_ is the one its file is in, or, when that is named
+.well, the one above it. A session started without a name goes in .well/
+under the directory it is started from, which is created with a .gitignore
+that ignores everything in it.
+
 The file is append-only. It is never rewritten, truncated or reordered, so a
 reader that has consumed _n_ bytes only ever needs what comes after byte _n_.
 The one exception is a last line left without its newline by a runner that
@@ -338,7 +343,7 @@ XDG_CONFIG_HOME, XDG_STATE_HOME and XDG_CACHE_HOME default to ~/.config,
 List sessions, newest first:
 
 ```
-find ~/.local/state/well -type d -name '*.well' -printf '/%P\\n' |
+find ~/.local/state/well -type d -name '?*.well' -printf '/%P\\n' |
   xargs -rd '\\n' ls -dt -- 2>/dev/null
 ```
 
@@ -398,7 +403,8 @@ Renaming a session leaves its inbox behind, along with anything queued in it,
 and the renamed session is listed again once it next runs. Rename one that is
 neither running nor waiting for a message.
 
-A directory of your own named \*.well would show up as a session.
+A directory of your own named \*.well, other than .well itself, would show up
+as a session.
 
 Delivery is at least once: a runner killed between appending a message and
 deleting it from cur/ appends it again next time.

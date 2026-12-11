@@ -19,12 +19,12 @@ With nothing to deliver, runs SESSION unless somebody else is. SESSION
 defaults to a new file in .well/ under the current directory. See well(1).";
 
 fn report(lines: &[Value], from: usize, answers_from: usize) -> ExitCode {
-    let end = lines[from.min(lines.len())..].iter().rfind(|line| session::kind(line) == "well.end");
-    if let Some(error) = end.and_then(|end| end["error"].as_str()) {
-        eprintln!("well: {error}");
+    let step = lines[from.min(lines.len())..].iter().rfind(|line| session::kind(line) == "well.step");
+    if let Some(failed) = step.and_then(|step| step["failed"].as_str()) {
+        eprintln!("well: {failed}");
         return ExitCode::FAILURE;
     }
-    if end.is_some_and(|end| end["stopped"] == true) {
+    if step.is_some_and(|step| step["stopped"] == true) {
         return ExitCode::from(130);
     }
     if let Some(answer) = lines[answers_from.min(lines.len())..].iter().rfind(|line| session::is_agent(line)) {
@@ -89,7 +89,7 @@ fn send(session: &Session, text: &str) -> Result<ExitCode> {
             }
             return Ok(ExitCode::from(130));
         }
-        if !seen.queued.contains(&name) && session::state(&seen.lines) != State::Open {
+        if !seen.queued.contains(&name) && session::state(&seen.lines) != State::Owed {
             break;
         }
         if seen.runner.is_none() && runner.is_none() {

@@ -3,7 +3,7 @@ use crate::{
     inbox::{Entry, Inbox},
     mention, model,
     process::{self, Exit},
-    runner::{Kind, Server},
+    runner::Server,
     session::{self, Settings, State},
     tools,
 };
@@ -18,6 +18,7 @@ use std::{
     process::Command,
     time::Duration,
 };
+use well_view::Stream;
 
 const MIB: u64 = 1024 * 1024;
 const IMAGES: usize = 8;
@@ -70,13 +71,29 @@ impl Run {
         }))
     }
 
-    fn append(&mut self, line: Value) -> Result<()> {
-        let mut bytes = serde_json::to_vec(&line)?;
-        bytes.push(b'\n');
+    fn write(&mut self, lines: Vec<Value>) -> Result<()> {
+        let mut bytes = vec![];
+        for line in &lines {
+            serde_json::to_writer(&mut bytes, line)?;
+            bytes.push(b'\n');
+        }
         (&self.file).write_all(&bytes)?;
         self.file.sync_data()?;
-        self.lines.push(line);
+        self.lines.extend(lines);
         Ok(())
+    }
+
+    fn commit(&mut self, items: Vec<Value>, mut step: Value) -> Result<()> {
+        step["type"] = "well.step".into();
+        step["time"] = clock::now().into();
+        self.write(items.into_iter().chain([step]).collect())
+    }
+
+    fn close_unfinished(&mut self) -> Result<()> {
+        match session::committed(&self.lines).len() < self.lines.len() {
+            true => self.commit(vec![], json!({})),
+            false => Ok(()),
+        }
     }
 
     fn answer(&mut self, output: &str, ran: Value) -> Result<()> {
@@ -87,20 +104,8 @@ impl Run {
         Ok(())
     }
 
-    fn close(&mut self, call_id: &Value, output: Value, mut ran: Value) -> Result<()> {
-        self.append(json!({"type": "function_call_output", "call_id": call_id, "output": output}))?;
-        ran["type"] = "well.call".into();
-        ran["call_id"] = call_id.clone();
-        self.append(ran)
-    }
-
-    fn end(&mut self, mut end: Value) -> Result<()> {
-        if session::state(&self.lines) != State::Open {
-            return Ok(());
-        }
-        end["type"] = "well.end".into();
-        end["time"] = clock::now().into();
-        self.append(end)
+    fn close(&mut self, call_id: &Value, output: Value, ran: Value) -> Result<()> {
+        self.commit(vec![json!({"type": "function_call_output", "call_id": call_id, "output": output})], ran)
     }
 
     fn drain(&mut self) -> Result<()> {
@@ -120,30 +125,35 @@ impl Run {
 
     fn take(&mut self, name: &str) -> Result<()> {
         match self.inbox.read("cur", name) {
-            Some(Entry::Set(set)) => self.append(set)?,
-            Some(Entry::Text(text)) if !text.trim().is_empty() => self.append(message(&text, &self.dir))?,
+            Some(Entry::Set(set)) => self.write(vec![set])?,
+            Some(Entry::Text(text)) if !text.trim().is_empty() => {
+                self.commit(vec![message(&text, &self.dir)], json!({}))?
+            }
             _ => {}
         }
         Ok(fs::remove_file(self.inbox.dir.join("cur").join(name))?)
     }
 
     fn work(&mut self, brief: &mut Option<Brief>) -> Result<()> {
-        while !process::stopped() && session::state(&self.lines) == State::Open && session::owed(&self.lines) {
+        while !process::stopped() && session::state(&self.lines) == State::Owed {
             let step = self.step(brief);
             self.live.clear();
             if process::stopped() {
                 break;
             }
             if let Err(e) = step {
-                return self.end(json!({"error": e.to_string()}));
+                return self.commit(vec![], json!({"failed": e.to_string()}));
             }
             self.drain()?;
         }
-        if process::stopped() {
-            self.answer("[cancelled by user]", json!({"stopped": true}))?;
-            return self.end(json!({"stopped": true}));
+        if !process::stopped() {
+            return Ok(());
         }
-        self.end(json!({}))
+        self.answer("[cancelled by user]", json!({"stopped": true}))?;
+        match session::state(&self.lines) {
+            State::Owed => self.commit(vec![], json!({"stopped": true})),
+            _ => Ok(()),
+        }
     }
 
     fn step(&mut self, brief: &mut Option<Brief>) -> Result<()> {
@@ -157,10 +167,7 @@ impl Run {
             return self.close(&call["call_id"], output, ran);
         }
         let reply = model::reply(&self.lines, &brief.instructions, &brief.tools, &settings, &self.live)?;
-        for item in reply.items {
-            self.append(item)?;
-        }
-        self.append(reply.usage)
+        self.commit(reply.items, reply.usage)
     }
 
     fn call(&mut self, call: &Value, programs: &BTreeMap<String, PathBuf>) -> (Value, Value) {
@@ -168,7 +175,7 @@ impl Run {
         let Some(program) = programs.get(name) else {
             return (format!("[unknown tool: {name}]").into(), json!({"error": format!("unknown tool: {name}")}));
         };
-        self.live.start(Kind::Output, call["call_id"].as_str().unwrap_or(""));
+        self.live.start(Stream::Output, call["call_id"].as_str().unwrap_or(""));
         let arguments = call["arguments"].as_str().unwrap_or("");
         let (mut text, viewed, exit) = tools::run(program, arguments, &self.path, |text| self.live.push(text));
         let ran = match exit {
@@ -317,8 +324,8 @@ pub fn run(path: &Path) -> Result<bool> {
     loop {
         let Some(mut run) = Run::lock(path)? else { return Ok(ran) };
         ran = true;
+        run.close_unfinished()?;
         run.answer("[interrupted]", json!({"error": "interrupted"}))?;
-        run.end(json!({"error": "interrupted"}))?;
         run.drain()?;
         run.work(&mut brief)?;
         drop(run);

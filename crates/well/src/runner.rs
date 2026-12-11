@@ -12,22 +12,7 @@ use std::{
     sync::{Arc, Mutex},
     thread,
 };
-
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
-#[serde(rename_all = "lowercase")]
-pub enum Kind {
-    Thought,
-    Agent,
-    Call,
-    Output,
-}
-
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
-pub struct Live {
-    pub kind: Kind,
-    pub id: String,
-    pub text: String,
-}
+use well_view::{Live, Stream};
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -124,7 +109,7 @@ impl Server {
         note.apply(&mut shared.live);
     }
 
-    pub fn start(&self, kind: Kind, id: &str) {
+    pub fn start(&self, kind: Stream, id: &str) {
         self.note(Note::Start(Live { kind, id: id.into(), text: String::new() }));
     }
 

@@ -22,13 +22,14 @@ streaming below it,
 then a prompt and a status line. The status line shows the session's name, its
 model and effort, the tokens it has used and how many came from cache, how
 full its context is when the session knows its context window, and whether it
-is running, here or elsewhere, or was interrupted with nobody running it, as
-after a crash. Below each turn, the transcript shows when it ended.
+is running, here or elsewhere, or is owed with nobody running it, as after a
+crash, until the next wake. Below each turn, the transcript shows when it ended.
 
 The transcript goes into the terminal's own scrollback. Replies and thoughts
 are markdown, highlighted as written. A command shows with a spinner while it
-runs, then ✓ if its well.call says it exited with 0, or ✗ if not, with the last
-lines of its output; until it runs, or with no well.call, it shows with $. When
+runs, then ✓ if its step says it exited with 0, or ✗ if not, with the last
+lines of its output; until it runs, it shows with $. A step shows once it is
+whole. When
 the terminal's width changes, the transcript is drawn again from the start, at
 the new width.
 
@@ -50,15 +51,16 @@ the new width.
 	Starts a new line.
 
 *Up*, *Down*
-	Move between the lines of what is typed; past the first or last line,
-	recall the messages of the session.
+	Choose among the offers, if there are any; see *COMPLETION*. Otherwise
+	move between the lines of what is typed, and past the first or last
+	line, recall the messages of the session.
 
 *Ctrl-Up*
 	With nothing typed, takes the newest queued message back out of the inbox
 	and into the prompt, unless a runner took it first.
 
 *Tab*
-	Completes; see *COMPLETION*.
+	Takes the chosen offer, or the first; see *COMPLETION*.
 
 *Ctrl-O*
 	Shows commands' output in full, or again only its last lines.
@@ -84,7 +86,11 @@ directory; anything else is matched loosely against the files under the
 session's directory, as rg --files lists them. Taking a file ends the mention
 with a space; taking a directory leaves it open. A path with whitespace, " or
 \\ in it is offered in quotes. While the message starts with / and the alias
-name is unfinished, it offers the aliases. Tab takes the first offer.
+name is unfinished, it offers the aliases.
+
+Up and Down choose an offer, Tab takes it, or the first when none is chosen, and
+Esc unchooses it. Enter with an offer chosen takes it too, then, in a message
+starting with /, runs the alias, so offers work as a menu.
 
 Past an alias's name, the offers come from the command
 $XDG_CONFIG_HOME/well/completions gives for it. That file is like the aliases
@@ -94,7 +100,8 @@ nothing typed is run as shell. It runs in the session's directory, with
 WELL_SESSION set, for at most 10 seconds; Esc gives up on it, and so does
 leaving the word. Each line it prints
 is an offer, optionally followed by a tab and a description, and the offers
-are narrowed down to the word as it is typed.
+are narrowed down to the word as it is typed, matched against the offer, or else
+its description, and otherwise kept in the order printed.
 
 # ALIASES
 
@@ -112,7 +119,8 @@ is.
 An alias switches the interface to another session by writing its path, or
 nothing for a new one, to the file WELL_OPEN names. The interface then becomes
 *well-tui* run with it in the session's directory, keeping the runs it
-started.
+started. What an alias writes to the file WELL_INPUT names replaces what is
+typed, in that session or this one.
 
 Before the interface has a session, an alias has no WELL_SESSION, and queues
 settings for the session the first message will create by appending well.set
@@ -129,6 +137,16 @@ that order, is the one. These ship with well:
 */resume* [_session_]
 	Switches to _session_, or to the most recent other session. Tab offers
 	sessions, newest first.
+
+*/tree* [_name_:_step_]
+	Shows the session's messages as a tree, with the replies they settled on,
+	along with those of every session beside it that shares its first message,
+	as a fork does; ● marks where this session is. With a message's
+	_name_:_step_, switches to the session as it was just before that message,
+	with the message typed, to send again or rewrite. With a reply's, switches
+	to the session as it was right after it. Either is the session that ends
+	there, or else a fork of _name_ up to there: a copy of it in a new file
+	beside it. Tab offers the messages and replies, as a tree.
 
 */model* _model_ [_effort_|-] [_context_]
 	Queues all three settings at once. Without _effort_, or with -, the

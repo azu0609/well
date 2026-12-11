@@ -1,0 +1,10 @@
+[package]
+name = "well-view"
+description = "What a well session file says, without reading it from anywhere."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,96 @@
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::HashSet;
+
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum State {
+    Owed,
+    #[default]
+    Idle,
+    Stopped,
+    Failed,
+}
+
+impl State {
+    pub fn ended(step: &Value) -> Option<State> {
+        match step {
+            step if step["stopped"] == true => Some(State::Stopped),
+            step if step.get("failed").is_some() => Some(State::Failed),
+            _ => None,
+        }
+    }
+}
+
+pub fn kind(line: &Value) -> &str {
+    line["type"].as_str().unwrap_or("")
+}
+
+pub fn is_well(line: &Value) -> bool {
+    kind(line).starts_with("well.")
+}
+
+pub fn is_user(line: &Value) -> bool {
+    line["role"] == "user"
+}
+
+pub fn is_agent(line: &Value) -> bool {
+    line["role"] == "assistant"
+}
+
+pub fn id(line: &Value) -> Option<&str> {
+    let key = if kind(line) == "function_call_output" { "call_id" } else { "id" };
+    line[key].as_str()
+}
+
+pub fn open_calls(lines: &[Value]) -> Vec<&Value> {
+    let answered: HashSet<_> =
+        lines.iter().filter(|line| kind(line) == "function_call_output").map(|line| &line["call_id"]).collect();
+    lines.iter().filter(|line| kind(line) == "function_call" && !answered.contains(&line["call_id"])).collect()
+}
+
+pub fn owes(item: &Value) -> bool {
+    is_user(item) || kind(item) == "function_call_output"
+}
+
+pub fn committed(lines: &[Value]) -> &[Value] {
+    let end = lines.iter().rposition(|line| matches!(kind(line), "well.step" | "well.set"));
+    &lines[..end.map_or(0, |end| end + 1)]
+}
+
+pub fn state(lines: &[Value]) -> State {
+    let lines = committed(lines);
+    let ended = lines.iter().rfind(|line| kind(line) == "well.step").and_then(State::ended);
+    let owed = !open_calls(lines).is_empty() || lines.iter().rfind(|line| !is_well(line)).is_some_and(owes);
+    ended.unwrap_or(if owed { State::Owed } else { State::Idle })
+}
+
+pub fn texts(parts: &Value, kind: &str) -> String {
+    let parts = parts.as_array().into_iter().flatten().filter(|part| part["type"] == kind);
+    parts.filter_map(|part| part["text"].as_str()).collect::<Vec<_>>().join("\n\n")
+}
+
+pub fn text(line: &Value) -> String {
+    match &line["content"] {
+        Value::String(text) => text.clone(),
+        parts if is_user(line) => parts[0]["text"].as_str().unwrap_or("").to_owned(),
+        parts => texts(parts, "output_text"),
+    }
+}
+
+pub fn output(line: &Value) -> String {
+    match &line["output"] {
+        Value::String(text) => text.clone(),
+        parts => texts(parts, "input_text"),
+    }
+}
+
+pub fn command(call: &Value) -> String {
+    let arguments = call["arguments"].as_str().unwrap_or("");
+    let parsed: Value = serde_json::from_str(arguments).unwrap_or_default();
+    parsed["command"].as_str().unwrap_or(arguments).to_owned()
+}
+
+pub fn parse(line: &str) -> Option<Value> {
+    serde_json::from_str(line).ok().filter(Value::is_object)
+}

@@ -11,3 +11,4 @@ libc.workspace = true
 rustix = { workspace = true, features = ["event", "fs", "net", "pipe", "process"] }
 serde.workspace = true
 serde_json.workspace = true
+well-view.workspace = true

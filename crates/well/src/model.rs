@@ -1,12 +1,13 @@
 use crate::{
     Result,
     process::{self, Exit},
-    runner::{Kind, Server},
+    runner::Server,
     session::{self, Settings},
     var,
 };
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, collections::HashSet, process::Command, time::Duration};
+use well_view::Stream;
 
 pub struct Reply {
     pub items: Vec<Value>,
@@ -77,9 +78,9 @@ pub fn reply(
             "response.output_item.added" => {
                 let id = item["id"].as_str().unwrap_or("");
                 match item["type"].as_str() {
-                    Some("reasoning") => live.start(Kind::Thought, id),
-                    Some("message") => live.start(Kind::Agent, id),
-                    Some("function_call") => live.start(Kind::Call, id),
+                    Some("reasoning") => live.start(Stream::Thought, id),
+                    Some("message") => live.start(Stream::Agent, id),
+                    Some("function_call") => live.start(Stream::Call, id),
                     _ => {}
                 }
             }
@@ -137,7 +138,6 @@ pub fn reply(
     };
     let tokens = &response["usage"];
     let mut usage = json!({
-        "type": "well.usage",
         "model": response["model"].as_str().unwrap_or(model),
         "input_tokens": tokens["input_tokens"],
         "output_tokens": tokens["output_tokens"],

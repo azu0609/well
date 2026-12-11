@@ -106,6 +106,7 @@ pub struct Completer {
     seen: Option<(String, usize, usize)>,
     bell: Bell,
     pub offers: Vec<Offer>,
+    pub chosen: Option<usize>,
 }
 
 impl Completer {
@@ -120,6 +121,7 @@ impl Completer {
             seen: None,
             bell,
             offers: vec![],
+            chosen: None,
         };
         completer.reload();
         completer
@@ -168,8 +170,25 @@ impl Completer {
         if self.seen == seen(&self.job) {
             return;
         }
+        let chosen = self.chosen().map(|offer| offer.text.clone());
         self.offers = self.offers(&text[..at]);
+        self.chosen = chosen.and_then(|chosen| self.offers.iter().position(|offer| offer.text == chosen));
         self.seen = seen(&self.job);
+    }
+
+    pub fn chosen(&self) -> Option<&Offer> {
+        self.offers.get(self.chosen?)
+    }
+
+    pub fn choose(&mut self, up: bool) {
+        let n = self.offers.len();
+        self.chosen = match (self.chosen, up) {
+            _ if n == 0 => None,
+            (None, true) => Some(n - 1),
+            (None, false) => Some(0),
+            (Some(i), true) => Some((i + n - 1) % n),
+            (Some(i), false) => Some((i + 1) % n),
+        };
     }
 
     fn run(&mut self, key: String, command: Command, limit: Option<Duration>) -> &[String] {
@@ -218,8 +237,11 @@ impl Completer {
         bash.current_dir(&self.dir).envs(self.session.iter().map(|session| ("WELL_SESSION", session)));
         let lines = self.run(format!("{name}\0{}", args.join("\0")), bash, Some(Duration::from_secs(10)));
         let lines = lines.iter().map(|line| line.split_once('\t').unwrap_or((line, "")));
-        let mut offers: Vec<_> =
-            lines.filter_map(|(text, desc)| Some((mention::rank(typed, text)?, text, desc))).collect();
+        let rank = |text, desc| match mention::rank(typed, text) {
+            Some(rank) => Some((false, rank)),
+            None => Some((true, mention::rank(typed, desc)?)),
+        };
+        let mut offers: Vec<_> = lines.filter_map(|(text, desc)| Some((rank(text, desc)?, text, desc))).collect();
         offers.sort_by_key(|(rank, _, _)| *rank);
         offers.into_iter().map(|(_, text, desc)| offer(format!("{text} "), text.into(), desc)).collect()
     }

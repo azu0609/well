@@ -1,7 +1,7 @@
 mod http;
 
 use http::{Reply, Request};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::{
     env, fs,
     io::{self, Write},
@@ -24,6 +24,8 @@ enum Action<'a> {
     Deliver,
     Upload,
     Mentions,
+    Tree,
+    Fork,
     Recall(&'a str),
     Stop,
 }
@@ -33,6 +35,8 @@ fn split(rest: &str) -> (&str, Action<'_>) {
         ("/inbox", Action::Deliver),
         ("/files", Action::Upload),
         ("/mentions", Action::Mentions),
+        ("/tree", Action::Tree),
+        ("/fork", Action::Fork),
         ("/stop", Action::Stop),
     ];
     for (suffix, action) in suffixes {
@@ -118,6 +122,15 @@ fn mentions(session: &Session, request: &Request) -> io::Result<Reply> {
     Ok(Reply::text(200, offers.join("\n")))
 }
 
+fn fork(session: &Session, request: &Request) -> io::Result<Reply> {
+    let end = request.query.get("end").and_then(|end| end.parse().ok());
+    let tree = well::tree(&session.path)?;
+    match end.filter(|&end| tree.iter().any(|node| node.end == end && node.files.contains(&session.path))) {
+        Some(end) => Ok(Reply::text(200, Session::fork(&session.path, end)?.path.to_string_lossy())),
+        None => Ok(Reply::text(400, "end must be where one of the session's turns ends")),
+    }
+}
+
 fn recall(session: &Session, name: &str) -> io::Result<Reply> {
     if !plain(name) {
         return Ok(Reply::text(400, "bad name"));
@@ -158,15 +171,18 @@ fn view(out: &mut TcpStream, session: &Session, request: &Request) -> io::Result
     }
 }
 
-fn sessions() -> Reply {
-    let lines: Vec<_> = well::sessions().iter().map(|summary| json!(summary).to_string() + "\n").collect();
+fn ndjson(values: impl Iterator<Item = Value>) -> Reply {
+    let lines: Vec<_> = values.map(|value| value.to_string() + "\n").collect();
     Reply { status: 200, kind: "application/x-ndjson", body: lines.concat().into_bytes() }
 }
 
 fn route(request: &Request, out: &mut TcpStream) -> io::Result<Option<Reply>> {
     let method = request.method.as_str();
     if request.path == "/sessions" {
-        return Ok(Some(if method == "GET" { sessions() } else { Reply::text(405, "") }));
+        return Ok(Some(match method {
+            "GET" => ndjson(well::sessions().iter().map(|summary| json!(summary))),
+            _ => Reply::text(405, ""),
+        }));
     }
     let Some(rest) = request.path.strip_prefix("/session/") else { return Ok(Some(Reply::text(404, "not found"))) };
     let (rest, action) = split(rest);
@@ -180,6 +196,8 @@ fn route(request: &Request, out: &mut TcpStream) -> io::Result<Option<Reply>> {
         ("POST", Action::Deliver) => deliver(&session, request)?,
         ("POST", Action::Upload) => upload(&session, request)?,
         ("GET", Action::Mentions) => mentions(&session, request)?,
+        ("GET", Action::Tree) => ndjson(well::tree(&session.path)?.iter().map(|node| json!(node))),
+        ("POST", Action::Fork) => fork(&session, request)?,
         ("DELETE", Action::Recall(name)) => recall(&session, name)?,
         ("POST", Action::Stop) if session.stop()? => Reply::done(),
         ("POST", Action::Stop) => Reply::text(409, "nobody is running it"),

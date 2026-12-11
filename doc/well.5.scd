@@ -65,39 +65,49 @@ Each line is one of:
 *{"type":"well.set","model":*_m_*,"effort":*_e_*,"context":*_n_*}*
 	Changes the session's settings; see *SETTINGS*.
 
-*{"type":"well.usage","model":*_m_*,"input_tokens":*_n_*,"output_tokens":*_n_*,"cached_tokens":*_n_*}*
-	Appended after every model reply, naming the model that gave it.
-	cached_tokens, how many input tokens came from cache, is there when the
-	API says.
-
-*{"type":"well.call","call_id":*_id_*,"code":*_n_*}*
-	Appended after every function_call_output, with the exit code of the
-	tool. A call that was stopped has "stopped":true instead, and one that
-	could not run or was interrupted "error":_text_.
-
-*{"type":"well.end","time":*_t_*}*
-	Ends a turn, at _t_ seconds since the Unix epoch. A turn that failed also
-	has "error":_text_, and one that was stopped "stopped":true.
+*{"type":"well.step","time":*_t_*}*
+	Ends a step, at _t_ seconds since the Unix epoch; see *STEPS*.
 
 Lines whose type begins with "well." are never sent to the model.
 
+# STEPS
+
+Every item belongs to a step: the items since the well.step before it, up to
+the well.step that ends them. A runner writes a step whole, with one write,
+and a step is one of:
+
+*a message*
+	The user message a runner took from the inbox.
+
+*a model reply*
+	The items of the reply. Its well.step names the model that gave it, as
+	"model", and what it used, as "input_tokens", "output_tokens" and, when
+	the API says how many input tokens came from cache, "cached_tokens".
+
+*a function call*
+	The function_call_output answering one call. Its well.step has the exit
+	code of the tool as "code", or "error":_text_ if it could not run or was
+	interrupted.
+
+A well.step with "stopped":true ends a step that was stopped, and one with
+"failed":_text_ a step that failed, such as a model reply the API refused.
+Either may end a step with no items.
+
+Items after the last well.step are a step not yet whole: readers leave them
+for when it is.
+
 # STATE
 
-A turn begins with a message and ends with a well.end. A session's state is
-derived from its file, never stored. Ignoring well.set lines, when the last
-line is:
+A session's state is derived from its whole steps, never stored. When the last
+well.step says the step was stopped or failed, the session is *stopped* or
+*failed*. Otherwise, when some function_call has no output, or the last item is
+a user message or a function_call_output, the session is *owed*: the model is
+owed a reply, or a call an answer. A runner is working on it, or the next one
+will. Otherwise, the session is *idle*. An empty session is idle.
 
-*a well.end*
-	the session is *idle*, or *failed* or *stopped* when that end says so.
-
-*anything else*
-	the session is *open*: a turn has begun and not ended. A runner is working
-	on it, or the one that was died.
-
-An empty session is idle.
-
-Nothing carries on a turn that has ended. To retry or resume, send another
-message.
+A *turn* is the steps from a message to the first step after which the session
+is no longer owed. Nothing carries on a turn that was stopped or failed. To
+retry or resume one, send another message.
 
 # SETTINGS
 
@@ -112,7 +122,7 @@ whoever wakes it, and a change reaches whichever runner the session has from
 its next reply on.
 
 The context window is never sent anywhere. It lets a client show how full a
-session is, against the input_tokens of its last well.usage.
+session is, against the input_tokens of its last model reply.
 
 # INBOX
 
@@ -182,17 +192,16 @@ A runner:
 
 . takes the lock, or exits, cuts off a last line without its newline, and
   binds the socket;
-. ends a turn left open by a runner that died: answers every function_call
-  without output with "[interrupted]" and appends a well.end with the error
-  "interrupted";
+. finishes what a runner that died left: ends a step not yet whole with a
+  well.step of its own, then answers every function_call without output
+  with "[interrupted]" and the error "interrupted". A call is only ever run
+  by the runner whose model reply asked for it;
 . drains the inbox: moves each entry in new/, in name order, into cur/,
   appends what it carries, and deletes it. Entries already in cur/ were left
   by a runner that died, and go first. Settings alone never begin a turn;
-. while the session is open and some function_call has no output, or the
-  last item, ignoring well.\* lines, is a user message or a
-  function_call_output, performs one step (a model reply or one function
-  call) and drains the inbox again. Then it ends the turn, with the error if
-  a step failed;
+. while the session is owed, performs one step, a model reply or one
+  function call, and drains the inbox again. A step that fails is appended
+  as a failed well.step;
 . removes the socket and stops accepting on it, releases the lock, then
   closes the connections it still has. It checks again: if the inbox is not
   empty, it starts over; otherwise it exits.
@@ -202,7 +211,8 @@ after the step under way, and the model's next reply sees it.
 
 To stop one, send its runner SIGINT, SIGTERM or SIGHUP. The runner kills the
 current step's process group, answers open function calls with "[cancelled by
-user]", ends the turn as stopped, releases the lock and exits. What is still in
+user]" in stopped steps, or else, if the session is still owed, appends a
+stopped well.step, then releases the lock and exits. What is still in
 the inbox stays there, and can still be recalled, until the next wake.
 
 A stop is done only once the lock is released, which a client connected to
@@ -240,8 +250,8 @@ streaming:
 *"clear"*
 	Nothing is streaming; what was is in the session file, unless it failed.
 
-An item is in the session file once a line with its id is, which may be before
-the clear. Reading the socket before the file therefore never shows an item
+An item is in the session file once the step holding it is whole, which may be
+before the clear. Reading the socket before the file therefore never shows an item
 twice, nor an item missing. A new connection first gets each item streaming as a
 start with its text so far. A connection that does not keep up is closed;
 connect again. What the socket says, the session file will hold; nothing the runner

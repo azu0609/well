@@ -8,11 +8,12 @@ pub mod process;
 mod runner;
 pub mod session;
 mod tools;
+mod tree;
 mod watch;
 
 pub use follow::{Event, Follow};
 pub use inbox::{Entry, Queued, settings, sign};
-pub use runner::{Kind, Live};
+pub use tree::{Node, tree};
 pub use watch::Bell;
 
 use inbox::Inbox;
@@ -23,7 +24,7 @@ use session::State;
 use std::{
     env,
     fs::{self, File},
-    io::{self, Write},
+    io::{self, Read, Write},
     os::unix::{fs::MetadataExt, process::CommandExt},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
@@ -148,23 +149,35 @@ impl Session {
     }
 
     pub fn begin(dir: &Path, message: &str) -> io::Result<Session> {
-        let dir = dir.canonicalize()?.join(".well");
-        if fs::create_dir(&dir).is_ok() {
-            fs::write(dir.join(".gitignore"), "*\n")?;
+        let folder = dir.canonicalize()?.join(".well");
+        if fs::create_dir(&folder).is_ok() {
+            fs::write(folder.join(".gitignore"), "*\n")?;
         }
         let stem = Some(slug(message))
             .filter(|slug| !slug.is_empty())
             .unwrap_or_else(|| clock::format(clock::now(), c"%F-%H%M%S"));
+        Session::fresh(&folder, &stem).map(|(session, _)| session)
+    }
+
+    pub fn fork(path: &Path, end: u64) -> io::Result<Session> {
+        let stem = path.file_stem().unwrap().to_string_lossy();
+        let stem = stem.rsplit_once('-').filter(|(_, n)| n.parse::<u32>().is_ok()).map_or(&*stem, |(stem, _)| stem);
+        let (fork, mut file) = Session::fresh(path.parent().unwrap(), stem)?;
+        io::copy(&mut File::open(path)?.take(end), &mut file)?;
+        Ok(fork)
+    }
+
+    fn fresh(folder: &Path, stem: &str) -> io::Result<(Session, File)> {
         for n in 1.. {
             let session =
-                Session::at(dir.join(if n == 1 { format!("{stem}.well") } else { format!("{stem}-{n}.well") }));
+                Session::at(folder.join(if n == 1 { format!("{stem}.well") } else { format!("{stem}-{n}.well") }));
             if session.path.exists() {
                 continue;
             }
             session.inbox.create()?;
             match fs::OpenOptions::new().append(true).create_new(true).open(&session.path) {
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-                result => return result.map(|_| session),
+                result => return result.map(|file| (session, file)),
             }
         }
         unreachable!()
@@ -263,8 +276,9 @@ fn walk(dir: &Path, root: &Path, found: &mut Vec<Summary>) {
         let path = Path::new("/").join(inbox.strip_prefix(root).unwrap());
         match fs::metadata(&path) {
             Ok(meta) if meta.is_file() && path.extension().is_some_and(|ext| ext == "well") => {
-                let lines = session::load(&path).unwrap_or_default();
-                let last = lines.iter().rfind(|line| session::kind(line) == "message").map(session::text);
+                let said = |line: &Value| session::kind(line) == "message";
+                let lines = session::ending(&path, |lines| lines.iter().any(said)).unwrap_or_default();
+                let last = lines.iter().rfind(|line| said(line)).map(session::text);
                 found.push(Summary {
                     size: meta.len(),
                     mtime: meta.mtime(),

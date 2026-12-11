@@ -70,6 +70,10 @@
                   ]
                 }
               done
+              for helper in well-sessions well-tree; do
+                install -Dm755 -t $out/libexec/well $out/bin/$helper
+                rm $out/bin/$helper
+              done
               for script in crates/tui/libexec/*; do
                 install -Dm755 $script $out/libexec/well/''${script##*/}
                 wrapProgram $out/libexec/well/''${script##*/} --prefix PATH : $out/libexec/well:$out/bin:${
@@ -100,6 +104,7 @@
         {
           default = pkgs.mkShell {
             shellHook = ''
+              export PATH="$PWD/target/debug:$PATH"
               export XDG_DATA_DIRS="$PWD/crates/well/share:$PWD/crates/tui/share:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
             '';
             packages = with pkgs; [

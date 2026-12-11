@@ -54,6 +54,18 @@ session first.
 	What a mention starting with _query_ could be, one path per line, found
 	as the interface of well(1) finds them.
 
+*GET /session/*_path_*/tree*
+	The session's steps, and those of every session beside it that shares
+	its first step, one JSON object per line, parents before children: the
+	index of its parent line, its step number, the byte offset where it
+	ends, whether it is a message, the message or the last reply it holds,
+	whether nothing is owed after it, the sessions that hold it, and the
+	sessions that end with it.
+
+*POST /session/*_path_*/fork?end=*_end_
+	Copies the session up to _end_, where one of its steps ends, into a new
+	session beside it, and answers with the new session's path.
+
 *DELETE /session/*_path_*/inbox/*_name_
 	Recalls a queued entry a runner has not taken yet, by its name in new/.
 	Fails with 409 if one has.

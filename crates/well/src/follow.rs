@@ -1,12 +1,13 @@
 use crate::{
     inbox::{Inbox, Queued},
-    runner::{self, Live, Note},
+    runner::{self, Note},
     session::{self, Change, Tail},
     watch::{Bell, Watch},
 };
 use serde_json::Value;
 use std::{
     io::{self, Read},
+    mem,
     os::{
         fd::{AsFd, BorrowedFd},
         unix::net::UnixStream,
@@ -14,6 +15,7 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
+use well_view::Live;
 
 #[derive(Debug)]
 pub enum Event {
@@ -43,6 +45,7 @@ struct Bound {
     inbox: Inbox,
     viewer: Option<Viewer>,
     live: Vec<Live>,
+    stepping: Vec<String>,
     shown: Shown,
 }
 
@@ -97,8 +100,15 @@ impl Follow {
     pub fn bind(&mut self, path: &Path, from: u64) {
         self.watch.watch(path);
         let (tail, inbox) = (Tail::new(path, from), Inbox::of(path));
-        self.bound =
-            Some(Bound { path: path.into(), tail, inbox, viewer: None, live: vec![], shown: Shown::default() });
+        self.bound = Some(Bound {
+            path: path.into(),
+            tail,
+            inbox,
+            viewer: None,
+            live: vec![],
+            stepping: vec![],
+            shown: Shown::default(),
+        });
     }
 
     pub fn bell(&self) -> Bell {
@@ -113,10 +123,19 @@ impl Follow {
         let queued = Some(bound.inbox.queued());
         for change in bound.tail.read()? {
             match change {
-                Change::Reset => events.push(Event::Reset),
+                Change::Reset => {
+                    bound.stepping.clear();
+                    events.push(Event::Reset);
+                }
                 Change::Line(end, line) => {
                     let Some(line) = session::parse(&line) else { continue };
-                    bound.live.retain(|live| session::id(&line) != Some(&live.id));
+                    match session::kind(&line) {
+                        "well.step" => {
+                            let stepping = mem::take(&mut bound.stepping);
+                            bound.live.retain(|live| !stepping.contains(&live.id));
+                        }
+                        _ => bound.stepping.extend(session::id(&line).map(Into::into)),
+                    }
                     events.push(Event::Line(end, line));
                 }
             }

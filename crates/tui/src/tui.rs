@@ -4,7 +4,7 @@ use crate::{
     screen::{self, Screen},
     term::{self, Input, Key, Keyboard, Mods},
     text::{ACCENT, Color, GRAY, Line, clean, colored},
-    transcript::{self, Block, Kind, Status},
+    transcript,
 };
 use rustix::process::{Pid, Signal, WaitOptions, getpid, kill_process, waitpid};
 use serde_json::Value;
@@ -21,9 +21,12 @@ use std::{
 };
 use unicode_width::UnicodeWidthStr;
 use well::{
-    Entry, Event, Follow, Live, Queued, Result, Session, process,
-    session::{self, Settings, State, Usage},
+    Entry, Event, Follow, Queued, Result, Session, process,
+    session::{self, Settings, State},
 };
+use well_view::{Block, Kind, Live, Status, Stream, Usage, View, describe};
+
+const OFFERS: usize = 8;
 
 const GREETINGS: [&str; 6] = [
     "drop a message down the well",
@@ -37,12 +40,10 @@ const GREETINGS: [&str; 6] = [
 struct Tui {
     dir: PathBuf,
     session: Option<Session>,
-    lines: Vec<Value>,
+    view: View,
     settings: Settings,
-    usage: Option<Usage>,
-    fresh: Vec<Block>,
-    calls: Vec<Value>,
-    answered: Option<Value>,
+    blocks: Vec<Block>,
+    printed: usize,
     live: Vec<Live>,
     queued: Vec<Queued>,
     runner: Option<i32>,
@@ -77,12 +78,10 @@ pub fn run(session: Option<Session>) -> Result<ExitCode> {
     };
     let mut tui = Tui {
         session: None,
-        lines: vec![],
+        view: View::default(),
         settings: session::settings(&[]).unwrap_or_default(),
-        usage: None,
-        fresh: vec![],
-        calls: vec![],
-        answered: None,
+        blocks: vec![],
+        printed: 0,
         live: vec![],
         queued: vec![],
         runner: None,
@@ -105,6 +104,7 @@ pub fn run(session: Option<Session>) -> Result<ExitCode> {
     if let Some(session) = session {
         tui.bind(session);
     }
+    tui.take_input();
     term::enter()?;
     let result = tui.run();
     let open = tui.open.take();
@@ -118,6 +118,10 @@ pub fn run(session: Option<Session>) -> Result<ExitCode> {
     let mut well = Command::new(env::current_exe()?);
     well.current_dir(&tui.dir).args(Some(session.trim()).filter(|session| !session.is_empty()));
     Err(well.exec().into())
+}
+
+fn scratch(name: &str) -> PathBuf {
+    env::temp_dir().join(format!("well-{name}.{}", std::process::id()))
 }
 
 fn children() -> Vec<i32> {
@@ -140,7 +144,7 @@ impl Tui {
 
     fn run(&mut self) -> Result<()> {
         self.poll();
-        if self.lines.is_empty() {
+        if self.blocks.is_empty() {
             let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().subsec_nanos();
             self.greeting = Some(GREETINGS[nanos as usize % GREETINGS.len()]);
             self.greet = true;
@@ -187,10 +191,10 @@ impl Tui {
         }
         self.completer.give_up();
         self.poll();
-        self.settle(None);
-        let held = self.calls.drain(..).map(|call| transcript::call(&call, Status::Waiting));
-        let fresh: Vec<_> = mem::take(&mut self.fresh).into_iter().chain(held).collect();
-        let _ = self.screen.draw(&transcript::render(&fresh, screen::width(), self.full), vec![], None);
+        let held = self.view.finish();
+        self.blocks.extend(held);
+        let rest = transcript::render(&self.blocks[self.printed..], screen::width(), self.full);
+        let _ = self.screen.draw(&rest, vec![], None);
     }
 
     fn key(&mut self, key: Key, Mods { ctrl, alt, shift }: Mods) -> io::Result<bool> {
@@ -198,6 +202,7 @@ impl Tui {
         match key {
             Key::Enter if alt || shift => e.insert("\n"),
             Key::Char('j') if ctrl => e.insert("\n"),
+            Key::Enter if self.completer.chosen.is_some() => self.accept()?,
             Key::Enter => self.submit()?,
             Key::Char('c') if ctrl && !e.text.is_empty() => _ = e.take(),
             Key::Char('c') if ctrl && self.runner.is_some() => self.stop(),
@@ -223,13 +228,15 @@ impl Tui {
             Key::Home => e.at = e.home(),
             Key::End => e.at = e.end(),
             Key::Up if ctrl && e.text.is_empty() => self.unqueue(),
+            Key::Up | Key::Down if !self.completer.offers.is_empty() => self.completer.choose(key == Key::Up),
             Key::Up if !e.vertical(true) => e.recall(true),
             Key::Down if !e.vertical(false) => e.recall(false),
             Key::Tab => {
-                if let Some(offer) = self.completer.offers.first() {
+                if let Some(offer) = self.completer.chosen().or(self.completer.offers.first()) {
                     e.replace(offer.range.clone(), &offer.text);
                 }
             }
+            Key::Esc if self.completer.chosen.is_some() => self.completer.chosen = None,
             Key::Esc if self.completer.running() => self.completer.give_up(),
             Key::Esc => self.stop(),
             Key::Char(c) if !ctrl => e.insert(c.encode_utf8(&mut [0; 4])),
@@ -244,7 +251,7 @@ impl Tui {
             return Ok(());
         }
         match self.completer.alias(&text) {
-            Some(Err(error)) => self.fresh.push((Kind::Error, error)),
+            Some(Err(error)) => self.blocks.push((Kind::Error, error)),
             Some(Ok(command)) => {
                 self.editor.take();
                 self.shell(&text, &command)?;
@@ -258,6 +265,16 @@ impl Tui {
         Ok(())
     }
 
+    fn accept(&mut self) -> io::Result<()> {
+        if let Some(offer) = self.completer.chosen() {
+            self.editor.replace(offer.range.clone(), &offer.text);
+        }
+        match self.editor.text.starts_with('/') {
+            true => self.submit(),
+            false => Ok(()),
+        }
+    }
+
     fn deliver(&mut self) {
         if self.stopping.is_some() || self.held.is_empty() {
             return;
@@ -265,23 +282,23 @@ impl Tui {
         if self.session.is_none() {
             match Session::begin(&self.dir, &self.held[0]) {
                 Ok(session) => self.bind(session),
-                Err(error) => return self.fresh.push((Kind::Error, error.to_string())),
+                Err(error) => return self.blocks.push((Kind::Error, error.to_string())),
             }
         }
         let session = self.session.as_ref().unwrap();
         for set in mem::take(&mut self.draft) {
             if let Err(error) = session.send(&Entry::Set(set), None) {
-                self.fresh.push((Kind::Error, error.to_string()));
+                self.blocks.push((Kind::Error, error.to_string()));
             }
         }
         for text in mem::take(&mut self.held) {
             if let Err(error) = session.send(&Entry::Text(text), None) {
-                self.fresh.push((Kind::Error, error.to_string()));
+                self.blocks.push((Kind::Error, error.to_string()));
             }
         }
         match session.start(Stdio::null()) {
             Ok(child) => self.children.push(child.id() as i32),
-            Err(error) => self.fresh.push((Kind::Error, error.to_string())),
+            Err(error) => self.blocks.push((Kind::Error, error.to_string())),
         }
     }
 
@@ -307,16 +324,16 @@ impl Tui {
         match session.recall(name) {
             Ok(Some(Entry::Text(text))) => self.editor.set(text),
             Ok(_) => {}
-            Err(error) => self.fresh.push((Kind::Error, error.to_string())),
+            Err(error) => self.blocks.push((Kind::Error, error.to_string())),
         }
     }
 
     fn shell(&mut self, typed: &str, command: &str) -> io::Result<()> {
-        let [open, draft, said] =
-            ["open", "draft", "said"].map(|name| env::temp_dir().join(format!("well-{name}.{}", std::process::id())));
-        let _ = [&open, &draft].map(fs::remove_file);
+        let [open, draft, said, input] = ["open", "draft", "said", "input"].map(scratch);
+        let _ = [&open, &draft, &input].map(fs::remove_file);
         let mut bash = Command::new("bash");
-        complete::helpers(&mut bash).args(["-c", command]).current_dir(&self.dir).env("WELL_OPEN", &open);
+        complete::helpers(&mut bash).args(["-c", command]).current_dir(&self.dir);
+        bash.env("WELL_OPEN", &open).env("WELL_INPUT", &input);
         match &self.session {
             Some(session) => bash.env("WELL_SESSION", &session.path),
             None => bash.env("WELL_DRAFT", &draft),
@@ -332,8 +349,11 @@ impl Tui {
             Ok(_) => (Status::Failed, stderr),
             Err(error) => (Status::Failed, error.to_string()),
         };
-        self.fresh.extend([(Kind::Alias(status), typed.into()), (Kind::Said(status), output)]);
+        self.blocks.extend([(Kind::Alias(status), typed.into()), (Kind::Said(status), output)]);
         self.open = fs::read_to_string(&open).ok();
+        if self.open.is_none() {
+            self.take_input();
+        }
         if let Ok(sets) = fs::read_to_string(&draft) {
             self.draft.extend(sets.lines().filter_map(well::settings));
             self.settings = session::settings(&self.draft).unwrap_or_default();
@@ -341,6 +361,14 @@ impl Tui {
         let _ = [open, draft, said].map(fs::remove_file);
         self.completer.reload();
         Ok(())
+    }
+
+    fn take_input(&mut self) {
+        let input = scratch("input");
+        if let Ok(text) = fs::read_to_string(&input) {
+            self.editor.set(text);
+            let _ = fs::remove_file(input);
+        }
     }
 
     fn away<T>(&mut self, f: impl FnOnce() -> T) -> io::Result<T> {
@@ -358,24 +386,27 @@ impl Tui {
 
     fn poll(&mut self) {
         let events = self.follow.poll().unwrap_or_else(|error| {
-            self.fresh.push((Kind::Error, error.to_string()));
+            self.blocks.push((Kind::Error, error.to_string()));
             vec![]
         });
         for event in events {
             match event {
                 Event::Reset => {
                     self.editor.history.clear();
-                    self.lines.clear();
+                    self.view = View::default();
+                    self.blocks.clear();
                     self.repaint();
                 }
                 Event::Line(_, line) => {
-                    self.commit(&line);
                     if session::is_user(&line) {
                         self.editor.history.push(session::text(&line));
                     }
-                    self.lines.push(line);
-                    self.settings = session::settings(&self.lines).unwrap_or_default();
-                    self.usage = session::usage(&self.lines);
+                    let set = session::kind(&line) == "well.set";
+                    let blocks = self.view.push(line);
+                    self.blocks.extend(blocks);
+                    if set {
+                        self.settings = session::settings(&self.view.sets).unwrap_or_default();
+                    }
                 }
                 Event::Live(live) => self.live = live,
                 Event::Inbox(queued) => self.queued = queued,
@@ -390,59 +421,23 @@ impl Tui {
         self.completer.update(&self.editor.text, self.editor.at);
     }
 
-    fn commit(&mut self, line: &Value) {
-        self.settle(Some(line));
-        match session::kind(line) {
-            "function_call" => self.calls.push(line.clone()),
-            "function_call_output" => self.answered = Some(line.clone()),
-            _ => self.fresh.extend(transcript::blocks(line)),
-        }
-    }
-
-    fn settle(&mut self, next: Option<&Value>) {
-        let Some(output) = self.answered.take() else { return };
-        let ran = next.filter(|ran| session::kind(ran) == "well.call" && ran["call_id"] == output["call_id"]);
-        let status = match ran {
-            None => Status::Waiting,
-            Some(ran) if ran["code"] == 0 => Status::Passed,
-            Some(_) => Status::Failed,
-        };
-        if let Some(i) = self.calls.iter().position(|call| call["call_id"] == output["call_id"]) {
-            self.fresh.push(transcript::call(&self.calls.remove(i), status));
-        }
-        self.fresh.push(transcript::output(&output, status));
-    }
-
     fn repaint(&mut self) {
         let mut out = io::stdout();
         let _ = write!(out, "\x1b[2J\x1b[3J\x1b[H").and_then(|()| out.flush());
         self.screen = Screen::default();
         self.greet = self.greeting.is_some();
-        self.fresh.clear();
-        self.calls.clear();
-        self.answered = None;
-        let lines = mem::take(&mut self.lines);
-        lines.iter().for_each(|line| self.commit(line));
-        self.lines = lines;
+        self.printed = 0;
     }
 
     fn pending(&self) -> Vec<Block> {
-        let call = |live: &Live| self.calls.iter().position(|call| call["call_id"] == live.id.as_str());
-        let mut blocks = vec![];
-        for (i, held) in self.calls.iter().enumerate() {
-            let output: Vec<_> = self.live.iter().filter(|live| call(live) == Some(i)).map(transcript::live).collect();
-            let status = if output.is_empty() { Status::Waiting } else { Status::Running };
-            blocks.push(transcript::call(held, status));
-            blocks.extend(output);
-        }
-        blocks.extend(self.live.iter().filter(|live| call(live).is_none()).map(transcript::live));
+        let mut blocks = self.view.pending(&self.live);
         let queued = self.texts().map(|(_, text)| text).chain(self.held.iter().map(String::as_str));
         blocks.extend(queued.map(|text| (Kind::Queued, text.to_owned())));
         blocks
     }
 
     fn tokens(&self) -> Option<String> {
-        let Usage { input, output, cached, context } = self.usage?;
+        let Usage { input, output, cached, context } = self.view.usage?;
         let percent = |part: u64| format!("{:.1}%", 100.0 * part as f64 / input.max(1) as f64);
         let (cache, read) = cached.map_or(("?".into(), "?".into()), |cached| (compact(cached), percent(cached)));
         let window = self.settings.context.map_or("?".into(), compact);
@@ -468,7 +463,7 @@ impl Tui {
             line.push(c.encode_utf8(&mut [0; 4]), colored(if c.is_ascii_digit() || c == '.' { ACCENT } else { GRAY }));
         }
         let sets = self.queued.iter().filter_map(|queued| match &queued.entry {
-            Entry::Set(set) => Some(transcript::describe(set)),
+            Entry::Set(set) => Some(describe(set)),
             Entry::Text(_) => None,
         });
         let sets: Vec<_> = sets.collect();
@@ -483,10 +478,10 @@ impl Tui {
     fn activity(&self) -> &'static str {
         match self.live.last().map(|live| live.kind) {
             None => "waiting",
-            Some(well::Kind::Thought) => "thinking",
-            Some(well::Kind::Agent) => "writing",
-            Some(well::Kind::Call) => "writing command",
-            Some(well::Kind::Output) => "running command",
+            Some(Stream::Thought) => "thinking",
+            Some(Stream::Agent) => "writing",
+            Some(Stream::Call) => "writing command",
+            Some(Stream::Output) => "running command",
         }
     }
 
@@ -498,9 +493,7 @@ impl Tui {
                 Line::new(format!("{} {activity}", transcript::spinner()), colored(ACCENT))
             }
             (None, Some(_)) => Line::new(format!("{activity} elsewhere"), colored(ACCENT)),
-            (None, None) if session::state(&self.lines) == State::Open => {
-                Line::new("interrupted", colored(Color::Yellow))
-            }
+            (None, None) if self.view.state == State::Owed => Line::new("interrupted", colored(Color::Yellow)),
             (None, None) => Line::default(),
         }
     }
@@ -536,6 +529,31 @@ impl Tui {
         [edge('╭', '╮')].into_iter().chain(rows).chain([edge('╰', '╯')]).collect()
     }
 
+    fn offers(&self, width: usize) -> Vec<Line> {
+        let all = &self.completer.offers;
+        let first = self.completer.chosen.map_or(0, |chosen| (chosen + 1).saturating_sub(OFFERS));
+        let shown = &all[first..all.len().min(first + OFFERS)];
+        let pad = shown.iter().map(|offer| offer.label.width()).max().unwrap_or(0).min(width / 3);
+        let mut rows: Vec<_> = (first..)
+            .zip(shown)
+            .map(|(i, offer)| {
+                let (mark, label, desc) = match self.completer.chosen == Some(i) {
+                    true => ("› ", colored(ACCENT).bold(), Default::default()),
+                    false => ("  ", colored(ACCENT), colored(GRAY)),
+                };
+                let label = Line::new(&offer.label, label).clip(pad);
+                let gap = " ".repeat(pad - label.width() + 2);
+                let row = Line::new(mark, colored(ACCENT)).append(label).and(gap, desc).and(&offer.desc, desc);
+                row.clip(width)
+            })
+            .collect();
+        if all.len() > shown.len() {
+            let note = format!("  {} of {}", first + shown.len(), all.len());
+            rows.push(Line::new(note, colored(GRAY)));
+        }
+        rows
+    }
+
     fn draw(&mut self) -> io::Result<()> {
         let width = screen::width();
         if width != self.width {
@@ -546,7 +564,8 @@ impl Tui {
             (true, Some(phrase)) => self.greeting(phrase, width),
             _ => vec![],
         };
-        fresh.extend(transcript::render(&mem::take(&mut self.fresh), width, self.full));
+        fresh.extend(transcript::render(&self.blocks[self.printed..], width, self.full));
+        self.printed = self.blocks.len();
         let mut rows = transcript::render(&self.pending(), width, self.full);
         rows.push(Line::default());
         let bar = Line::new("▌ ", colored(ACCENT));
@@ -558,13 +577,7 @@ impl Tui {
             rows.extend(lines.into_iter().map(|line| bar.clone().and(line, Default::default())));
         }
         let indent = Line::new("  ", Default::default());
-        let offers = &self.completer.offers[..self.completer.offers.len().min(8)];
-        let pad = offers.iter().map(|offer| offer.label.width()).max().unwrap_or(0);
-        for offer in offers {
-            let label = format!("{}{}  ", offer.label, " ".repeat(pad - offer.label.width()));
-            let desc = Line::new(&offer.desc, colored(GRAY));
-            rows.push(indent.clone().append(Line::new(label, colored(ACCENT)).append(desc).clip(width - 2)));
-        }
+        rows.extend(self.offers(width));
         rows.push(Line::default());
         let (usage, state) = (self.usage(), self.state());
         if usage.width() + state.width() > 0 {

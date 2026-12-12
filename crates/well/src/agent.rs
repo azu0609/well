@@ -151,7 +151,9 @@ impl Run {
             if let Err(e) = step {
                 return self.commit(vec![], json!({"failed": e.to_string()}));
             }
-            self.drain()?;
+            if session::open_calls(&self.lines).is_empty() {
+                self.drain()?;
+            }
         }
         if !process::stopped() {
             return Ok(());

@@ -74,6 +74,7 @@ pub fn reply(
     let (mut done, mut completed) = (BTreeMap::new(), None);
     let mut event = |mut event: Value| -> Result<()> {
         let item = &event["item"];
+        let id = event["item_id"].as_str().unwrap_or("");
         match event["type"].as_str().unwrap_or("") {
             "response.output_item.added" => {
                 let id = item["id"].as_str().unwrap_or("");
@@ -86,15 +87,17 @@ pub fn reply(
             }
             "response.output_item.done" => {
                 if item["type"] == "function_call" {
-                    live.push(&session::command(item));
+                    live.push(item["id"].as_str().unwrap_or(""), &session::command(item));
                 }
                 done.insert(event["output_index"].as_u64().unwrap_or(0), item.clone());
             }
-            "response.reasoning_summary_part.added" if event["summary_index"].as_u64() > Some(0) => live.push("\n\n"),
+            "response.reasoning_summary_part.added" if event["summary_index"].as_u64() > Some(0) => {
+                live.push(id, "\n\n")
+            }
             "response.output_text.delta"
             | "response.refusal.delta"
             | "response.reasoning_summary_text.delta"
-            | "response.reasoning_text.delta" => live.push(event["delta"].as_str().unwrap_or("")),
+            | "response.reasoning_text.delta" => live.push(id, event["delta"].as_str().unwrap_or("")),
             "response.completed" => completed = Some(event["response"].take()),
             "response.failed" | "response.incomplete" | "error" => return Err(format!("Responses API: {event}").into()),
             _ => {}

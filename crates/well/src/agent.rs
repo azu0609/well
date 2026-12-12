@@ -16,6 +16,8 @@ use std::{
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::Command,
+    sync::mpsc,
+    thread,
     time::Duration,
 };
 use well_view::Stream;
@@ -27,6 +29,11 @@ struct Brief {
     instructions: String,
     tools: Vec<Value>,
     programs: BTreeMap<String, PathBuf>,
+}
+
+enum Heard {
+    Output(String),
+    Answer(Value, Value),
 }
 
 struct Run {
@@ -97,14 +104,14 @@ impl Run {
     }
 
     fn answer(&mut self, output: &str, ran: Value) -> Result<()> {
-        let open: Vec<_> = session::open_calls(&self.lines).into_iter().map(|call| call["call_id"].clone()).collect();
+        let open: Vec<_> = session::open_calls(&self.lines).into_iter().map(call_id).collect();
         for call_id in open {
             self.close(&call_id, output.into(), ran.clone())?;
         }
         Ok(())
     }
 
-    fn close(&mut self, call_id: &Value, output: Value, ran: Value) -> Result<()> {
+    fn close(&mut self, call_id: &str, output: Value, ran: Value) -> Result<()> {
         self.commit(vec![json!({"type": "function_call_output", "call_id": call_id, "output": output})], ran)
     }
 
@@ -162,45 +169,41 @@ impl Run {
             *brief = Some(self.brief(&settings)?);
         }
         let brief = brief.as_ref().unwrap();
-        if let Some(call) = session::open_calls(&self.lines).first().map(|&call| call.clone()) {
-            let (output, ran) = self.call(&call, &brief.programs);
-            return self.close(&call["call_id"], output, ran);
+        let calls: Vec<_> = session::open_calls(&self.lines).into_iter().cloned().collect();
+        if !calls.is_empty() {
+            return self.calls(calls, &brief.programs);
         }
         let reply = model::reply(&self.lines, &brief.instructions, &brief.tools, &settings, &self.live)?;
         self.commit(reply.items, reply.usage)
     }
 
-    fn call(&mut self, call: &Value, programs: &BTreeMap<String, PathBuf>) -> (Value, Value) {
-        let name = call["name"].as_str().unwrap_or("");
-        let Some(program) = programs.get(name) else {
-            return (format!("[unknown tool: {name}]").into(), json!({"error": format!("unknown tool: {name}")}));
-        };
-        self.live.start(Stream::Output, call["call_id"].as_str().unwrap_or(""));
-        let arguments = call["arguments"].as_str().unwrap_or("");
-        let (mut text, viewed, exit) = tools::run(program, arguments, &self.path, |text| self.live.push(text));
-        let ran = match exit {
-            Ok(Exit::Code(code)) => json!({"code": code}),
-            Ok(Exit::Stopped | Exit::TimedOut) => json!({"stopped": true}),
-            Err(error) => json!({"error": error.to_string()}),
-        };
-        let mut parts = vec![];
-        for path in viewed {
-            let label = path.display().to_string();
-            if parts.len() == 2 * IMAGES {
-                text += &format!("\n[{label} is past the {IMAGES} images a call can show]");
-                continue;
+    fn calls(&mut self, calls: Vec<Value>, programs: &BTreeMap<String, PathBuf>) -> Result<()> {
+        let session = self.path.clone();
+        let (tx, rx) = mpsc::channel();
+        thread::scope(|scope| {
+            for (slot, call) in calls.into_iter().enumerate() {
+                let id = call_id(&call);
+                let program = programs.get(call["name"].as_str().unwrap_or(""));
+                if program.is_some() {
+                    self.live.start(Stream::Output, &id);
+                }
+                let (tx, session) = (tx.clone(), &session);
+                scope.spawn(move || {
+                    let (output, ran) = run_call(&call, program, session, slot, |text| {
+                        _ = tx.send((id.clone(), Heard::Output(text.into())))
+                    });
+                    _ = tx.send((id, Heard::Answer(output, ran)));
+                });
             }
-            let fits = fs::metadata(&path).is_ok_and(|meta| meta.is_file() && meta.len() <= 20 * MIB);
-            match fs::read(&path).ok().filter(|_| fits).and_then(|bytes| picture(&label, &bytes)) {
-                Some(picture) => parts.extend(picture),
-                None => text += &format!("\n[{label} is no PNG, JPEG, GIF or WebP of up to 20 MiB]"),
+            drop(tx);
+            for (id, heard) in rx {
+                match heard {
+                    Heard::Output(text) => self.live.push(&id, &text),
+                    Heard::Answer(output, ran) => self.close(&id, output, ran)?,
+                }
             }
-        }
-        if parts.is_empty() {
-            return (text.into(), ran);
-        }
-        parts.insert(0, json!({"type": "input_text", "text": text}));
-        (parts.into(), ran)
+            Ok(())
+        })
     }
 
     fn brief(&self, settings: &Settings) -> Result<Brief> {
@@ -275,6 +278,44 @@ impl Run {
     }
 }
 
+fn run_call(
+    call: &Value,
+    program: Option<&PathBuf>,
+    session: &Path,
+    slot: usize,
+    live: impl FnMut(&str),
+) -> (Value, Value) {
+    let Some(program) = program else {
+        let name = call["name"].as_str().unwrap_or("");
+        return (format!("[unknown tool: {name}]").into(), json!({"error": format!("unknown tool: {name}")}));
+    };
+    let arguments = call["arguments"].as_str().unwrap_or("");
+    let (mut text, viewed, exit) = tools::run(program, arguments, session, slot, live);
+    let ran = match exit {
+        Ok(Exit::Code(code)) => json!({"code": code}),
+        Ok(Exit::Stopped | Exit::TimedOut) => json!({"stopped": true}),
+        Err(error) => json!({"error": error.to_string()}),
+    };
+    let mut parts = vec![];
+    for path in viewed {
+        let label = path.display().to_string();
+        if parts.len() == 2 * IMAGES {
+            text += &format!("\n[{label} is past the {IMAGES} images a call can show]");
+            continue;
+        }
+        let fits = fs::metadata(&path).is_ok_and(|meta| meta.is_file() && meta.len() <= 20 * MIB);
+        match fs::read(&path).ok().filter(|_| fits).and_then(|bytes| picture(&label, &bytes)) {
+            Some(picture) => parts.extend(picture),
+            None => text += &format!("\n[{label} is no PNG, JPEG, GIF or WebP of up to 20 MiB]"),
+        }
+    }
+    if parts.is_empty() {
+        return (text.into(), ran);
+    }
+    parts.insert(0, json!({"type": "input_text", "text": text}));
+    (parts.into(), ran)
+}
+
 fn image(bytes: &[u8]) -> Option<&'static str> {
     match bytes {
         [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
@@ -291,6 +332,10 @@ fn picture(label: &str, bytes: &[u8]) -> Option<[Value; 2]> {
         json!({"type": "input_text", "text": format!("Image: {label}")}),
         json!({"type": "input_image", "image_url": url, "detail": "auto"}),
     ])
+}
+
+fn call_id(call: &Value) -> String {
+    call["call_id"].as_str().unwrap_or("").into()
 }
 
 fn message(text: &str, dir: &Path) -> Value {

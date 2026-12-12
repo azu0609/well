@@ -18,7 +18,7 @@ use well_view::{Live, Stream};
 #[serde(rename_all = "lowercase")]
 pub enum Note {
     Start(Live),
-    Push(String),
+    Push { id: String, text: String },
     Clear,
 }
 
@@ -26,8 +26,8 @@ impl Note {
     pub fn apply(self, live: &mut Vec<Live>) {
         match self {
             Note::Start(item) => live.push(item),
-            Note::Push(text) => {
-                if let Some(item) = live.last_mut() {
+            Note::Push { id, text } => {
+                if let Some(item) = live.iter_mut().rfind(|item| item.id == id) {
                     item.text += &text;
                 }
             }
@@ -113,8 +113,8 @@ impl Server {
         self.note(Note::Start(Live { kind, id: id.into(), text: String::new() }));
     }
 
-    pub fn push(&self, text: &str) {
-        self.note(Note::Push(text.into()));
+    pub fn push(&self, id: &str, text: &str) {
+        self.note(Note::Push { id: id.into(), text: text.into() });
     }
 
     pub fn clear(&self) {

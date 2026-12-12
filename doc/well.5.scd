@@ -200,18 +200,19 @@ A runner:
 . drains the inbox: moves each entry in new/, in name order, into cur/,
   appends what it carries, and deletes it. Entries already in cur/ were left
   by a runner that died, and go first. Settings alone never begin a turn;
-. while the session is owed, performs one step, a model reply or one
-  function call, and drains the inbox again. A step that fails is appended
+. while the session is owed, gets a model reply, or else runs every open
+  function call at once, appending each answer as its own step the moment
+  it is done, and then drains the inbox again. A step that fails is appended
   as a failed well.step;
 . removes the socket and stops accepting on it, releases the lock, then
   closes the connections it still has. It checks again: if the inbox is not
   empty, it starts over; otherwise it exits.
 
 To steer a running session, deliver to it: the runner takes the message
-after the step under way, and the model's next reply sees it.
+after the reply or calls under way, and the model's next reply sees it.
 
 To stop one, send its runner SIGINT, SIGTERM or SIGHUP. The runner kills the
-current step's process group, answers open function calls with "[cancelled by
+process group of every step under way, answers open function calls with "[cancelled by
 user]" in stopped steps, or else, if the session is still owed, appends a
 stopped well.step, then releases the lock and exits. What is still in
 the inbox stays there, and can still be recalled, until the next wake.
@@ -245,8 +246,8 @@ streaming:
 	agent, call or output. _id_ is the id of the line it becomes, or for
 	output the call_id of the call it answers.
 
-*{"push":*_text_*}*
-	More text arrived for the newest item.
+*{"push":{"id":*_id_*,"text":*_text_*}}*
+	More text arrived for the item _id_.
 
 *"clear"*
 	Nothing is streaming; what was is in the session file, unless it failed.
@@ -295,7 +296,8 @@ prints nothing is not offered this run. If one fails, so does the reply.
 
 To answer a call, the runner runs the tool with the call's arguments on
 standard input, in the session's directory, with WELL_SESSION and WELL_VIEW set,
-TERM=dumb and NO_COLOR=1. When the tool exits, what it left running in its
+TERM=dumb and NO_COLOR=1. The calls of one reply run at once, each with a
+WELL_VIEW of its own. When the tool exits, what it left running in its
 process group is killed. A call to a tool not offered is answered "[unknown
 tool: _name_]".
 
@@ -423,8 +425,8 @@ deleting it from cur/ appends it again next time.
 A mentioned file is read when the runner takes the message, not when it was
 sent, so a message that waits sees the file as it is by then.
 
-The inbox is only drained between steps, so a long model reply or command
-delays a steering message. Stopping, then delivering, does not wait.
+The inbox is only drained between model replies, after every call of one
+has been answered, so a long reply or command delays a steering message. Stopping, then delivering, does not wait.
 
 A runner acts with your full authority, and anything it reads can steer it: a
 web page, a cloned repository's AGENTS.md, whatever a timer feeds it. Confining

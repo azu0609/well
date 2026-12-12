@@ -33,9 +33,10 @@ pub fn run(
     program: &Path,
     arguments: &str,
     session: &Path,
+    slot: usize,
     mut live: impl FnMut(&str),
 ) -> (String, Vec<PathBuf>, crate::Result<Exit>) {
-    let view = runner::socket(session).with_extension("view");
+    let view = runner::socket(session).with_extension(format!("{slot}.view"));
     let _ = fs::remove_file(&view);
     let mut tool = Command::new(program);
     tool.current_dir(crate::dir(session)).env("WELL_SESSION", session).env("WELL_VIEW", &view);

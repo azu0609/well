@@ -263,6 +263,16 @@ pub fn sessions() -> Vec<Summary> {
     let root = state("well", Path::new("/"));
     let mut found = vec![];
     walk(&root, &root, &mut found);
+    recent(found)
+}
+
+pub fn sessions_in(dir: &Path) -> Vec<Summary> {
+    let entries =
+        [dir.to_owned(), dir.join(".well")].into_iter().flat_map(|dir| fs::read_dir(dir).into_iter().flatten());
+    recent(entries.flatten().filter_map(|entry| summary(entry.path())).collect())
+}
+
+fn recent(mut found: Vec<Summary>) -> Vec<Summary> {
     found.sort_by_key(|summary| std::cmp::Reverse(summary.mtime));
     found
 }
@@ -273,22 +283,25 @@ fn walk(dir: &Path, root: &Path, found: &mut Vec<Summary>) {
             continue;
         }
         let inbox = entry.path();
-        let path = Path::new("/").join(inbox.strip_prefix(root).unwrap());
-        match fs::metadata(&path) {
-            Ok(meta) if meta.is_file() && path.extension().is_some_and(|ext| ext == "well") => {
-                let said = |line: &Value| session::kind(line) == "message";
-                let lines = session::ending(&path, |lines| lines.iter().any(said)).unwrap_or_default();
-                let last = lines.iter().rfind(|line| said(line)).map(session::text);
-                found.push(Summary {
-                    size: meta.len(),
-                    mtime: meta.mtime(),
-                    state: session::state(&lines),
-                    running: runner::find(&path).is_some(),
-                    last,
-                    path,
-                });
-            }
-            _ => walk(&inbox, root, found),
+        match summary(Path::new("/").join(inbox.strip_prefix(root).unwrap())) {
+            Some(summary) => found.push(summary),
+            None => walk(&inbox, root, found),
         }
     }
+}
+
+fn summary(path: PathBuf) -> Option<Summary> {
+    let meta =
+        fs::metadata(&path).ok().filter(|meta| meta.is_file() && path.extension().is_some_and(|ext| ext == "well"))?;
+    let said = |line: &Value| session::kind(line) == "message";
+    let lines = session::ending(&path, |lines| lines.iter().any(said)).unwrap_or_default();
+    let last = lines.iter().rfind(|line| said(line)).map(session::text);
+    Some(Summary {
+        size: meta.len(),
+        mtime: meta.mtime(),
+        state: session::state(&lines),
+        running: runner::find(&path).is_some(),
+        last,
+        path,
+    })
 }

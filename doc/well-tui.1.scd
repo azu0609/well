@@ -138,7 +138,8 @@ that order, is the one. These ship with well:
 
 */resume* [_session_]
 	Switches to _session_, or to the most recent other session. Tab offers
-	sessions, newest first.
+	sessions, newest first. Both keep to the sessions of the session's
+	directory, the \*.well files in it and in its .well/, if it has any.
 
 */tree* [_name_:_step_]
 	Shows the session's messages as a tree, with the replies they settled on,

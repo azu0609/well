@@ -35,7 +35,7 @@ fn id(node: &Node) -> String {
 }
 
 fn label(node: &Node) -> String {
-    let text = node.text.lines().find(|line| !line.trim().is_empty() && !line.starts_with("[from "));
+    let text = node.text.lines().find(|line| !line.trim().is_empty());
     format!("{}{}", if node.user { "▌ " } else { "  " }, text.unwrap_or("").trim())
 }
 

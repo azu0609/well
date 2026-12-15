@@ -37,8 +37,9 @@ fn rows(kind: Kind, text: &str, width: usize, full: bool) -> Vec<Line> {
     let gray = colored(GRAY);
     let mark;
     let (first, rest, bar, style) = match kind {
-        Kind::User => ("▌ ", "▌ ", colored(ACCENT), plain()),
-        Kind::Brought => ("▌ + ", "▌   ", colored(ACCENT), gray),
+        Kind::From(hue) => ("▌ ", "▌ ", colored(Color::Base(hue)), gray),
+        Kind::User(hue) => ("▌ ", "▌ ", colored(hue.map_or(ACCENT, Color::Base)), plain()),
+        Kind::Brought(hue) => ("▌ + ", "▌   ", colored(hue.map_or(ACCENT, Color::Base)), gray),
         Kind::Queued => ("▌ ", "▌ ", gray, gray),
         Kind::Agent => ("  ", "  ", plain(), plain()),
         Kind::Thought => ("  ", "  ", gray, gray.italic()),
@@ -73,6 +74,9 @@ fn rows(kind: Kind, text: &str, width: usize, full: bool) -> Vec<Line> {
         let note = format!("… {hidden} earlier line{} · ctrl+o expands", if hidden == 1 { "" } else { "s" });
         lines.insert(0, Line::new(note, gray.italic()));
     }
+    if matches!(kind, Kind::From(_)) {
+        lines.push(Line::default());
+    }
     let prefixes = [first].into_iter().chain(std::iter::repeat(rest));
     lines.into_iter().zip(prefixes).map(|(line, prefix)| Line::new(prefix, bar).append(line)).collect()
 }
@@ -81,7 +85,8 @@ pub fn render(blocks: &[Block], width: usize, full: bool) -> Vec<Line> {
     let mut out = vec![];
     for (kind, text) in blocks {
         let rows = rows(*kind, text, width, full);
-        if !rows.is_empty() && !matches!(kind, Kind::Brought | Kind::Said(_) | Kind::Output(_)) {
+        if !rows.is_empty() && !matches!(kind, Kind::User(Some(_)) | Kind::Brought(_) | Kind::Said(_) | Kind::Output(_))
+        {
             out.push(Line::default());
         }
         out.extend(rows);

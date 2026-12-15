@@ -8,20 +8,27 @@ well - talk to an agent whose session is a file
 
 *well* [_session_ [_message_...]]
 
+*well* --help
+
 # DESCRIPTION
 
 well delivers messages to sessions and runs them, following the rules of
-well(5). Without _session_, it creates a new one in .well/ under the current
-directory, named after the message's first words, and prints its path on
-standard error. A _session_ not ending in .well gets it appended. To open a
+well(5). Without _session_, it creates a new one named after the message's
+first words, in .well/ under the current directory or, inside another
+session, among that session's children, and gives its path on standard
+error. A _session_ not ending in .well gets it appended. To open a
 session on the terminal, see well-tui(1).
 
 The message is what standard input carries, when it is not a terminal, then
-the _message_ words joined by spaces, a blank line between the two. With
-WELL_SESSION set, as it is inside another session, the message begins with
-"[from _path_]".
+the _message_ words joined by spaces, a blank line between the two.
 
-well delivers it, then waits until a runner has taken it and the turn has
+With WELL_SESSION set, as it is inside another session, well sends the
+message from that session: it delivers it, wakes _session_, says so on
+standard error and exits, waiting for nothing. The runner it starts belongs to nobody and runs until the inbox
+is empty. Nothing comes back by itself; a session that wants to answer sends
+a message of its own, the same way.
+
+Otherwise, well delivers it, then waits until a runner has taken it and the turn has
 ended. Whenever nobody is running the session meanwhile, well starts *well*
 _session_ as its own child to run it, and waits for that child to finish
 before exiting. Then well prints the last assistant message that came after
@@ -32,17 +39,18 @@ else is, and otherwise exits at once. If it ran the session, it prints the
 last assistant message of its run. This is how timers, well-serve(8),
 well-tui(1) and well itself start runners.
 
-A runner stops its run on SIGINT, SIGTERM or SIGHUP, and when the process
-that started it dies. A well that waits on a session stops the runner it
+A runner stops its run on SIGINT, SIGTERM or SIGHUP, and, when a well waiting
+on it started it, when that well dies. A well that waits on a session stops the runner it
 started, if any, on the same signals, and leaves anyone else's alone.
 
-Waiting on a session that is itself waiting, through bash, on yours, as when
-a session sends to itself, lasts until that bash command times out.
+*well --help* explains well to whoever runs it: with WELL_SESSION set, to the
+model of that session, as how to talk to other sessions.
 
 # EXIT STATUS
 
 *0*
-	The turn ended, or someone else is running the session.
+	The turn ended, the message was sent from a session, or someone else is
+	running the session.
 
 *1*
 	The turn failed, or well could not run.
@@ -68,6 +76,13 @@ Ask about a picture:
 
 ```
 well a.well 'describe @~/Pictures/whiteboard.jpg'
+```
+
+From inside a session, start one of its own on a task; it answers, if it
+does, with a message back:
+
+```
+echo 'look for races in src/sync' | well
 ```
 
 Start every morning with a fresh session:

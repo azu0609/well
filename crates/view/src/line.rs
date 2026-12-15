@@ -22,6 +22,14 @@ impl State {
     }
 }
 
+pub fn fnv(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf29ce484222325, |hash, &b| (hash ^ b as u64).wrapping_mul(0x100000001b3))
+}
+
+pub fn hue(session: &str) -> u8 {
+    1 + (fnv(session.as_bytes()) % 6) as u8
+}
+
 pub fn kind(line: &Value) -> &str {
     line["type"].as_str().unwrap_or("")
 }

@@ -88,10 +88,10 @@ fn deliver(session: &Session, request: &Request) -> io::Result<Reply> {
     let json = request.headers.get("content-type").is_some_and(|kind| kind.starts_with("application/json"));
     let entry = match json {
         true => match well::settings(&String::from_utf8_lossy(&request.body)) {
-            Some(set) => Entry::Set(set),
+            Some(set) => Entry::Set { set },
             None => return Ok(Reply::text(400, "application/json must be a well.set line")),
         },
-        false => Entry::Text(String::from_utf8_lossy(&request.body).into_owned()),
+        false => Entry::text(String::from_utf8_lossy(&request.body)),
     };
     let guard = DELIVERIES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let record = well::state("well-serve", &session.path).join("delivered");

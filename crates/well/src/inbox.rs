@@ -1,7 +1,7 @@
 use serde::Serialize;
 use serde_json::Value;
 use std::{
-    env, fs, io,
+    fs, io,
     path::{Path, PathBuf},
     process,
     sync::atomic::{AtomicUsize, Ordering},
@@ -9,10 +9,22 @@ use std::{
 };
 
 #[derive(Serialize, Clone, PartialEq, Debug)]
-#[serde(rename_all = "lowercase")]
+#[serde(untagged)]
 pub enum Entry {
-    Text(String),
-    Set(Value),
+    Message {
+        text: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        from: Option<String>,
+    },
+    Set {
+        set: Value,
+    },
+}
+
+impl Entry {
+    pub fn text(text: impl Into<String>) -> Entry {
+        Entry::Message { text: text.into(), from: None }
+    }
 }
 
 #[derive(Serialize, Clone, PartialEq, Debug)]
@@ -35,20 +47,21 @@ fn unique() -> String {
     format!("{}-{}", process::id(), COUNT.fetch_add(1, Ordering::Relaxed))
 }
 
-pub fn sign(text: &str) -> String {
-    match env::var("WELL_SESSION") {
-        Ok(from) if !from.is_empty() => format!("[from {from}]\n{text}"),
-        _ => text.into(),
-    }
-}
-
-fn is_settings(name: &str) -> bool {
-    name.ends_with(".json")
-}
-
 pub fn settings(text: &str) -> Option<Value> {
     let set = crate::session::parse(text.trim())?;
     (crate::session::kind(&set) == "well.set" && !text.trim().contains('\n')).then_some(set)
+}
+
+fn envelope(text: &str) -> Option<Entry> {
+    if let Some(set) = settings(text) {
+        return Some(Entry::Set { set });
+    }
+    let line = crate::session::parse(text)?;
+    let from = match &line["from"] {
+        Value::Null => None,
+        from => Some(from.as_str()?.into()),
+    };
+    Some(Entry::Message { text: line["text"].as_str()?.into(), from })
 }
 
 impl Inbox {
@@ -66,8 +79,9 @@ impl Inbox {
 
     pub fn send(&self, entry: &Entry, tag: Option<&str>) -> io::Result<String> {
         let (bytes, suffix) = match entry {
-            Entry::Text(text) => (text.as_bytes().to_vec(), ""),
-            Entry::Set(set) => (serde_json::to_vec(set)?, ".json"),
+            Entry::Message { text, from: None } => (text.as_bytes().to_vec(), ""),
+            Entry::Message { .. } => (serde_json::to_vec(entry)?, ".json"),
+            Entry::Set { set } => (serde_json::to_vec(set)?, ".json"),
         };
         let name = format!("{}.{}{suffix}", now(), tag.map_or_else(unique, Into::into));
         if !self.dir.join("new").is_dir() {
@@ -89,10 +103,10 @@ impl Inbox {
 
     pub fn read(&self, sub: &str, name: &str) -> Option<Entry> {
         let text = String::from_utf8_lossy(&fs::read(self.dir.join(sub).join(name)).ok()?).into_owned();
-        Some(match is_settings(name) {
-            true => Entry::Set(settings(&text)?),
-            false => Entry::Text(text),
-        })
+        match name.ends_with(".json") {
+            true => envelope(&text),
+            false => Some(Entry::text(text)),
+        }
     }
 
     pub fn queued(&self) -> Vec<Queued> {

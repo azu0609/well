@@ -1,4 +1,4 @@
-use crate::process;
+use crate::{process, session};
 use rustix::net::{self, Shutdown, sockopt};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -40,12 +40,8 @@ pub fn dir() -> PathBuf {
     crate::xdg("XDG_RUNTIME_DIR", ".cache").join("well")
 }
 
-fn fnv(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf29ce484222325, |hash, &b| (hash ^ b as u64).wrapping_mul(0x100000001b3))
-}
-
 pub fn socket(session: &Path) -> PathBuf {
-    dir().join(format!("{:016x}", fnv(session.as_os_str().as_encoded_bytes())))
+    dir().join(format!("{:016x}", session::fnv(session.as_os_str().as_encoded_bytes())))
 }
 
 pub fn connect(session: &Path) -> Option<(i32, UnixStream)> {

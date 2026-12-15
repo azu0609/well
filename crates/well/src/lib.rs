@@ -12,12 +12,12 @@ mod tree;
 mod watch;
 
 pub use follow::{Event, Follow};
-pub use inbox::{Entry, Queued, settings, sign};
+pub use inbox::{Entry, Queued, settings};
 pub use tree::{Node, tree};
 pub use watch::Bell;
 
 use inbox::Inbox;
-use rustix::process::{Signal, set_parent_process_death_signal};
+use rustix::process::{Signal, set_parent_process_death_signal, setsid};
 use serde::Serialize;
 use serde_json::Value;
 use session::State;
@@ -40,11 +40,18 @@ pub(crate) fn xdg(name: &str, fallback: &str) -> PathBuf {
     env::var_os(name).filter(|dir| !dir.is_empty()).map(PathBuf::from).unwrap_or_else(|| home().join(fallback))
 }
 
+fn dot_well(path: &Path) -> Option<&Path> {
+    path.ancestors().find(|dir| dir.file_name().is_some_and(|name| name == ".well"))
+}
+
 pub fn dir(session: &Path) -> &Path {
-    let parent = session.parent().unwrap();
-    match parent.file_name() {
-        Some(name) if name == ".well" => parent.parent().unwrap(),
-        _ => parent,
+    dot_well(session).unwrap_or(session).parent().unwrap()
+}
+
+pub fn nest(session: &Path) -> PathBuf {
+    match dot_well(session) {
+        Some(_) => session.with_extension(""),
+        None => session.parent().unwrap().join(".well").join(session.file_stem().unwrap()),
     }
 }
 
@@ -99,8 +106,8 @@ pub fn var(name: &str) -> Result<Option<String>> {
 }
 
 fn slug(message: &str) -> String {
-    let words = message.lines().skip_while(|line| line.starts_with("[from ")).flat_map(str::split_whitespace);
-    let words = words
+    let words = message
+        .split_whitespace()
         .filter(|word| !word.starts_with('@'))
         .map(|word| word.chars().filter(|c| c.is_alphanumeric() || *c == '-').collect::<String>().to_lowercase());
     let mut slug = String::new();
@@ -148,15 +155,17 @@ impl Session {
         Ok(session)
     }
 
-    pub fn begin(dir: &Path, message: &str) -> io::Result<Session> {
-        let folder = dir.canonicalize()?.join(".well");
-        if fs::create_dir(&folder).is_ok() {
-            fs::write(folder.join(".gitignore"), "*\n")?;
+    pub fn begin(folder: &Path, message: &str) -> io::Result<Session> {
+        if let Some(well) = dot_well(folder)
+            && fs::create_dir(well).is_ok()
+        {
+            fs::write(well.join(".gitignore"), "*\n")?;
         }
+        fs::create_dir_all(folder)?;
         let stem = Some(slug(message))
             .filter(|slug| !slug.is_empty())
             .unwrap_or_else(|| clock::format(clock::now(), c"%F-%H%M%S"));
-        Session::fresh(&folder, &stem).map(|(session, _)| session)
+        Session::fresh(folder, &stem).map(|(session, _)| session)
     }
 
     pub fn fork(path: &Path, end: u64) -> io::Result<Session> {
@@ -238,14 +247,27 @@ impl Session {
         agent::run(&self.path)
     }
 
-    pub fn start(&self, stderr: Stdio) -> io::Result<Child> {
+    fn runner_command(&self) -> io::Result<Command> {
         let sibling = env::current_exe()?.with_file_name("well");
         let mut well = Command::new(if sibling.is_file() { sibling.into_os_string() } else { "well".into() });
-        well.arg(&self.path).stdin(Stdio::null()).stdout(Stdio::null()).stderr(stderr);
+        well.arg(&self.path).stdin(Stdio::null()).stdout(Stdio::null());
+        Ok(well)
+    }
+
+    pub fn start(&self, stderr: Stdio) -> io::Result<Child> {
+        let mut well = self.runner_command()?;
         unsafe {
             well.pre_exec(|| Ok(set_parent_process_death_signal(Some(Signal::TERM))?));
         }
-        well.spawn()
+        well.stderr(stderr).spawn()
+    }
+
+    pub fn wake(&self) -> io::Result<()> {
+        let mut well = self.runner_command()?;
+        unsafe {
+            well.pre_exec(|| Ok(setsid().map(drop)?));
+        }
+        well.stderr(Stdio::null()).spawn().map(drop)
     }
 }
 
@@ -267,9 +289,19 @@ pub fn sessions() -> Vec<Summary> {
 }
 
 pub fn sessions_in(dir: &Path) -> Vec<Summary> {
-    let entries =
-        [dir.to_owned(), dir.join(".well")].into_iter().flat_map(|dir| fs::read_dir(dir).into_iter().flatten());
-    recent(entries.flatten().filter_map(|entry| summary(entry.path())).collect())
+    let mut found = vec![];
+    gather(dir, false, &mut found);
+    gather(&dir.join(".well"), true, &mut found);
+    recent(found)
+}
+
+fn gather(dir: &Path, deep: bool, found: &mut Vec<Summary>) {
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        if deep && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            gather(&entry.path(), deep, found);
+        }
+        found.extend(summary(entry.path()));
+    }
 }
 
 fn recent(mut found: Vec<Summary>) -> Vec<Summary> {

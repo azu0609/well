@@ -186,7 +186,7 @@ impl Tui {
     fn leave(&mut self) {
         if let Some(session) = &self.session {
             for text in mem::take(&mut self.held) {
-                let _ = session.send(&Entry::Text(text), None);
+                let _ = session.send(&Entry::text(text), None);
             }
         }
         self.completer.give_up();
@@ -280,19 +280,19 @@ impl Tui {
             return;
         }
         if self.session.is_none() {
-            match Session::begin(&self.dir, &self.held[0]) {
+            match Session::begin(&self.dir.join(".well"), &self.held[0]) {
                 Ok(session) => self.bind(session),
                 Err(error) => return self.blocks.push((Kind::Error, error.to_string())),
             }
         }
         let session = self.session.as_ref().unwrap();
         for set in mem::take(&mut self.draft) {
-            if let Err(error) = session.send(&Entry::Set(set), None) {
+            if let Err(error) = session.send(&Entry::Set { set }, None) {
                 self.blocks.push((Kind::Error, error.to_string()));
             }
         }
         for text in mem::take(&mut self.held) {
-            if let Err(error) = session.send(&Entry::Text(text), None) {
+            if let Err(error) = session.send(&Entry::text(text), None) {
                 self.blocks.push((Kind::Error, error.to_string()));
             }
         }
@@ -311,8 +311,8 @@ impl Tui {
 
     fn texts(&self) -> impl Iterator<Item = (&str, &str)> {
         self.queued.iter().filter_map(|queued| match &queued.entry {
-            Entry::Text(text) => Some((queued.name.as_str(), text.as_str())),
-            Entry::Set(_) => None,
+            Entry::Message { text, .. } => Some((queued.name.as_str(), text.as_str())),
+            Entry::Set { .. } => None,
         })
     }
 
@@ -322,7 +322,7 @@ impl Tui {
         }
         let (Some(session), Some((name, _))) = (&self.session, self.texts().last()) else { return };
         match session.recall(name) {
-            Ok(Some(Entry::Text(text))) => self.editor.set(text),
+            Ok(Some(Entry::Message { text, .. })) => self.editor.set(text),
             Ok(_) => {}
             Err(error) => self.blocks.push((Kind::Error, error.to_string())),
         }
@@ -463,8 +463,8 @@ impl Tui {
             line.push(c.encode_utf8(&mut [0; 4]), colored(if c.is_ascii_digit() || c == '.' { ACCENT } else { GRAY }));
         }
         let sets = self.queued.iter().filter_map(|queued| match &queued.entry {
-            Entry::Set(set) => Some(describe(set)),
-            Entry::Text(_) => None,
+            Entry::Set { set } => Some(describe(set)),
+            Entry::Message { .. } => None,
         });
         let sets: Vec<_> = sets.collect();
         match (sets.is_empty(), line.spans.is_empty()) {

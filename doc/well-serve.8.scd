@@ -91,7 +91,8 @@ Every event's data is one JSON value.
 	never moves where a client resumes from.
 
 *inbox*
-	An array of {"name":_name_,"text":_text_} for a message and
+	An array of {"name":_name_,"text":_text_} for a message, with "from":_path_
+	when another session sent it, and
 	{"name":_name_,"set":_line_} for settings: what is queued and not yet in the
 	session file, whenever that changes, entries in cur/ first, then those in
 	new/, each by name.

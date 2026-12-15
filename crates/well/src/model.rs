@@ -22,7 +22,7 @@ fn input(lines: &[Value]) -> Vec<&Value> {
             "function_call_output" => _ = open.remove(&line["call_id"]),
             _ => {}
         }
-        if session::is_user(line) && !open.is_empty() {
+        if session::kind(line) == "message" && !session::is_agent(line) && !open.is_empty() {
             held.push(line);
         } else {
             input.push(line);

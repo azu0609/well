@@ -15,8 +15,9 @@ pub enum Status {
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind {
-    User,
-    Brought,
+    From(u8),
+    User(Option<u8>),
+    Brought(Option<u8>),
     Queued,
     Alias(Status),
     Said(Status),
@@ -88,7 +89,7 @@ impl View {
                     blocks.extend(call.map(|i| call_block(&self.calls.remove(i), status)));
                     blocks.push((Kind::Output(status), line::output(&item)));
                 }
-                _ => blocks.extend(blocks_of(&item)),
+                _ => blocks.extend(blocks_of(&item, step["from"].as_str())),
             }
         }
         if step.get("input_tokens").is_some() {
@@ -153,15 +154,17 @@ fn brought(part: &Value) -> Option<String> {
     Some(format!("{} · {lines} line{}", head.strip_prefix("File: ")?, if lines == 1 { "" } else { "s" }))
 }
 
-fn blocks_of(line: &Value) -> Vec<Block> {
+fn blocks_of(line: &Value, from: Option<&str>) -> Vec<Block> {
     match kind(line) {
         _ if line::is_user(line) => {
+            let hue = from.map(line::hue);
             let parts = line["content"].as_array().into_iter().flatten().skip(1);
             let brought: Vec<_> = parts.filter_map(brought).collect();
-            let brought = (!brought.is_empty()).then(|| (Kind::Brought, brought.join("\n")));
-            [(Kind::User, line::text(line))].into_iter().chain(brought).collect()
+            let brought = (!brought.is_empty()).then(|| (Kind::Brought(hue), brought.join("\n")));
+            let sender = from.zip(hue).map(|(from, hue)| (Kind::From(hue), from.into()));
+            sender.into_iter().chain([(Kind::User(hue), line::text(line))]).chain(brought).collect()
         }
-        "message" => vec![(Kind::Agent, line::text(line))],
+        "message" if line::is_agent(line) => vec![(Kind::Agent, line::text(line))],
         "reasoning" => vec![(Kind::Thought, line::texts(&line["summary"], "summary_text"))],
         _ => vec![],
     }

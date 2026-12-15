@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 if [ "$1" = describe ]; then
-  commands=none
+  commands=well
   if [ -n "$WELL_EXTS" ]; then
-    commands="view <file.${WELL_EXTS//,//.}>"
+    commands+=", view <file.${WELL_EXTS//,//.}>"
   fi
   jq -nc --arg description "Additional commands: $commands" '{
     description: $description, strict: false,

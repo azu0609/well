@@ -132,10 +132,14 @@ impl Run {
 
     fn take(&mut self, name: &str) -> Result<()> {
         match self.inbox.read("cur", name) {
-            Some(Entry::Set(set)) => self.write(vec![set])?,
-            Some(Entry::Text(text)) if !text.trim().is_empty() => {
+            Some(Entry::Set { set }) => self.write(vec![set])?,
+            Some(Entry::Message { text, from }) if !text.trim().is_empty() => {
                 let exts = session::settings(&self.lines)?.exts;
-                self.commit(vec![message(&text, &self.dir, exts.as_deref())], json!({}))?
+                let message = message(&text, &self.dir, exts.as_deref());
+                match from {
+                    Some(from) => self.commit(vec![sender(&from), message], json!({"from": from}))?,
+                    None => self.commit(vec![message], json!({}))?,
+                }
             }
             _ => {}
         }
@@ -383,6 +387,11 @@ fn media(label: &str, bytes: &[u8], exts: Option<&str>) -> Option<[Value; 2]> {
 
 fn call_id(call: &Value) -> String {
     call["call_id"].as_str().unwrap_or("").into()
+}
+
+fn sender(from: &str) -> Value {
+    let note = format!("Sent by the session {from}.");
+    json!({"type": "message", "role": "developer", "content": [{"type": "input_text", "text": note}]})
 }
 
 fn message(text: &str, dir: &Path, exts: Option<&str>) -> Value {

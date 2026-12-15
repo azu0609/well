@@ -3,11 +3,26 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Color {
-    Gray = 90,
-    Red = 91,
-    Green = 92,
-    Yellow = 93,
-    Cyan = 96,
+    Gray,
+    Red,
+    Green,
+    Yellow,
+    Cyan,
+    Base(u8),
+}
+
+impl Color {
+    fn code(self) -> u8 {
+        match self {
+            Color::Gray => 90,
+            Color::Red => 91,
+            Color::Green => 92,
+            Color::Yellow => 93,
+            Color::Cyan => 96,
+            Color::Base(n) if n < 8 => 30 + n,
+            Color::Base(n) => 82 + n,
+        }
+    }
 }
 
 pub const GRAY: Color = Color::Gray;
@@ -40,7 +55,7 @@ impl Style {
 
     fn sgr(self) -> String {
         let flags = [(self.bold, 1), (self.italic, 3), (self.underlined, 4)];
-        let codes = flags.into_iter().filter_map(|(on, code)| on.then_some(code)).chain(self.color.map(|c| c as u8));
+        let codes = flags.into_iter().filter_map(|(on, code)| on.then_some(code)).chain(self.color.map(Color::code));
         codes.map(|code| code.to_string()).collect::<Vec<_>>().join(";")
     }
 }

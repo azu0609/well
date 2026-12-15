@@ -38,10 +38,19 @@ A session file's name ends in .well. Its content is UTF-8 JSON Lines: one
 object per line, each ending in a newline. A last line without its newline is
 still being written; readers ignore it.
 
-A session's _directory_ is the one its file is in, or, when that is named
-.well, the one above it. A session started without a name goes in .well/
-under the directory it is started from, which is created with a .gitignore
-that ignores everything in it.
+A session's _directory_ is the one above the nearest directory named .well
+that its file is in, or else the one its file is in.
+
+A session's _children_ are the sessions in the directory named after it,
+without .well, beside its file, as review/ beside .well/review.well; for a
+session in no .well directory, such as notes.well, in .well/notes/ beside it.
+Either way they share its directory. Being a child means nothing else: it
+says where a session was started, so people can find it.
+
+A session started without a name goes in .well/ under the directory it is
+started from, or, from inside another session, among that session's
+children. A .well directory is created with a .gitignore that ignores
+everything in it.
 
 The file is append-only. It is never rewritten, truncated or reordered, so a
 reader that has consumed _n_ bytes only ever needs what comes after byte _n_.
@@ -55,11 +64,11 @@ Only the runner appends to a session file. Nothing else writes to it, ever.
 Each line is one of:
 
 *Responses API items*
-	User messages, assistant messages, reasoning, function_call and
+	User, developer and assistant messages, reasoning, function_call and
 	function_call_output, exactly as the API produced or accepts them. A
 	message's content is always an array of parts. These are sent to the model
-	verbatim, except that a user message appearing between a function_call and
-	its output is sent after the output. What a message
+	verbatim, except that a user or developer message appearing between a
+	function_call and its output is sent after the output. What a message
 	mentions is inline, viewable files base64-encoded, so a session file is
 	self-contained.
 
@@ -78,7 +87,9 @@ the well.step that ends them. A runner writes a step whole, with one write,
 and a step is one of:
 
 *a message*
-	The user message a runner took from the inbox.
+	The user message a runner took from the inbox. A message from another
+	session comes after a developer message telling the model so, and its
+	well.step names the sender's _path_ as "from".
 
 *a model reply*
 	The items of the reply. Its well.step names the model that gave it, as
@@ -141,14 +152,14 @@ finds the inbox missing creates it.
 A message is a file holding its text; see *MENTIONS* for what else it can
 bring. An empty message is discarded.
 
-An entry whose name ends in .json is not a message but a single well.set line,
-appended as it is; one holding anything else is discarded.
+An entry whose name ends in .json holds one JSON object: a message as
+{"text":_text_,"from":_path_}, "from" being optional, or a single well.set
+line, appended as it is. One holding anything else is discarded.
 
 Names in new/ sort in delivery order: the time in nanoseconds, a dot, then
 anything making it unique.
 
-A message sent from inside another session begins with "[from _path_]" on a
-line of its own.
+A message sent from inside another session names it as "from".
 
 A message can be recalled by deleting it from new/ before a runner takes it.
 
@@ -229,8 +240,9 @@ then delivers to it waits for that; otherwise its wake may find the session
 still running, and its message wait for the next one.
 
 A runner belongs to whoever started it, and stops when that process dies.
-Closing a terminal stops the runner that terminal started, and no other. A runner started by a timer, a gateway or
-systemd-run(1) lives until the inbox is empty. Viewing a session never makes
+Closing a terminal stops the runner that terminal started, and no other. A runner started by a timer, a gateway,
+systemd-run(1) or a session sending to another lives until the inbox is
+empty. Viewing a session never makes
 anyone its owner; any client may signal its runner.
 
 well-tui(1) is a client like any other.
@@ -323,7 +335,8 @@ is noted at the end of the output.
 bash, after loading whatever direnv(1) has for it, with standard input empty.
 Once timeoutMs is up, two minutes unless given, it kills the command. In it,
 *view* _path_... shows the model files, _path_ made absolute; the tool's
-description lists the session's viewable extensions.
+description lists the session's viewable extensions, and *well*, which tells
+the model how to talk to other sessions with --help.
 
 # SESSIONS
 
@@ -335,6 +348,10 @@ An inbox holds nothing but what is queued, so it can be removed whenever the
 session is not running and nothing is queued, and a stale one, whose session
 file is gone, at any time. Removing it forgets the session until it next runs,
 since a runner creates its inbox, and discards whatever was still queued.
+
+A session's _color_, for clients that tell sessions apart, is base16 color
+1 + _h_ mod 6, where _h_ is the 64-bit FNV-1a hash of _path_: one of red, green,
+yellow, blue, magenta and cyan, as the terminal or theme has them.
 
 # ENVIRONMENT
 
@@ -421,7 +438,7 @@ systemd-run --user --on-active=2h well "$WELL_SESSION" 'check whether CI passed'
 
 Renaming a session leaves its inbox behind, along with anything queued in it,
 and the renamed session is listed again once it next runs. Rename one that is
-neither running nor waiting for a message.
+neither running nor waiting for a message, and move its children along.
 
 A directory of your own named \*.well, other than .well itself, would show up
 as a session.

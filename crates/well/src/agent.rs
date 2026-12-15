@@ -390,7 +390,10 @@ fn call_id(call: &Value) -> String {
 }
 
 fn sender(from: &str) -> Value {
-    let note = format!("Sent by the session {from}.");
+    let note = format!(
+        "Sent by the session {from}. Your final answer will not reach the session directly. \
+         Reply to the session by running `well {from} MESSAGE` (or `CMD | well {from}`)"
+    );
     json!({"type": "message", "role": "developer", "content": [{"type": "input_text", "text": note}]})
 }
 

@@ -1,8 +1,18 @@
 #!/usr/bin/env bash
 if [ "$1" = describe ]; then
-  exec cat <<'JSON'
-{"description":"Additional commands: view_image","strict":false,"parameters":{"type":"object","properties":{"command":{"type":"string"},"timeoutMs":{"type":"integer"}},"required":["command"],"additionalProperties":false}}
-JSON
+  commands=none
+  if [ -n "$WELL_EXTS" ]; then
+    commands="view <file.${WELL_EXTS//,//.}>"
+  fi
+  jq -nc --arg description "Additional commands: $commands" '{
+    description: $description, strict: false,
+    parameters: {
+      type: "object",
+      properties: {command: {type: "string"}, timeoutMs: {type: "integer"}},
+      required: ["command"], additionalProperties: false
+    }
+  }'
+  exit
 fi
 arguments=$(cat)
 command=$(jq -er '.command | strings' <<<"$arguments") || {
@@ -11,8 +21,8 @@ command=$(jq -er '.command | strings' <<<"$arguments") || {
 }
 seconds=$(jq -r '(.timeoutMs // 120000) / 1000' <<<"$arguments")
 command -v direnv >/dev/null && eval "$(DIRENV_LOG_FORMAT= direnv export bash)"
-view_image() { realpath -e -- "$@" >>"$WELL_VIEW"; }
-export -f view_image
+view() { realpath -e -- "$@" >>"$WELL_VIEW"; }
+export -f view
 exec 2>&1
 timeout --foreground --kill-after=1 "$seconds" bash -c "$command" </dev/null
 status=$?

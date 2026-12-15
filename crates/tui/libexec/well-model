@@ -1,6 +1,7 @@
 #!/bin/sh
-# well-model MODEL [EFFORT|-] [CONTEXT]: switches $WELL_SESSION to MODEL from its next reply on.
+# well-model MODEL [EFFORT|-] [CONTEXT] [EXTS]: switches $WELL_SESSION to MODEL from its next reply on.
 # - or no EFFORT leaves it to the endpoint; no CONTEXT takes the model's full context, if the endpoint says.
+# EXTS is a comma-separated list such as png,jpeg,wav; - clears it, no EXTS leaves it as it is.
 # well-model --complete WORD...: offers for the word after WORD..., for the completions file.
 var() {
   for name in "WELL_$1" "OPENAI_$1"; do
@@ -37,8 +38,8 @@ if [ "$1" = --complete ]; then
   exit 0
 fi
 
-if [ $# -lt 1 ] || [ $# -gt 3 ]; then
-  echo 'usage: well-model MODEL [EFFORT|-] [CONTEXT]' >&2
+if [ $# -lt 1 ] || [ $# -gt 4 ]; then
+  echo 'usage: well-model MODEL [EFFORT|-] [CONTEXT] [EXTS]' >&2
   exit 2
 fi
 effort=${2:--}
@@ -51,5 +52,12 @@ if [ -n "$3" ]; then
   }
 else
   context=$(context "$1")
+fi
+if [ -n "${4-}" ]; then
+  case $4 in
+  -) exts=none ;;
+  *) exts=$4 ;;
+  esac
+  exec well-set model "$1" effort "$effort" context "${context:-none}" exts "$exts"
 fi
 exec well-set model "$1" effort "$effort" context "${context:-none}"

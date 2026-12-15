@@ -145,7 +145,7 @@ pub fn describe(set: &Value) -> String {
 
 fn brought(part: &Value) -> Option<String> {
     let text = part["text"].as_str()?;
-    if let Some(path) = text.strip_prefix("Image: ") {
+    if let Some(path) = text.strip_prefix("Image: ").or_else(|| text.strip_prefix("Audio: ")) {
         return Some(path.into());
     }
     let (head, body) = text.split_once('\n').unwrap_or((text, ""));

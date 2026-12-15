@@ -60,10 +60,10 @@ Each line is one of:
 	message's content is always an array of parts. These are sent to the model
 	verbatim, except that a user message appearing between a function_call and
 	its output is sent after the output. What a message
-	mentions is inline, images base64-encoded, so a session file is
+	mentions is inline, viewable files base64-encoded, so a session file is
 	self-contained.
 
-*{"type":"well.set","model":*_m_*,"effort":*_e_*,"context":*_n_*}*
+*{"type":"well.set","model":*_m_*,"effort":*_e_*,"context":*_n_*,"exts":*_x_*}*
 	Changes the session's settings; see *SETTINGS*.
 
 *{"type":"well.step","time":*_t_*}*
@@ -112,11 +112,11 @@ retry or resume one, send another message.
 
 # SETTINGS
 
-A session's model, effort and context window are each the latest value a
-well.set line gives it, or else WELL_MODEL, WELL_EFFORT and WELL_CONTEXT. A
-well.set line may give any of the three; one it leaves out keeps its value,
-and one it gives as null leaves the session without it, whatever the
-environment says.
+A session's model, effort, context window and viewable extensions are each
+the latest value a well.set line gives it, or else WELL_MODEL, WELL_EFFORT,
+WELL_CONTEXT and WELL_EXTS. A well.set line may give any of the four; one it
+leaves out keeps its value, and one it gives as null leaves the session
+without it, whatever the environment says.
 
 The runner reads the settings before every model reply. A session keeps them
 whoever wakes it, and a change reaches whichever runner the session has from
@@ -124,6 +124,10 @@ its next reply on.
 
 The context window is never sent anywhere. It lets a client show how full a
 session is, against the input_tokens of its last model reply.
+
+The viewable extensions are a comma-separated list of the file extensions the
+model can see, such as png,jpeg,wav, matched against what a file is rather
+than what it is named. Without them the model is shown no images or audio.
 
 # INBOX
 
@@ -162,8 +166,10 @@ The runner reads what a message mentions when it takes the message from the
 inbox, and appends a user message whose first part is the text as written,
 followed by one part for each file mentioned, once each:
 
-- a PNG, JPEG, GIF or WebP image of up to 20 MiB, as a text part "Image:
-  _path_" followed by the image, at most 8 to a message;
+- a PNG, JPEG, GIF, WebP, WAV, MP3, OGG, M4A or WebM file whose kind is
+  among the session's viewable extensions (see *SETTINGS*), of up to 20 MiB,
+  as a text part "Image: _path_" or "Audio: _path_" followed by the file, at
+  most 8 to a message;
 - UTF-8 text of up to 1 MiB, as text beginning with a line "File: _path_",
   up to 4 MiB in all.
 
@@ -267,7 +273,7 @@ builds the model's instructions from, in order:
 - each file in $XDG_CONFIG_HOME/well/agents.d/ in name order, skipping
   dot files. An executable file is run in the session's directory with a
   10 second limit, with WELL_SESSION and the session's settings as
-  WELL_MODEL, WELL_EFFORT and WELL_CONTEXT in its environment, and its
+  WELL_MODEL, WELL_EFFORT, WELL_CONTEXT and WELL_EXTS in its environment, and its
   output is used instead; if it fails, so does the reply;
 - every AGENTS.md from / down to the session's directory;
 - the session's directory and file name.
@@ -295,8 +301,8 @@ Responses API takes them, and the runner adds its type and name; a tool that
 prints nothing is not offered this run. If one fails, so does the reply.
 
 To answer a call, the runner runs the tool with the call's arguments on
-standard input, in the session's directory, with WELL_SESSION and WELL_VIEW set,
-TERM=dumb and NO_COLOR=1. The calls of one reply run at once, each with a
+standard input, in the session's directory, with WELL_SESSION, WELL_VIEW and
+WELL_EXTS set, TERM=dumb and NO_COLOR=1. The calls of one reply run at once, each with a
 WELL_VIEW of its own. When the tool exits, what it left running in its
 process group is killed. A call to a tool not offered is answered "[unknown
 tool: _name_]".
@@ -306,17 +312,18 @@ and last 32 KiB are kept, with a note of how much was left out between them and
 of where all of it is: a new file in $XDG_CACHE_HOME/well/output/. A
 non-zero exit or a stop is noted at the end.
 
-A tool shows the model images by writing their paths, one per line, to the
-file WELL_VIEW names. Each PNG, JPEG, GIF or WebP of up to 20 MiB, at most 8,
-follows the output in the function_call_output, which then is a list: the
-output as text, then the text "Image: _path_" and the image for each. Anything
-else is noted at the end of the output.
+A tool shows the model files by writing their paths, one per line, to the
+file WELL_VIEW names. Each file of up to 20 MiB whose kind is among the
+session's viewable extensions, at most 8, follows the output in the
+function_call_output, which then is a list: the output as text, then the
+text "Image: _path_" or "Audio: _path_" and the file for each. Anything else
+is noted at the end of the output.
 
 *bash* takes a command and, optionally, timeoutMs. It runs the command with
 bash, after loading whatever direnv(1) has for it, with standard input empty.
 Once timeoutMs is up, two minutes unless given, it kills the command. In it,
-*view_image* _path_... shows the model images, _path_ made absolute; the
-tool's description says as much.
+*view* _path_... shows the model files, _path_ made absolute; the tool's
+description lists the session's viewable extensions.
 
 # SESSIONS
 
@@ -331,7 +338,7 @@ since a runner creates its inbox, and discards whatever was still queued.
 
 # ENVIRONMENT
 
-*WELL_MODEL*, *WELL_EFFORT*, *WELL_CONTEXT*
+*WELL_MODEL*, *WELL_EFFORT*, *WELL_CONTEXT*, *WELL_EXTS*
 	Settings for a session whose file gives none; see *SETTINGS*.
 
 *WELL_BASE_URL*, *WELL_API_KEY*

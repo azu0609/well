@@ -34,6 +34,7 @@ pub fn run(
     arguments: &str,
     session: &Path,
     slot: usize,
+    exts: Option<&str>,
     mut live: impl FnMut(&str),
 ) -> (String, Vec<PathBuf>, crate::Result<Exit>) {
     let view = runner::socket(session).with_extension(format!("{slot}.view"));
@@ -41,6 +42,11 @@ pub fn run(
     let mut tool = Command::new(program);
     tool.current_dir(crate::dir(session)).env("WELL_SESSION", session).env("WELL_VIEW", &view);
     tool.envs([("TERM", "dumb"), ("NO_COLOR", "1")]);
+    if let Some(exts) = exts {
+        tool.env("WELL_EXTS", exts);
+    } else {
+        tool.env_remove("WELL_EXTS");
+    }
     let (mut head, mut tail, mut total) = (vec![], VecDeque::new(), 0);
     let mut whole = None;
     let exit = process::run(&mut tool, Some(arguments.into()), Duration::MAX, |_, bytes| {

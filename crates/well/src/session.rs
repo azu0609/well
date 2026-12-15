@@ -14,6 +14,25 @@ pub struct Settings {
     pub model: Option<String>,
     pub effort: Option<String>,
     pub context: Option<u64>,
+    pub exts: Option<String>,
+}
+
+const EXTENSIONS: &[&str] = &["png", "jpeg", "gif", "webp", "wav", "mp3", "ogg", "m4a", "webm"];
+
+fn normalize_exts(value: &str) -> String {
+    let mut exts: Vec<String> = vec![];
+    for ext in value.split(',') {
+        let ext = ext.trim().trim_start_matches('.').to_ascii_lowercase();
+        let ext = match ext.as_str() {
+            "jpg" => "jpeg".to_owned(),
+            ext if EXTENSIONS.contains(&ext) => ext.to_owned(),
+            _ => continue,
+        };
+        if !exts.contains(&ext) {
+            exts.push(ext);
+        }
+    }
+    exts.join(",")
 }
 
 pub fn settings(lines: &[Value]) -> crate::Result<Settings> {
@@ -27,10 +46,12 @@ pub fn settings(lines: &[Value]) -> crate::Result<Settings> {
         })
     };
     let context = pick("context", "CONTEXT")?;
+    let exts = pick("exts", "EXTS")?.map(|value| normalize_exts(&value)).filter(|exts| !exts.is_empty());
     Ok(Settings {
         model: pick("model", "MODEL")?,
         effort: pick("effort", "EFFORT")?,
         context: context.map(|n| n.parse().map_err(|_| format!("context is not a number: {n}"))).transpose()?,
+        exts,
     })
 }
 

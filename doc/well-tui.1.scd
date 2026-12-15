@@ -76,7 +76,7 @@ them, are shown below the session until then; queued settings are not
 messages, and show on the status line instead.
 
 Messages show as typed. What they brought along shows after them, briefly:
-an image by its path, a text file by its path and length.
+a viewable file by its path, a text file by its path and length.
 
 # COMPLETION
 
@@ -151,11 +151,13 @@ that order, is the one. These ship with well:
 	there, or else a fork of _name_ up to there: a copy of it in a new file
 	beside it. Tab offers the messages and replies, as a tree.
 
-*/model* _model_ [_effort_|-] [_context_]
-	Queues all three settings at once. Without _effort_, or with -, the
-	endpoint picks it. _context_ is a token count such as 200000, 128k or 1.5m;
-	without it, the model's full context, if the endpoint lists it. Tab offers
-	the endpoint's models, then efforts, then context windows.
+*/model* _model_ [_effort_|-] [_context_] [_exts_]
+	Queues the settings at once. Without _effort_, or with -, the endpoint
+	picks it. _context_ is a token count such as 200000, 128k or 1.5m;
+	without it, the model's full context, if the endpoint lists it. _exts_ is
+	a comma-separated list of the extensions the model can view, such as
+	png,jpeg,wav; - clears it, and without it it stays. Tab offers the
+	endpoint's models, then efforts, then context windows.
 
 */copy* [agent|user]
 	Copies the last agent message, or with *user*, the last message you sent.

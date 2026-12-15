@@ -2,7 +2,7 @@
 # well-set KEY VALUE...: queues settings for $WELL_SESSION, from its next reply on; none clears one.
 # Without a session, appends them to $WELL_DRAFT, for the session the interface is yet to create.
 if [ $# -eq 0 ] || [ $(($# % 2)) -ne 0 ]; then
-  echo 'usage: well-set model|effort|context VALUE...' >&2
+  echo 'usage: well-set model|effort|context|exts VALUE...' >&2
   exit 2
 fi
 set=$(jq -nc '$ARGS.positional as $a | reduce range(0; $a | length; 2) as $i ({type: "well.set"};

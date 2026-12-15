@@ -23,7 +23,7 @@ use std::{
 use well_view::Stream;
 
 const MIB: u64 = 1024 * 1024;
-const IMAGES: usize = 8;
+const MEDIA: usize = 8;
 
 struct Brief {
     instructions: String,
@@ -134,7 +134,8 @@ impl Run {
         match self.inbox.read("cur", name) {
             Some(Entry::Set(set)) => self.write(vec![set])?,
             Some(Entry::Text(text)) if !text.trim().is_empty() => {
-                self.commit(vec![message(&text, &self.dir)], json!({}))?
+                let exts = session::settings(&self.lines)?.exts;
+                self.commit(vec![message(&text, &self.dir, exts.as_deref())], json!({}))?
             }
             _ => {}
         }
@@ -173,13 +174,13 @@ impl Run {
         let brief = brief.as_ref().unwrap();
         let calls: Vec<_> = session::open_calls(&self.lines).into_iter().cloned().collect();
         if !calls.is_empty() {
-            return self.calls(calls, &brief.programs);
+            return self.calls(calls, &brief.programs, settings.exts.as_deref());
         }
         let reply = model::reply(&self.lines, &brief.instructions, &brief.tools, &settings, &self.live)?;
         self.commit(reply.items, reply.usage)
     }
 
-    fn calls(&mut self, calls: Vec<Value>, programs: &BTreeMap<String, PathBuf>) -> Result<()> {
+    fn calls(&mut self, calls: Vec<Value>, programs: &BTreeMap<String, PathBuf>, exts: Option<&str>) -> Result<()> {
         let session = self.path.clone();
         let (tx, rx) = mpsc::channel();
         thread::scope(|scope| {
@@ -191,7 +192,7 @@ impl Run {
                 }
                 let (tx, session) = (tx.clone(), &session);
                 scope.spawn(move || {
-                    let (output, ran) = run_call(&call, program, session, slot, |text| {
+                    let (output, ran) = run_call(&call, program, session, slot, exts, |text| {
                         _ = tx.send((id.clone(), Heard::Output(text.into())))
                     });
                     _ = tx.send((id, Heard::Answer(output, ran)));
@@ -241,7 +242,8 @@ impl Run {
             self.dir.ancestors().filter_map(|dir| fs::read_to_string(dir.join("AGENTS.md")).ok()).collect();
         project.reverse();
         parts.extend(project);
-        parts.push(format!("cwd: {}", self.dir.display()));
+        parts.push(format!("cwd:{}", self.dir.display()));
+        parts.push(format!("session:{}", self.path.display()));
         let parts: Vec<_> = parts.iter().map(|part| part.trim()).filter(|part| !part.is_empty()).collect();
         Ok(parts.join("\n\n"))
     }
@@ -256,9 +258,12 @@ impl Run {
     fn program(&self, mut command: Command, settings: &Settings) -> Result<String> {
         command.current_dir(&self.dir).env("WELL_SESSION", &self.path);
         let context = settings.context.map(|n| n.to_string());
-        for (name, value) in
-            [("WELL_MODEL", &settings.model), ("WELL_EFFORT", &settings.effort), ("WELL_CONTEXT", &context)]
-        {
+        for (name, value) in [
+            ("WELL_MODEL", &settings.model),
+            ("WELL_EFFORT", &settings.effort),
+            ("WELL_CONTEXT", &context),
+            ("WELL_EXTS", &settings.exts),
+        ] {
             match value {
                 Some(value) => command.env(name, value),
                 None => command.env_remove(name),
@@ -285,6 +290,7 @@ fn run_call(
     program: Option<&PathBuf>,
     session: &Path,
     slot: usize,
+    exts: Option<&str>,
     live: impl FnMut(&str),
 ) -> (Value, Value) {
     let Some(program) = program else {
@@ -292,7 +298,7 @@ fn run_call(
         return (format!("[unknown tool: {name}]").into(), json!({"error": format!("unknown tool: {name}")}));
     };
     let arguments = call["arguments"].as_str().unwrap_or("");
-    let (mut text, viewed, exit) = tools::run(program, arguments, session, slot, live);
+    let (mut text, viewed, exit) = tools::run(program, arguments, session, slot, exts, live);
     let ran = match exit {
         Ok(Exit::Code(code)) => json!({"code": code}),
         Ok(Exit::Stopped | Exit::TimedOut) => json!({"stopped": true}),
@@ -301,14 +307,17 @@ fn run_call(
     let mut parts = vec![];
     for path in viewed {
         let label = path.display().to_string();
-        if parts.len() == 2 * IMAGES {
-            text += &format!("\n[{label} is past the {IMAGES} images a call can show]");
+        if parts.len() == 2 * MEDIA {
+            text += &format!("\n[{label} is past the {MEDIA} files a call can view]");
             continue;
         }
         let fits = fs::metadata(&path).is_ok_and(|meta| meta.is_file() && meta.len() <= 20 * MIB);
-        match fs::read(&path).ok().filter(|_| fits).and_then(|bytes| picture(&label, &bytes)) {
-            Some(picture) => parts.extend(picture),
-            None => text += &format!("\n[{label} is no PNG, JPEG, GIF or WebP of up to 20 MiB]"),
+        match fs::read(&path).ok().filter(|_| fits).and_then(|bytes| media(&label, &bytes, exts)) {
+            Some(media) => parts.extend(media),
+            None => {
+                let list = exts.unwrap_or("none").replace(',', ", ");
+                text += &format!("\n[{label} is no viewable file of up to 20 MiB ({list})]");
+            }
         }
     }
     if parts.is_empty() {
@@ -328,21 +337,57 @@ fn image(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-fn picture(label: &str, bytes: &[u8]) -> Option<[Value; 2]> {
-    let url = format!("data:{};base64,{}", image(bytes)?, BASE64_STANDARD.encode(bytes));
-    Some([
-        json!({"type": "input_text", "text": format!("Image: {label}")}),
-        json!({"type": "input_image", "image_url": url, "detail": "auto"}),
-    ])
+fn audio(path: &str, bytes: &[u8]) -> Option<&'static str> {
+    let name = Path::new(path).extension().and_then(|ext| ext.to_str());
+    let is = |want: &str| name.is_some_and(|name| name.eq_ignore_ascii_case(want));
+    match bytes {
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'A', b'V', b'E', ..] => Some("audio/wav"),
+        [b'I', b'D', b'3', ..] => Some("audio/mpeg"),
+        [0xff, b, ..] if b & 0xe0 == 0xe0 && (b >> 1) & 3 != 0 => Some("audio/mpeg"),
+        [b'O', b'g', b'g', b'S', ..] => Some("audio/ogg"),
+        [0x1a, 0x45, 0xdf, 0xa3, ..] if is("webm") => Some("audio/webm"),
+        [_, _, _, _, b'f', b't', b'y', b'p', ..] if is("m4a") => Some("audio/mp4"),
+        _ => None,
+    }
+}
+
+fn extension(mime: &str) -> Option<&'static str> {
+    match mime {
+        "image/png" => Some("png"),
+        "image/jpeg" => Some("jpeg"),
+        "image/gif" => Some("gif"),
+        "image/webp" => Some("webp"),
+        "audio/wav" => Some("wav"),
+        "audio/mpeg" => Some("mp3"),
+        "audio/ogg" => Some("ogg"),
+        "audio/mp4" => Some("m4a"),
+        "audio/webm" => Some("webm"),
+        _ => None,
+    }
+}
+
+fn media(label: &str, bytes: &[u8], exts: Option<&str>) -> Option<[Value; 2]> {
+    let image = image(bytes);
+    let mime = image.or_else(|| audio(label, bytes))?;
+    let ext = extension(mime)?;
+    if !exts.is_some_and(|list| list.split(',').any(|allowed| allowed == ext)) {
+        return None;
+    }
+    let url = format!("data:{mime};base64,{}", BASE64_STANDARD.encode(bytes));
+    let (name, part) = match image.is_some() {
+        true => ("Image", json!({"type": "input_image", "image_url": url, "detail": "auto"})),
+        false => ("Audio", json!({"type": "input_audio", "audio_url": url})),
+    };
+    Some([json!({"type": "input_text", "text": format!("{name}: {label}")}), part])
 }
 
 fn call_id(call: &Value) -> String {
     call["call_id"].as_str().unwrap_or("").into()
 }
 
-fn message(text: &str, dir: &Path) -> Value {
+fn message(text: &str, dir: &Path, exts: Option<&str>) -> Value {
     let mut content = vec![json!({"type": "input_text", "text": text})];
-    let (mut images, mut room, mut seen) = (0, 4 * MIB, HashSet::new());
+    let (mut views, mut room, mut seen) = (0, 4 * MIB, HashSet::new());
     for path in mention::parse(text) {
         let file = mention::resolve(&path, dir);
         let Ok(meta) = fs::metadata(&file) else { continue };
@@ -350,9 +395,9 @@ fn message(text: &str, dir: &Path) -> Value {
             continue;
         }
         let Ok(bytes) = fs::read(&file) else { continue };
-        if let Some(parts) = picture(&path, &bytes) {
-            if images < IMAGES {
-                images += 1;
+        if let Some(parts) = media(&path, &bytes, exts) {
+            if views < MEDIA {
+                views += 1;
                 content.extend(parts);
             }
         } else if meta.len() <= MIB.min(room)

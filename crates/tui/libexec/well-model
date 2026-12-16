@@ -3,30 +3,15 @@
 # - or no EFFORT leaves it to the endpoint; no CONTEXT takes the model's full context, if the endpoint says.
 # EXTS is a comma-separated list such as png,jpeg,wav; - clears it, no EXTS leaves it as it is.
 # well-model --complete WORD...: offers for the word after WORD..., for the completions file.
-var() {
-  for name in "WELL_$1" "OPENAI_$1"; do
-    eval "value=\${$name-} file=\${${name}_FILE-}"
-    [ -n "$value" ] && printf %s "$value" && return
-    [ -n "$file" ] && tr -d '\n' <"$file" && return
-  done
-}
-models() {
-  base=$(var BASE_URL)
-  [ -n "$base" ] || return 1
-  key=$(var API_KEY)
-  printf 'header = "Authorization: Bearer %s"\n' "$key" |
-    curl -fsS --max-time 8 ${key:+--config -} --header 'anthropic-version: 2026-10-21' "${base%/}/models?limit=1000" |
-    jq -r '.data[] | [.id, (.max_input_tokens // 0)] | @tsv'
-}
 context() {
-  models | awk -F '\t' -v model="$1" '$1 == model && $2 > 0 { print $2 }'
+  well-models | awk -F '\t' -v model="$1" '$1 == model && $2 > 0 { print $2 }'
 }
 compact='function compact(n) { return n % 1000000 == 0 ? n / 1000000 "m" : n % 1000 == 0 ? n / 1000 "k" : n }'
 
 if [ "$1" = --complete ]; then
   shift
   case $# in
-  0) models | sort | awk -F '\t' "$compact"' { print $1 "\t" ($2 > 0 ? compact($2) " context" : "") }' ;;
+  0) well-models | awk -F '\t' "$compact"' { print $1 "\t" ($2 > 0 ? compact($2) " context" : "") }' ;;
   1) printf '%s\n' '-	endpoint default' minimal low medium high xhigh max ;;
   2)
     full=$(context "$1")

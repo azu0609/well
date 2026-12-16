@@ -58,7 +58,7 @@ impl Bound {
     }
 
     fn listen(&mut self) {
-        let Some(viewer) = &mut self.viewer else { return self.connect() };
+        let Some(viewer) = &mut self.viewer else { return };
         let mut buf = [0; 8192];
         let ended = loop {
             match viewer.stream.read(&mut buf) {
@@ -117,11 +117,17 @@ impl Follow {
 
     pub fn poll(&mut self) -> io::Result<Vec<Event>> {
         let Some(bound) = &mut self.bound else { return Ok(vec![]) };
+        let dirty = self.watch.take();
         let mut events = vec![];
+        // A socket appears a moment before it accepts, and its runner then touches the session.
+        if bound.viewer.is_none() && dirty.any() {
+            bound.connect();
+        }
         // Before the file, so whatever the runner cleared or took from the inbox is already there to read.
         bound.listen();
-        let queued = Some(bound.inbox.queued());
-        for change in bound.tail.read()? {
+        let queued = dirty.inbox.then(|| bound.inbox.queued());
+        let changes = if dirty.file { bound.tail.read()? } else { vec![] };
+        for change in changes {
             match change {
                 Change::Reset => {
                     bound.stepping.clear();
@@ -150,7 +156,7 @@ impl Follow {
             shown.live = Some(bound.live.clone());
             events.push(Event::Live(bound.live.clone()));
         }
-        if shown.queued != queued {
+        if queued.is_some() && shown.queued != queued {
             shown.queued = queued.clone();
             events.extend(queued.map(Event::Inbox));
         }

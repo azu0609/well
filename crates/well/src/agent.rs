@@ -1,16 +1,17 @@
 use crate::{
-    Result, clock,
+    Result,
+    attach::{MEDIA, MIB, media, message},
+    clock,
     inbox::{Entry, Inbox},
-    mention, model,
+    model,
     process::{self, Exit},
     runner::Server,
     session::{self, Settings, State},
     tools,
 };
-use base64::{Engine, prelude::BASE64_STANDARD};
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::BTreeMap,
     fs::{self, File, OpenOptions, TryLockError},
     io::{Read, Write},
     os::unix::fs::PermissionsExt,
@@ -21,9 +22,6 @@ use std::{
     time::Duration,
 };
 use well_view::Stream;
-
-const MIB: u64 = 1024 * 1024;
-const MEDIA: usize = 8;
 
 struct Brief {
     instructions: String,
@@ -331,60 +329,6 @@ fn run_call(
     (parts.into(), ran)
 }
 
-fn image(bytes: &[u8]) -> Option<&'static str> {
-    match bytes {
-        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
-        [0xff, 0xd8, 0xff, ..] => Some("image/jpeg"),
-        [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
-        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
-        _ => None,
-    }
-}
-
-fn audio(path: &str, bytes: &[u8]) -> Option<&'static str> {
-    let name = Path::new(path).extension().and_then(|ext| ext.to_str());
-    let is = |want: &str| name.is_some_and(|name| name.eq_ignore_ascii_case(want));
-    match bytes {
-        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'A', b'V', b'E', ..] => Some("audio/wav"),
-        [b'I', b'D', b'3', ..] => Some("audio/mpeg"),
-        [0xff, b, ..] if b & 0xe0 == 0xe0 && (b >> 1) & 3 != 0 => Some("audio/mpeg"),
-        [b'O', b'g', b'g', b'S', ..] => Some("audio/ogg"),
-        [0x1a, 0x45, 0xdf, 0xa3, ..] if is("webm") => Some("audio/webm"),
-        [_, _, _, _, b'f', b't', b'y', b'p', ..] if is("m4a") => Some("audio/mp4"),
-        _ => None,
-    }
-}
-
-fn extension(mime: &str) -> Option<&'static str> {
-    match mime {
-        "image/png" => Some("png"),
-        "image/jpeg" => Some("jpeg"),
-        "image/gif" => Some("gif"),
-        "image/webp" => Some("webp"),
-        "audio/wav" => Some("wav"),
-        "audio/mpeg" => Some("mp3"),
-        "audio/ogg" => Some("ogg"),
-        "audio/mp4" => Some("m4a"),
-        "audio/webm" => Some("webm"),
-        _ => None,
-    }
-}
-
-fn media(label: &str, bytes: &[u8], exts: Option<&str>) -> Option<[Value; 2]> {
-    let image = image(bytes);
-    let mime = image.or_else(|| audio(label, bytes))?;
-    let ext = extension(mime)?;
-    if !exts.is_some_and(|list| list.split(',').any(|allowed| allowed == ext)) {
-        return None;
-    }
-    let url = format!("data:{mime};base64,{}", BASE64_STANDARD.encode(bytes));
-    let (name, part) = match image.is_some() {
-        true => ("Image", json!({"type": "input_image", "image_url": url, "detail": "auto"})),
-        false => ("Audio", json!({"type": "input_audio", "audio_url": url})),
-    };
-    Some([json!({"type": "input_text", "text": format!("{name}: {label}")}), part])
-}
-
 fn call_id(call: &Value) -> String {
     call["call_id"].as_str().unwrap_or("").into()
 }
@@ -395,32 +339,6 @@ fn sender(from: &str) -> Value {
          Reply to the session by running `well {from} MESSAGE` (or `CMD | well {from}`)"
     );
     json!({"type": "message", "role": "developer", "content": [{"type": "input_text", "text": note}]})
-}
-
-fn message(text: &str, dir: &Path, exts: Option<&str>) -> Value {
-    let mut content = vec![json!({"type": "input_text", "text": text})];
-    let (mut views, mut room, mut seen) = (0, 4 * MIB, HashSet::new());
-    for path in mention::parse(text) {
-        let file = mention::resolve(&path, dir);
-        let Ok(meta) = fs::metadata(&file) else { continue };
-        if !meta.is_file() || meta.len() > 20 * MIB || !seen.insert(file.canonicalize().unwrap_or(file.clone())) {
-            continue;
-        }
-        let Ok(bytes) = fs::read(&file) else { continue };
-        if let Some(parts) = media(&path, &bytes, exts) {
-            if views < MEDIA {
-                views += 1;
-                content.extend(parts);
-            }
-        } else if meta.len() <= MIB.min(room)
-            && !bytes.contains(&0)
-            && let Ok(body) = String::from_utf8(bytes)
-        {
-            room -= meta.len();
-            content.push(json!({"type": "input_text", "text": format!("File: {path}\n{body}")}));
-        }
-    }
-    json!({"type": "message", "role": "user", "content": content})
 }
 
 pub fn run(path: &Path) -> Result<bool> {

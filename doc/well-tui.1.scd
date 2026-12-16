@@ -85,7 +85,8 @@ a viewable file by its path, a text file by its path and length.
 While a word being typed starts with @, the interface offers what it could
 mention. A path starting with /, ~/, ./ or ../ is completed from its
 directory; anything else is matched loosely against the files under the
-session's directory, as rg --files lists them. Taking a file ends the mention
+session's directory, as rg --files lists them, up to the first 8 MiB of
+their list. Taking a file ends the mention
 with a space; taking a directory leaves it open. A path with whitespace, " or
 \\ in it is offered in quotes. While the message starts with / and the alias
 name is unfinished, it offers the aliases.

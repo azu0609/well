@@ -1,5 +1,6 @@
 use std::{
     fs,
+    io::{self, Read},
     ops::Range,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -100,6 +101,32 @@ pub fn query(typed: &str) -> String {
 
 pub fn pathlike(query: &str) -> bool {
     ["/", "~/", "./", "../"].iter().any(|prefix| query.starts_with(prefix))
+}
+
+pub const INDEX: u64 = 8 << 20;
+
+pub fn offers(dir: &Path, typed: &str) -> io::Result<Vec<String>> {
+    let query = query(typed);
+    let files = match pathlike(&query) {
+        true => vec![],
+        false => index(dir)?,
+    };
+    let offers = complete(&query, dir, &files).into_iter().map(|offer| offer.text);
+    Ok(offers.filter(|text| !text.contains('\n')).collect())
+}
+
+fn index(dir: &Path) -> io::Result<Vec<String>> {
+    let mut rg = files(dir).stdout(Stdio::piped()).spawn()?;
+    let mut listed = vec![];
+    let read = rg.stdout.take().unwrap().take(INDEX + 1).read_to_end(&mut listed);
+    let _ = rg.kill();
+    let _ = rg.wait();
+    read?;
+    if listed.len() as u64 > INDEX {
+        let error = format!("{} exceeds 8 MiB; mention a narrower path like @./src/", dir.display());
+        return Err(io::Error::other(error));
+    }
+    Ok(String::from_utf8_lossy(&listed).lines().map(Into::into).collect())
 }
 
 pub fn complete(query: &str, dir: &Path, files: &[String]) -> Vec<Offer> {

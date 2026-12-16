@@ -1,5 +1,5 @@
 use crate::{
-    complete::{self, Completer},
+    complete::{self, Completer, Offer},
     editor::Editor,
     screen::{self, Screen},
     term::{self, Input, Key, Keyboard, Mods},
@@ -533,7 +533,9 @@ impl Tui {
         let Some(chosen) = self.completer.chosen else { return vec![] };
         let first = (chosen + 1).saturating_sub(OFFERS);
         let shown = &all[first..all.len().min(first + OFFERS)];
-        let pad = shown.iter().map(|offer| offer.label.width()).max().unwrap_or(0).min(width / 3);
+        let widest = |part: fn(&Offer) -> &str| shown.iter().map(|offer| part(offer).width()).max().unwrap_or(0);
+        let room = width.saturating_sub(widest(|offer| &offer.desc) + 4).max(width / 3);
+        let pad = widest(|offer| &offer.label).min(room);
         let mut rows: Vec<_> = (first..)
             .zip(shown)
             .map(|(i, offer)| {

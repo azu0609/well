@@ -15,7 +15,10 @@ in
       enable = true;
       settings.formatting.column_width = 120;
     };
+    ktfmt.enable = true;
   };
+
+  settings.formatter.ktfmt.options = [ "--kotlinlang-style" ];
 
   settings.formatter.rustfmt.options = [
     "--config-path"
@@ -32,5 +35,6 @@ in
     "*.md"
     "*.xml"
     "*.desktop"
+    "*.properties"
   ];
 }

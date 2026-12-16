@@ -71,7 +71,7 @@
                   ]
                 }
               done
-              for helper in well-sessions well-tree; do
+              for helper in well-models well-sessions well-tree; do
                 install -Dm755 -t $out/libexec/well $out/bin/$helper
                 rm $out/bin/$helper
               done
@@ -121,6 +121,43 @@
               treefmt.${system}.config.build.wrapper
             ];
           };
+        }
+        // nixpkgs.lib.optionalAttrs (system == "x86_64-linux") {
+          android =
+            let
+              pkgs = import nixpkgs {
+                inherit system;
+                config = {
+                  allowUnfree = true;
+                  android_sdk.accept_license = true;
+                };
+              };
+              buildTools = "37.0.0";
+              android = pkgs.androidenv.composeAndroidPackages {
+                platformVersions = [ "37.2" ];
+                buildToolsVersions = [ buildTools ];
+                includeEmulator = false;
+                includeSystemImages = false;
+              };
+              sdk = "${android.androidsdk}/libexec/android-sdk";
+              jdk = pkgs.jdk21;
+            in
+            pkgs.mkShell {
+              packages = [
+                android.androidsdk
+                jdk
+                pkgs.gradle_9
+                treefmt.${system}.config.build.wrapper
+              ];
+              ANDROID_HOME = sdk;
+              ANDROID_SDK_ROOT = sdk;
+              JAVA_HOME = jdk.home;
+              SOLAR_ICONS = pkgs.fetchzip {
+                url = "https://registry.npmjs.org/@iconify-json/solar/-/solar-1.2.17.tgz";
+                hash = "sha256-gGhymGsI0P6QXeBfaQasVbLN4Y8DNTUsF4WIA/KAkc4=";
+              };
+              GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${sdk}/build-tools/${buildTools}/aapt2";
+            };
         }
       );
     };

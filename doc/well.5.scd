@@ -368,9 +368,10 @@ yellow, blue, magenta and cyan, as the terminal or theme has them.
 Each of these but WELL_SESSION falls back to its OPENAI\_ counterpart, and
 may be given instead as a file named by the variable with \_FILE appended.
 
-A runner gets these from whoever started it. One started by a timer,
-systemd-run(1) or well-serve(8) gets the environment of systemd --user, which
-environment.d(5) sets, so they belong there as much as in your shell.
+A runner gets these from whoever started it. One started by a timer or
+systemd-run(1) gets the environment of systemd --user, which environment.d(5)
+sets, so they belong there as much as in your shell. well-serve(8) passes on
+its own.
 
 XDG_CONFIG_HOME, XDG_STATE_HOME and XDG_CACHE_HOME default to ~/.config,
 ~/.local/state and ~/.cache.

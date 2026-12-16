@@ -5,6 +5,7 @@ use crate::{
     session::{self, Settings},
     var,
 };
+use serde::Serialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, collections::HashSet, process::Command, time::Duration};
 use well_view::Stream;
@@ -47,18 +48,46 @@ fn body(lines: &[Value], instructions: &str, tools: &[Value], model: &str, setti
     body
 }
 
-fn curl() -> Result<Command> {
+fn endpoint(path: &str) -> Result<Command> {
     let base = var("BASE_URL")?.ok_or("WELL_BASE_URL is not set")?;
     let mut curl = Command::new("curl");
-    curl.args(["--disable", "--silent", "--show-error", "--fail-with-body", "--no-buffer"]);
-    curl.args(["--connect-timeout", "15", "--max-time", "600", "--data-binary", "@-"]);
-    curl.args(["--header", "Content-Type: application/json", "--header", "Accept: text/event-stream"]);
-    curl.args(["--url", &format!("{}/responses", base.trim_end_matches('/'))]);
+    curl.args(["--disable", "--silent", "--show-error", "--fail-with-body", "--connect-timeout", "15"]);
+    curl.args(["--url", &format!("{}/{path}", base.trim_end_matches('/'))]);
     if let Some(key) = var("API_KEY")? {
         curl.env("WELL_KEY", key);
         curl.args(["--variable", "%WELL_KEY", "--expand-header", "Authorization: Bearer {{WELL_KEY}}"]);
     }
     Ok(curl)
+}
+
+fn curl() -> Result<Command> {
+    let mut curl = endpoint("responses")?;
+    curl.args(["--no-buffer", "--max-time", "600", "--data-binary", "@-"]);
+    curl.args(["--header", "Content-Type: application/json", "--header", "Accept: text/event-stream"]);
+    Ok(curl)
+}
+
+#[derive(Serialize)]
+pub struct Model {
+    pub model: String,
+    pub context: Option<u64>,
+}
+
+pub fn models() -> Result<Vec<Model>> {
+    let mut curl = endpoint("models?limit=1000")?;
+    let listed = curl.args(["--max-time", "8", "--header", "anthropic-version: 2026-10-21"]).output()?;
+    if !listed.status.success() {
+        let said = String::from_utf8_lossy(if listed.stdout.is_empty() { &listed.stderr } else { &listed.stdout });
+        return Err(format!("curl {}: {}", listed.status, said.trim()).into());
+    }
+    let listed: Value = serde_json::from_slice(&listed.stdout)?;
+    let models = listed["data"].as_array().into_iter().flatten().filter_map(|model| {
+        let context = model["max_input_tokens"].as_u64().filter(|&n| n > 0);
+        Some(Model { model: model["id"].as_str()?.into(), context })
+    });
+    let mut models: Vec<_> = models.collect();
+    models.sort_by(|a, b| a.model.cmp(&b.model));
+    Ok(models)
 }
 
 pub fn reply(

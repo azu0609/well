@@ -1,7 +1,9 @@
 mod agent;
+mod attach;
 pub mod clock;
 mod follow;
 mod inbox;
+mod listing;
 pub mod mention;
 mod model;
 pub mod process;
@@ -11,8 +13,11 @@ mod tools;
 mod tree;
 mod watch;
 
+pub use attach::{Brought, Kind, brought};
 pub use follow::{Event, Follow};
 pub use inbox::{Entry, Queued, settings};
+pub use listing::{Listed, Listing};
+pub use model::{Model, models};
 pub use tree::{Node, tree};
 pub use watch::Bell;
 
@@ -92,6 +97,11 @@ pub(crate) fn cache(kind: &str, name: &str) -> io::Result<(PathBuf, File)> {
     unreachable!()
 }
 
+pub fn upload(name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
+    let (path, mut file) = cache("files", name)?;
+    file.write_all(bytes).map(|()| path)
+}
+
 pub fn var(name: &str) -> Result<Option<String>> {
     for name in [format!("WELL_{name}"), format!("OPENAI_{name}")] {
         if let Some(value) = env::var(&name).ok().filter(|value| !value.is_empty()) {
@@ -150,8 +160,8 @@ impl Session {
                 ),
         };
         let session = Session::at(path);
-        session.inbox.create()?;
         fs::OpenOptions::new().create(true).append(true).open(&session.path)?;
+        session.inbox.create()?;
         Ok(session)
     }
 
@@ -180,13 +190,13 @@ impl Session {
         for n in 1.. {
             let session =
                 Session::at(folder.join(if n == 1 { format!("{stem}.well") } else { format!("{stem}-{n}.well") }));
-            if session.path.exists() {
-                continue;
-            }
-            session.inbox.create()?;
             match fs::OpenOptions::new().append(true).create_new(true).open(&session.path) {
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-                result => return result.map(|file| (session, file)),
+                file => {
+                    let file = file?;
+                    session.inbox.create()?;
+                    return Ok((session, file));
+                }
             }
         }
         unreachable!()
@@ -215,24 +225,6 @@ impl Session {
 
     pub fn recall(&self, name: &str) -> io::Result<Option<Entry>> {
         self.inbox.recall(name)
-    }
-
-    pub fn upload(&self, name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
-        let (path, mut file) = cache("files", name)?;
-        file.write_all(bytes).map(|()| path)
-    }
-
-    pub fn mentions(&self, query: &str) -> io::Result<Vec<String>> {
-        let query = mention::query(query);
-        let files = match mention::pathlike(&query) {
-            true => vec![],
-            false => {
-                let listed = mention::files(self.dir()).output()?.stdout;
-                String::from_utf8_lossy(&listed).lines().map(Into::into).collect()
-            }
-        };
-        let offers = mention::complete(&query, self.dir(), &files).into_iter().map(|offer| offer.text);
-        Ok(offers.filter(|text| !text.contains('\n')).collect())
     }
 
     pub fn runner(&self) -> Option<i32> {
@@ -271,7 +263,7 @@ impl Session {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone, PartialEq)]
 pub struct Summary {
     pub path: PathBuf,
     pub size: u64,

@@ -21,16 +21,50 @@ It listens on _address_, 127.0.0.1:7070 unless given, and neither
 authenticates nor encrypts. Give it an address only you can reach.
 
 Below, _path_ is a session's canonical path, as in well(5), without its
-leading slash. A session is served if it has an inbox. A POST to its inbox or
-files, for a path that ends in .well in a directory that exists, creates the
-session first.
+leading slash. A session is served if it has an inbox. A POST to its inbox,
+for a path that ends in .well in a directory that exists, creates the session
+first. A _dir_ is an absolute path, or one starting with ~/, of a directory
+that exists.
 
 # REQUESTS
 
 *GET /sessions*
-	One JSON object per line for every session: its path, size, mtime, state
-	as well(5) defines it, whether a runner holds it, and the text of its last
-	message.
+	The session list as server-sent events. A summary of a session is a JSON
+	object of its path, size, mtime, state as well(5) defines it, whether a
+	runner holds it, and the text of its last message. The first event,
+	*sessions*, is an array of the summaries of every session, newest first.
+	Then *session* is a summary, of a session that is new or has changed, and
+	*gone* the path of one that is no longer served. A comment every 15
+	seconds keeps the connection honest.
+
+*POST /sessions?dir=*_dir_
+	Creates a session for the message in the body, as well-tui(1) does before
+	sending it: in .well/ under _dir_, named after the message's first words.
+	It delivers nothing, and answers with the new session's path.
+
+*GET /mentions?dir=*_dir_*&q=*_query_
+	What a mention starting with _query_ could be, in a session whose
+	directory is _dir_, one path per line, found as the interface of well(1)
+	finds them: the hundred likeliest. A query that is not a path is matched
+	against the files under _dir_, and fails if their list passes 8 MiB.
+
+*POST /mentions?dir=*_dir_[*&session=*_path_]
+	What the message in the body would bring along, sent to a session whose
+	directory is _dir_, one JSON object per line for each file it mentions
+	that it brings: the path as written, as "path", the file, and its "kind",
+	image, audio or text, with a text's "lines" and its first lines as
+	"head"; see *MENTIONS* in well(5). The viewable extensions are those of
+	the session at _path_, or else the environment's.
+
+*POST /files?name=*_name_
+	Stores the body in $XDG_CACHE_HOME/well/files/ under _name_, prefixed with
+	the time, and answers with its path, for a message to mention.
+	_name_ may hold no slash and not start with a dot.
+
+*GET /models*
+	One JSON object per line for every model the endpoint of well(5) lists:
+	its name as "model", and as "context" the input tokens it takes, if the
+	endpoint says. Fails with 502 if the endpoint cannot be asked.
 
 *GET /session/*_path_
 	The session as server-sent events; see *EVENTS*. A client resuming sends
@@ -44,15 +78,6 @@ session first.
 	_id_ is the client's own, of letters, digits, - and \_, and makes the
 	request safe to repeat: an _id_ already delivered to the session is
 	answered as if it had just been, without delivering it again.
-
-*POST /session/*_path_*/files?name=*_name_
-	Stores the body in $XDG_CACHE_HOME/well/files/ under _name_, prefixed with
-	the time, and answers with its path, for a message to mention.
-	_name_ may hold no slash and not start with a dot.
-
-*GET /session/*_path_*/mentions?q=*_query_
-	What a mention starting with _query_ could be, one path per line, found
-	as the interface of well(1) finds them.
 
 *GET /session/*_path_*/tree*
 	The session's steps, and those of every session beside it that shares
@@ -119,8 +144,9 @@ systemd-run --user --collect --quiet well path
 ```
 
 so a runner belongs to systemd, not to well-serve or the request that caused
-it; restarting well-serve kills nothing. The runner gets its configuration
-from the environment of systemd --user; see environment.d(5).
+it; restarting well-serve kills nothing. The runner gets the environment of
+systemd --user, see environment.d(5), plus every WELL\_ and OPENAI\_ variable
+well-serve itself has.
 
 # NAMES
 

@@ -59,8 +59,10 @@ impl Job {
         let mut child = command.spawn().ok();
         if let Some(stdout) = child.as_mut().and_then(|child| child.stdout.take()) {
             thread::spawn(move || {
+                let mut read = 0;
                 for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-                    if tx.send(line).is_err() {
+                    read += line.len() as u64 + 1;
+                    if read > mention::INDEX || tx.send(line).is_err() {
                         break;
                     }
                     bell.ring();

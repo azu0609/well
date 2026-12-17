@@ -83,9 +83,9 @@ that exists.
 	The session's steps, and those of every session beside it that shares
 	its first step, one JSON object per line, parents before children: the
 	index of its parent line, its step number, the byte offset where it
-	ends, whether it is a message, the message or the last reply it holds,
-	whether nothing is owed after it, the sessions that hold it, and the
-	sessions that end with it.
+	ends, whether it is a message, what it says (the message, the reply,
+	or else the calls it makes or answers, as $ or ✓ and ✗ and the command),
+	the sessions that hold it, and the sessions that end with it.
 
 *POST /session/*_path_*/fork?end=*_end_
 	Copies the session up to _end_, where one of its steps ends, into a new

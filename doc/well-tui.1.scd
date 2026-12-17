@@ -145,14 +145,15 @@ that order, is the one. These ship with well:
 	directory, the \*.well files in it and in its .well/, if it has any.
 
 */tree* [_name_:_step_]
-	Shows the session's messages as a tree, with the replies they settled on,
-	along with those of every session beside it that shares its first message,
-	as a fork does; ● marks where this session is. With a message's
-	_name_:_step_, switches to the session as it was just before that message,
-	with the message typed, to send again or rewrite. With a reply's, switches
-	to the session as it was right after it. Either is the session that ends
-	there, or else a fork of _name_ up to there: a copy of it in a new file
-	beside it. Tab offers the messages and replies, as a tree.
+	Shows the session's steps as a tree, along with those of every session
+	beside it that shares its first message, as a fork does: messages,
+	replies, and the calls they make, marked $, and answer, marked ✓ or ✗; ●
+	marks where this session is. With a message's _name_:_step_, switches to
+	the session as it was just before that message, with the message typed,
+	to send again or rewrite. With any other step's, switches to the session
+	as it was right after it. Either is the session that ends there, or else
+	a fork of _name_ up to there: a copy of it in a new file beside it. Tab
+	offers the steps, as a tree.
 
 */model* _model_ [_effort_|-] [_context_] [_exts_]
 	Queues the settings at once. Without _effort_, or with -, the endpoint

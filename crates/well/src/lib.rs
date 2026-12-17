@@ -18,7 +18,7 @@ pub use follow::{Event, Follow};
 pub use inbox::{Entry, Queued, settings};
 pub use listing::{Listed, Listing};
 pub use model::{Model, models};
-pub use tree::{Node, tree};
+pub use tree::{Node, ends, tree};
 pub use watch::Bell;
 
 use inbox::Inbox;
@@ -51,6 +51,11 @@ fn dot_well(path: &Path) -> Option<&Path> {
 
 pub fn dir(session: &Path) -> &Path {
     dot_well(session).unwrap_or(session).parent().unwrap()
+}
+
+fn stem(session: &Path) -> String {
+    let stem = session.file_stem().unwrap().to_string_lossy();
+    stem.rsplit_once('-').filter(|(_, n)| n.parse::<u32>().is_ok()).map_or(&*stem, |(stem, _)| stem).into()
 }
 
 pub fn nest(session: &Path) -> PathBuf {
@@ -179,9 +184,7 @@ impl Session {
     }
 
     pub fn fork(path: &Path, end: u64) -> io::Result<Session> {
-        let stem = path.file_stem().unwrap().to_string_lossy();
-        let stem = stem.rsplit_once('-').filter(|(_, n)| n.parse::<u32>().is_ok()).map_or(&*stem, |(stem, _)| stem);
-        let (fork, mut file) = Session::fresh(path.parent().unwrap(), stem)?;
+        let (fork, mut file) = Session::fresh(path.parent().unwrap(), &stem(path))?;
         io::copy(&mut File::open(path)?.take(end), &mut file)?;
         Ok(fork)
     }
@@ -190,7 +193,7 @@ impl Session {
         for n in 1.. {
             let session =
                 Session::at(folder.join(if n == 1 { format!("{stem}.well") } else { format!("{stem}-{n}.well") }));
-            match fs::OpenOptions::new().append(true).create_new(true).open(&session.path) {
+            match fs::OpenOptions::new().write(true).create_new(true).open(&session.path) {
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
                 file => {
                     let file = file?;

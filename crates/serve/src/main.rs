@@ -157,8 +157,8 @@ fn models() -> Reply {
 
 fn fork(session: &Session, request: &Request) -> io::Result<Reply> {
     let end = request.query.get("end").and_then(|end| end.parse().ok());
-    let tree = well::tree(&session.path)?;
-    match end.filter(|&end| tree.iter().any(|node| node.end == end && node.files.contains(&session.path))) {
+    let ends = well::ends(&session.path)?;
+    match end.filter(|end| ends.contains(end)) {
         Some(end) => Ok(Reply::text(200, Session::fork(&session.path, end)?.path.to_string_lossy())),
         None => Ok(Reply::text(400, "end must be where one of the session's turns ends")),
     }

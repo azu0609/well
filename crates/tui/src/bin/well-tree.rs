@@ -8,26 +8,12 @@ use well::{Node, Result, Session};
 
 const USAGE: &str = "usage: well-tree [NAME:STEP | --complete]
 
-Shows the messages of $WELL_SESSION and of the sessions beside it that share
-its first message, as a tree, with the replies they settled on. With
-NAME:STEP, opens the session as it was just before that message, putting the
-message in $WELL_INPUT to send again or rewrite, or as it was right after that
-reply: the session that ends there, or else a new one copied from NAME.well up
-to there. See well-tui(1).";
-
-fn shown(node: &Node) -> bool {
-    node.user || (node.rest && !node.text.trim().is_empty())
-}
-
-fn above(nodes: &[Node], mut i: Option<usize>) -> Option<usize> {
-    while let Some(at) = i {
-        if shown(&nodes[at]) {
-            return Some(at);
-        }
-        i = nodes[at].parent;
-    }
-    None
-}
+Shows the steps of $WELL_SESSION and of the sessions beside it that share its
+first message, as a tree: messages, replies, and the calls they make and
+answer. With NAME:STEP, opens the session as it was just before that message,
+putting the message in $WELL_INPUT to send again or rewrite, or as it was right
+after any other step: the session that ends there, or else a new one copied
+from NAME.well up to there. See well-tui(1).";
 
 fn id(node: &Node) -> String {
     let file = node.tips.first().unwrap_or(&node.files[0]);
@@ -41,11 +27,10 @@ fn label(node: &Node) -> String {
 
 fn rows(nodes: &[Node], session: &Path) -> Vec<(String, String)> {
     let mut children = vec![vec![]; nodes.len() + 1];
-    for (i, node) in nodes.iter().enumerate().filter(|(_, node)| shown(node)) {
-        children[above(nodes, node.parent).map_or(0, |parent| parent + 1)].push(i);
+    for (i, node) in nodes.iter().enumerate() {
+        children[node.parent.map_or(0, |parent| parent + 1)].push(i);
     }
-    let ends = nodes.iter().enumerate().filter(|(_, node)| node.tips.iter().any(|tip| tip == session));
-    let here = ends.map(|(i, _)| above(nodes, Some(i))).next().flatten();
+    let here = nodes.iter().position(|node| node.tips.iter().any(|tip| tip == session));
     let mut rows = vec![];
     let mut stack: Vec<_> = children[0].iter().rev().map(|&i| (i, String::new(), String::new())).collect();
     while let Some((i, branch, indent)) = stack.pop() {

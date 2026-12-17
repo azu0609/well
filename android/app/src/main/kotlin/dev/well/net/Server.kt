@@ -64,7 +64,6 @@ data class Node(
     val end: Long,
     val user: Boolean,
     val text: String,
-    val rest: Boolean,
     val files: List<String>,
     val tips: List<String>,
 )

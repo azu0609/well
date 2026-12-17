@@ -99,6 +99,7 @@ fun Sheet(
     onDismiss: () -> Unit,
     onBack: (() -> Unit)?,
     bottomAction: (@Composable () -> Unit)? = null,
+    onDismissFinished: (() -> Unit)? = null,
     body: @Composable SheetBody.(viewport: Modifier) -> Unit,
 ) {
     val sheet = remember { SheetBody() }
@@ -109,6 +110,7 @@ fun Sheet(
         progressiveBlur = true,
         scrollOffset = { sheet.scroll.value.toFloat() },
         onDismissRequest = onDismiss,
+        onDismissFinished = onDismissFinished,
         startAction = { Header(title, onBack, onDismiss) },
     ) { padding ->
         Footed(bottomAction, sheet.scroll.canScrollForward) { viewport, room ->

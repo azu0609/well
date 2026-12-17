@@ -10,3 +10,4 @@ Prefer a code that's *simply elegant*
 
 Use nix develop .#android with gradle instead of gradlew.
 Prefer cloning the source of a dependency at a tag instead of digging through the gradle cache.
+The src of a lib you're looking for might be present in /tmp already.

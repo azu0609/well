@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -44,16 +47,19 @@ fun DirectoryPicker(
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // Kept till the sheet's out of sight, so it doesn't change on its way out.
+    var closed by remember { mutableIntStateOf(0) }
     // The way down to `start`, for going back up past it too.
     val stack =
-        remember(show) {
+        remember(closed, start) {
             val down = generateSequence(start.trimEnd('/') + "/", ::up).toList().asReversed()
             navBackStackOf(*down.map(::Dir).toTypedArray())
         }
     val at = (stack.last() as Dir).path
     // What's in each directory, and in its parent, for going back to it to show that.
-    val listed = remember(show, host) { mutableStateMapOf<String, List<String>>() }
-    LaunchedEffect(at, listed) {
+    val listed = remember(closed, host) { mutableStateMapOf<String, List<String>>() }
+    LaunchedEffect(show, at, listed) {
+        if (!show) return@LaunchedEffect
         for (dir in listOfNotNull(at, up(at))) {
             if (dir in listed) continue
             listed[dir] =
@@ -86,6 +92,7 @@ fun DirectoryPicker(
                 Text("Use", style = MiuixTheme.textStyles.button)
             }
         },
+        onDismissFinished = { closed++ },
     ) { viewport ->
         Pages(stack, viewport) {
             entry<Dir> { dir ->

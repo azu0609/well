@@ -92,6 +92,7 @@ fun Drawer(
     val sidebarFocus = remember { FocusRequester() }
     val contentFocus = remember { FocusRequester() }
     val surface = MiuixTheme.colorScheme.surface
+    val dim = MiuixTheme.colorScheme.surfaceContainerHighest
     val menus = remember { MenuLayer() }
     val corner = rememberNavSystemCornerRadius()
 
@@ -145,7 +146,7 @@ fun Drawer(
                 }
                 .drawWithContent {
                     drawContent()
-                    drawRect(surface, alpha = 0.4f * progress())
+                    drawRect(dim, alpha = 0.4f * progress())
                 }
                 .background(surface)
                 // Compose hit-testing skips layouts without pointer input, so without this, taps on

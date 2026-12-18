@@ -519,12 +519,13 @@ private fun CallView(call: Call, actions: Actions) {
             call.status == Status.Running -> output.lines().takeLast(PREVIEW).joinToString("\n")
             else -> ""
         }
+    var cut by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth()
             .padding(start = Indent, end = 48.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(colors.surfaceContainer)
-            .clickable(enabled = output.isNotEmpty()) { actions.toggle(call.key) }
+            .clickable(enabled = open || cut || output.isNotEmpty()) { actions.toggle(call.key) }
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row {
@@ -536,6 +537,7 @@ private fun CallView(call: Call, actions: Actions) {
                 lineHeight = CommandLine,
                 maxLines = if (open) Int.MAX_VALUE else 3,
                 overflow = TextOverflow.Ellipsis,
+                onTextLayout = { cut = it.hasVisualOverflow },
             )
             Box(
                 Modifier.height(with(LocalDensity.current) { CommandLine.toDp() }),

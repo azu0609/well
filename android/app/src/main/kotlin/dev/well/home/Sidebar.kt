@@ -1,14 +1,20 @@
 package dev.well.home
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,7 +33,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
@@ -39,6 +44,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +68,7 @@ import androidx.compose.ui.unit.lerp
 import dev.well.Host
 import dev.well.Well
 import dev.well.day
+import dev.well.design.Fleeting
 import dev.well.design.Menu
 import dev.well.design.MenuHost
 import dev.well.design.Solar
@@ -172,35 +179,45 @@ fun Sidebar(
                     }
                 }
                 sections.forEach { section ->
-                    val key = "${page.name}.${section.period}"
-                    val open = folded[key]?.not() ?: (page == Page.Unread || section.recent)
+                    val fold = "${page.name}.${section.period}"
+                    val open = folded[fold]?.not() ?: (page == Page.Unread || section.recent)
                     item(key = "section.${section.period}") {
                         SectionHeader(
                             section,
                             open,
-                            onToggle = { folded[key] = open },
+                            onToggle = { folded[fold] = open },
                             modifier = sides,
                         )
                     }
-                    if (open)
-                        itemsIndexed(
-                            section.lines,
-                            key = { _, line -> "${line.host.id}:${line.session.path}" },
-                        ) { index, line ->
-                            SessionRow(
-                                session = line.session,
-                                host = line.host.name.takeIf { hosts.size > 1 },
-                                depth = line.depth,
-                                first = index == 0,
-                                last = index == section.lines.lastIndex,
-                                current =
-                                    well.chat?.let {
-                                        it.host == line.host && it.path == line.session.path
-                                    } == true,
-                                onClick = { onOpen(line.host, line.session.path) },
-                                modifier = sides,
-                            )
+                    item(key = "lines.${section.period}") {
+                        AnimatedVisibility(
+                            open,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
+                            modifier =
+                                sides
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(MiuixTheme.colorScheme.surfaceContainer),
+                        ) {
+                            Column {
+                                section.lines.forEach { line ->
+                                    key(line.host.id, line.session.path) {
+                                        SessionRow(
+                                            session = line.session,
+                                            host = line.host.name.takeIf { hosts.size > 1 },
+                                            depth = line.depth,
+                                            current =
+                                                well.chat?.let {
+                                                    it.host == line.host &&
+                                                        it.path == line.session.path
+                                                } == true,
+                                            onClick = { onOpen(line.host, line.session.path) },
+                                        )
+                                    }
+                                }
+                            }
                         }
+                    }
                 }
             }
             // As the glass top bar has it, once there's something under it.
@@ -332,6 +349,7 @@ private fun SectionHeader(
     modifier: Modifier = Modifier,
 ) {
     val color = MiuixTheme.colorScheme.onBackgroundVariant
+    val turn by animateFloatAsState(if (open) 90f else 0f)
     Row(
         modifier
             .padding(top = 8.dp)
@@ -348,12 +366,13 @@ private fun SectionHeader(
             color = color,
             maxLines = 1,
         )
-        if (!open)
+        Fleeting(!open) {
             Text("${section.lines.size}", style = MiuixTheme.textStyles.footnote1, color = color)
+        }
         Icon(
-            if (open) Solar.AltArrowDownLinear else Solar.AltArrowRightLinear,
+            Solar.AltArrowRightLinear,
             if (open) "Fold" else "Unfold",
-            Modifier.padding(start = 6.dp).size(16.dp),
+            Modifier.padding(start = 6.dp).size(16.dp).graphicsLayer { rotationZ = turn },
             tint = color,
         )
     }
@@ -384,23 +403,11 @@ private fun SessionRow(
     session: Summary,
     host: String?,
     depth: Int,
-    first: Boolean,
-    last: Boolean,
     current: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val corner = 20.dp
-    val shape =
-        RoundedCornerShape(
-            topStart = if (first) corner else 0.dp,
-            topEnd = if (first) corner else 0.dp,
-            bottomStart = if (last) corner else 0.dp,
-            bottomEnd = if (last) corner else 0.dp,
-        )
     val gray = MiuixTheme.colorScheme.onSurfaceVariantSummary
     BasicComponent(
-        modifier = modifier.clip(shape).background(MiuixTheme.colorScheme.surfaceContainer),
         insideMargin =
             PaddingValues(
                 start = 16.dp + 20.dp * depth.coerceAtMost(3),

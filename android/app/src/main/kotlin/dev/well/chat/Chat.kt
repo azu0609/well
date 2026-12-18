@@ -3,12 +3,17 @@ package dev.well.chat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.DecayAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.calculateTargetValue
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +35,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -57,6 +61,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.well.Well
@@ -98,6 +103,7 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.MiuixOverscrollEffect
 
 private val Greetings =
     listOf(
@@ -109,13 +115,31 @@ private val Greetings =
         "deep breath, then ask",
     )
 
+// A session's scroll, and whether it keeps to the end as the session grows.
+private class Feed {
+    val list = LazyListState()
+    var follow by mutableStateOf(true)
+    val overscroll = MiuixOverscrollEffect()
+
+    // Flung at the end as a hand would: from where it is, or from as far as a fling carries.
+    suspend fun plunge(fling: FlingBehavior, decay: DecayAnimationSpec<Float>, speed: Float) {
+        val reach = decay.calculateTargetValue(0f, speed) / 2
+        var ahead = 0f
+        list.scroll { ahead = scrollBy(reach) }
+        if (list.canScrollForward) list.scrollToItem(list.layoutInfo.totalItemsCount - 1)
+        // Flung around the overscroll rather than through it, which brakes a fling against its
+        // own settling.
+        var left = 0f
+        list.scroll {
+            scrollBy(-ahead)
+            left = with(fling) { performFling(speed) }
+        }
+        overscroll.applyToFling(Velocity(0f, -left)) { Velocity.Zero }
+    }
+}
+
 // The session pulled away from, still in sight while the draft after it rises.
-private class Arrival(
-    val from: Chat,
-    val to: Draft,
-    val list: LazyListState,
-    val follow: MutableState<Boolean>,
-) {
+private class Arrival(val from: Chat, val to: Draft, val feed: Feed) {
     val progress = Animatable(0f)
 }
 
@@ -127,12 +151,13 @@ fun SessionPage(well: Well, composer: ComposerState, onMenu: () -> Unit, onSetti
     val chat = well.chat
     val draft = well.draft
     val backdrop = rememberLayerBackdrop()
-    val list = remember(chat) { LazyListState() }
-    // Whether the list keeps to its end as the session grows.
-    val follow = remember(chat) { mutableStateOf(true) }
+    val feed = remember(chat) { Feed() }
+    val fling = ScrollableDefaults.flingBehavior()
+    val decay = rememberSplineBasedDecay<Float>()
+    val plunge = with(LocalDensity.current) { 4000.dp.toPx() }
     var sheet by remember { mutableStateOf<String?>(null) }
-    val onTop by remember(list) { derivedStateOf { list.canScrollBackward } }
-    val behind by remember(list) { derivedStateOf { list.canScrollForward } }
+    val onTop by remember(feed) { derivedStateOf { feed.list.canScrollBackward } }
+    val behind by remember(feed) { derivedStateOf { feed.list.canScrollForward } }
     val colors = MiuixTheme.colorScheme
     val scope = rememberCoroutineScope()
     val window = LocalWindowInfo.current.containerSize
@@ -147,7 +172,7 @@ fun SessionPage(well: Well, composer: ComposerState, onMenu: () -> Unit, onSetti
     val newSession = { from: Chat, speed: Float ->
         well.newChat(from.host, from.dir)
         well.draft?.let { to ->
-            val next = Arrival(from, to, list, follow)
+            val next = Arrival(from, to, feed)
             arrival = next
             scope.launch {
                 next.progress.animateTo(1f, Rise, speed / window.height)
@@ -171,7 +196,7 @@ fun SessionPage(well: Well, composer: ComposerState, onMenu: () -> Unit, onSetti
                     navigation = {
                         GlassIconButton(onClick = onMenu) {
                             Icon(
-                                Solar.HamburgerMenuLineDuotone,
+                                Solar.HamburgerMenuLinear,
                                 "Sessions",
                                 Modifier.size(24.dp),
                                 tint = colors.onSurface,
@@ -246,7 +271,7 @@ fun SessionPage(well: Well, composer: ComposerState, onMenu: () -> Unit, onSetti
                 // button's
                 // bounds, and the shadow around it with them.
                 AnimatedVisibility(
-                    chat != null && !follow.value && behind,
+                    chat != null && !feed.follow && behind,
                     enter = scaleIn(),
                     exit = scaleOut(),
                 ) {
@@ -254,7 +279,7 @@ fun SessionPage(well: Well, composer: ComposerState, onMenu: () -> Unit, onSetti
                         if (it == EnterExitState.Visible) 1f else 0f
                     }
                     GlassIconButton(
-                        onClick = { follow.value = true },
+                        onClick = { scope.launch { feed.plunge(fling, decay, plunge) } },
                         backdrop = backdrop,
                         modifier = Modifier.padding(end = 4.dp),
                         surfaceAlpha = shown,
@@ -286,8 +311,7 @@ fun SessionPage(well: Well, composer: ComposerState, onMenu: () -> Unit, onSetti
                                         well,
                                         page,
                                         composer,
-                                        if (page == moving?.from) moving.list else list,
-                                        if (page == moving?.from) moving.follow else follow,
+                                        if (page == moving?.from) moving.feed else feed,
                                         padding,
                                         go,
                                         onNewSession = { speed -> newSession(page, speed) },
@@ -448,8 +472,7 @@ private fun Messages(
     well: Well,
     chat: Chat,
     composer: ComposerState,
-    list: LazyListState,
-    following: MutableState<Boolean>,
+    feed: Feed,
     padding: PaddingValues,
     go: (Move) -> Unit,
     onNewSession: (speed: Float) -> Unit,
@@ -481,27 +504,27 @@ private fun Messages(
             }
         }
     val expanded = remember(chat) { mutableStateMapOf<String, Boolean>() }
-    var follow by following
-    LaunchedEffect(composer.sent) { follow = true }
+    val list = feed.list
+    LaunchedEffect(composer.sent) { feed.follow = true }
     // Scrolling off the end lets go of it at once; coming to rest at the end takes it back.
     LaunchedEffect(list) {
         launch {
             snapshotFlow { list.isScrollInProgress && list.canScrollForward }
-                .collect { away -> if (away) follow = false }
+                .collect { away -> if (away) feed.follow = false }
         }
         snapshotFlow { list.isScrollInProgress }
-            .collect { scrolling -> if (!scrolling) follow = !list.canScrollForward }
+            .collect { scrolling -> if (!scrolling) feed.follow = !list.canScrollForward }
     }
     val rows = chat.rows + chat.queued.map(::Pending)
     val error = chat.error?.takeIf { !chat.connected }
-    val keep = follow
+    val keep = feed.follow
     SideEffect { if (keep && !list.isScrollInProgress) list.requestScrollToItem(rows.size + 1) }
 
     val actions =
         Actions(
             session = chat.path,
             expanded = expanded,
-            onExpand = { follow = false },
+            onExpand = { feed.follow = false },
             onOpen = { well.open(chat.host, it) },
             onCopy = well.platform::copy,
             onEdit = { said -> well.launch { go(chat.host.move(chat.path, said.end, chat.dir)) } },
@@ -520,6 +543,7 @@ private fun Messages(
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             state = list,
+            overscrollEffect = feed.overscroll,
             modifier =
                 Modifier.fillMaxSize().nestedScroll(pull).graphicsLayer {
                     val gone = (pull.flight / pull.travel).coerceIn(0f, 1f)

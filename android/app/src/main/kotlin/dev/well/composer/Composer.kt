@@ -1,6 +1,5 @@
 package dev.well.composer
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
@@ -55,6 +54,7 @@ import androidx.compose.ui.util.lerp
 import dev.well.Host
 import dev.well.Well
 import dev.well.baseName
+import dev.well.design.Fleeting
 import dev.well.design.Glyphs
 import dev.well.design.Mono
 import dev.well.design.Solar
@@ -185,7 +185,7 @@ private fun Prompt(
             },
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AnimatedVisibility(open) {
+                    Fleeting(open) {
                         Box(
                             Modifier.size(36.dp).holdToDictate(state, onSubmit),
                             contentAlignment = Alignment.Center,
@@ -198,7 +198,7 @@ private fun Prompt(
                             )
                         }
                     }
-                    AnimatedVisibility(open || destination.running) {
+                    Fleeting(open || destination.running) {
                         Row {
                             Spacer(Modifier.width(4.dp))
                             if (destination.running && empty) {
@@ -248,7 +248,7 @@ private fun Unfolding(
     hold: @Composable () -> Unit,
 ) {
     Layout(listOf(leading, field, trailing, hold)) { (lead, input, trail, held), constraints ->
-        val p = progress()
+        val p = progress().coerceIn(0f, 1f)
         val width = constraints.maxWidth
         val edge = Edge.roundToPx()
         val inset = Inset.roundToPx()

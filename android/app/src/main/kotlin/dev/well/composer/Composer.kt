@@ -1,17 +1,19 @@
 package dev.well.composer
 
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,7 +28,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -34,14 +35,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import dev.well.Host
 import dev.well.Well
 import dev.well.baseName
@@ -60,9 +62,9 @@ import dev.well.net.Brought
 import dev.well.net.WellException
 import dev.well.session.Destination
 import dev.well.session.typing
+import kotlin.math.min
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -70,6 +72,7 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassFloatingToolbar
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // `send` delivers a message to `destination`; it fails with a WellException to put it back.
@@ -85,8 +88,8 @@ fun Composer(
     modifier: Modifier = Modifier,
 ) {
     val currentSend by rememberUpdatedState(send)
-    val submit: (String) -> Unit =
-        remember(state) { { text -> state.submit(text.trim()) { currentSend(it) } } }
+    val submit: () -> Unit =
+        remember(state) { { state.submit(state.field.text.toString().trim()) { currentSend(it) } } }
     val mention = rememberMention(state, well, destination.host, destination.dir)
     val brought = rememberBrought(state, destination)
     Column(modifier.padding(horizontal = 12.dp)) {
@@ -115,19 +118,10 @@ fun Composer(
         GlassFloatingToolbar(
             modifier = Modifier.fillMaxWidth(),
             backdrop = backdrop,
-            cornerRadius = 24.dp,
+            shape = remember { GlassShape(Bar / 2, smoothing = 0f) },
             outSidePadding = PaddingValues(0.dp),
         ) {
-            // Inside, as it clips to its bounds, which would cut the toolbar's shadow square.
-            Box(Modifier.fillMaxWidth().animateContentSize(alignment = Alignment.BottomCenter)) {
-                if (!state.keyboard && state.field.text.isEmpty() && state.uploading == 0) {
-                    DictationBar(state, well, destination, submit)
-                } else {
-                    PromptInput(state, well, destination, brought, stopping, onStop) {
-                        submit(state.field.text.toString())
-                    }
-                }
-            }
+            Prompt(state, well, destination, brought, stopping, onStop, submit)
         }
     }
 }
@@ -144,8 +138,10 @@ private fun rememberRequestedFocus(state: ComposerState): FocusRequester {
     return focus
 }
 
+// A line to tap into or hold to dictate over, which opens into the editor once typed into.
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PromptInput(
+private fun Prompt(
     state: ComposerState,
     well: Well,
     destination: Destination,
@@ -155,119 +151,130 @@ private fun PromptInput(
     onSubmit: () -> Unit,
 ) {
     val focus = rememberRequestedFocus(state)
+    val focusManager = LocalFocusManager.current
+    val ime = WindowInsets.isImeVisible
+    LaunchedEffect(ime) { if (!ime) focusManager.clearFocus() }
+    var focused by remember { mutableStateOf(false) }
     val text = state.field.text.toString()
     val selection = state.field.selection
     val empty = text.isBlank() && state.uploading == 0
+    val open = focused || text.isNotEmpty() || state.uploading > 0
+    val progress = animateFloatAsState(if (open) 1f else 0f, spring(0.85f, 500f))
     val previews = state.previews.toMap()
     val tiles =
         remember(text, selection, brought, previews) { tiles(text, selection, brought, previews) }
     Column(Modifier.fillMaxWidth()) {
         if (tiles.isNotEmpty()) AttachmentStrip(state, text, tiles)
-        Input(
-            state.field,
-            placeholder = if (destination.running) "Steer…" else "Message",
-            modifier = Modifier.focusRequester(focus),
-            outputTransformation = remember(brought, previews) { coloring(brought, previews) },
-        )
-        Row(
-            Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AttachButton(state, well, destination.host)
-            ModelButton(destination)
-            Spacer(Modifier.weight(1f))
-            ToolButton(
-                Solar.WiFiHighLineDuotone,
-                "Dictate",
-                Modifier.graphicsLayer { rotationZ = 90f },
-            ) {
-                state.useKeyboard(false)
-            }
-            Spacer(Modifier.width(4.dp))
-            if (destination.running && empty) {
-                RoundAction("Stop", enabled = true, busy = stopping, onClick = onStop) {
-                    Icon(Glyphs.Stop, null, Modifier.size(20.dp), tint = it)
+        Unfolding(
+            progress = { progress.value },
+            leading = {
+                Row {
+                    AttachButton(state, well, destination.host)
+                    ModelButton(destination)
                 }
-            } else {
-                RoundAction(
-                    "Send",
-                    enabled = !empty,
-                    busy = state.busy || state.uploading > 0,
-                    onClick = onSubmit,
-                ) {
-                    Icon(Glyphs.Send, null, Modifier.size(20.dp), tint = it)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DictationBar(
-    state: ComposerState,
-    well: Well,
-    destination: Destination,
-    onSubmit: (String) -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    val haptics = LocalHapticFeedback.current
-    val dictation = well.platform.dictation
-    Row(
-        Modifier.padding(horizontal = 8.dp).height(56.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AttachButton(state, well, destination.host)
-        ModelButton(destination)
-        Box(
-            Modifier.weight(1f).height(56.dp).pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    down.consume()
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    state.dictating = true
-                    state.cancelArmed = false
-                    var listening = false
-                    val start = scope.launch {
-                        listening =
-                            try {
-                                dictation.start()
-                            } catch (e: WellException) {
-                                well.toast(e.message)
-                                false
-                            }
-                        if (!listening) state.dictating = false
-                    }
-                    val threshold = 72.dp.toPx()
-                    while (true) {
-                        val change =
-                            awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                        state.cancelArmed = down.position.y - change.position.y > threshold
-                        change.consume()
-                        if (!change.pressed) break
-                    }
-                    val cancel = state.cancelArmed
-                    state.dictating = false
-                    state.cancelArmed = false
-                    scope.launch {
-                        start.join()
-                        if (cancel || !listening) {
-                            dictation.cancel()
-                            return@launch
+            },
+            field = {
+                Input(
+                    state.field,
+                    placeholder = if (destination.running) "Steer…" else "Message",
+                    modifier =
+                        Modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused },
+                    outputTransformation =
+                        remember(brought, previews) { coloring(brought, previews) },
+                )
+            },
+            trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AnimatedVisibility(open) {
+                        Box(
+                            Modifier.size(36.dp).holdToDictate(state, onSubmit),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Solar.WiFiHighLineDuotone,
+                                "Hold to dictate",
+                                Modifier.size(24.dp).graphicsLayer { rotationZ = 90f },
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
                         }
-                        val text = dictation.finish().trim()
-                        if (text.isNotEmpty()) onSubmit(text)
+                    }
+                    AnimatedVisibility(open || destination.running) {
+                        Row {
+                            Spacer(Modifier.width(4.dp))
+                            if (destination.running && empty) {
+                                RoundAction(
+                                    "Stop",
+                                    enabled = true,
+                                    busy = stopping,
+                                    onClick = onStop,
+                                ) {
+                                    Icon(Glyphs.Stop, null, Modifier.size(20.dp), tint = it)
+                                }
+                            } else {
+                                RoundAction(
+                                    "Send",
+                                    enabled = !empty,
+                                    busy = state.busy || state.uploading > 0,
+                                    onClick = onSubmit,
+                                ) {
+                                    Icon(Glyphs.Send, null, Modifier.size(20.dp), tint = it)
+                                }
+                            }
+                        }
                     }
                 }
             },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                "Hold to Dictate",
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                style = MiuixTheme.textStyles.body1,
-            )
+            hold = {
+                if (!open) Box(Modifier.holdToDictate(state, onSubmit) { focus.requestFocus() })
+            },
+        )
+    }
+}
+
+private val Bar = 56.dp
+private val Edge = 8.dp
+private val Inset = 18.dp
+private val Top = 16.dp
+private val Tools = 52.dp
+
+// Folds `field` centered between the tools on one line at 0, and opens it above them at 1; `hold`
+// covers the line between the tools.
+@Composable
+private fun Unfolding(
+    progress: () -> Float,
+    leading: @Composable () -> Unit,
+    field: @Composable () -> Unit,
+    trailing: @Composable () -> Unit,
+    hold: @Composable () -> Unit,
+) {
+    Layout(listOf(leading, field, trailing, hold)) { (lead, input, trail, held), constraints ->
+        val p = progress()
+        val width = constraints.maxWidth
+        val edge = Edge.roundToPx()
+        val inset = Inset.roundToPx()
+        val start = lead.single().measure(Constraints())
+        val end = trail.single().measure(Constraints())
+        val from = edge + start.width
+        val to = width - edge - end.width
+        val bar = Bar.roundToPx()
+        val field = input.single()
+        val span = (to - from - 2 * edge).coerceAtLeast(0)
+        val folded = min(field.maxIntrinsicWidth(bar), span)
+        val centered =
+            ((width - folded) / 2).coerceIn(from + edge, maxOf(from + edge, to - edge - folded))
+        val left = lerp(centered, inset, p)
+        val textWidth = lerp(folded, (width - 2 * inset).coerceAtLeast(0), p)
+        val text = field.measure(Constraints.fixedWidth(textWidth))
+        val top = lerp((bar - text.height) / 2, Top.roundToPx(), p)
+        val bottom = top + text.height + Tools.roundToPx()
+        val middle = lerp(bar / 2, bottom - Tools.roundToPx() / 2, p)
+        val covers = held.map { it.measure(Constraints.fixed((to - from).coerceAtLeast(0), bar)) }
+        layout(width, lerp(bar, bottom, p)) {
+            text.place(left, top)
+            start.place(edge, middle - start.height / 2)
+            end.place(to, middle - end.height / 2)
+            covers.forEach { it.place(from, 0) }
         }
-        ToolButton(Solar.KeyboardBoldDuotone, "Type") { state.useKeyboard(true) }
     }
 }
 
@@ -281,7 +288,7 @@ private fun Input(
     val style = MiuixTheme.textStyles.body1
     BasicTextField(
         state = field,
-        modifier = modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 16.dp),
+        modifier = modifier,
         textStyle = style.copy(color = MiuixTheme.colorScheme.onSurface),
         lineLimits = TextFieldLineLimits.MultiLine(1, 6),
         cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),

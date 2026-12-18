@@ -44,12 +44,15 @@ class Dictation(private val context: Context, private val permit: suspend () -> 
         return true
     }
 
+    // Throws a WellException when the recognizer failed rather than heard nothing.
     suspend fun finish(): String {
         val recognizer = recognizer ?: return ""
         recognizer.stopListening()
-        val text = withTimeoutOrNull(4_000) { result?.await() } ?: partial.value
-        reset()
-        return text
+        return try {
+            withTimeoutOrNull(4_000) { result?.await() } ?: partial.value
+        } finally {
+            reset()
+        }
     }
 
     fun cancel() {
@@ -80,7 +83,8 @@ class Dictation(private val context: Context, private val permit: suspend () -> 
         }
 
         override fun onError(error: Int) {
-            heard.complete(partial.value)
+            if (partial.value.isNotEmpty() || error in Silent) heard.complete(partial.value)
+            else heard.completeExceptionally(WellException("Speech recognition failed ($error)"))
         }
 
         private fun best(results: Bundle) =
@@ -100,3 +104,5 @@ class Dictation(private val context: Context, private val permit: suspend () -> 
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
     }
 }
+
+private val Silent = setOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT)

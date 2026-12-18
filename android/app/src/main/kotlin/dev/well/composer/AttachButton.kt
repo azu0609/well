@@ -38,12 +38,10 @@ internal fun AttachButton(state: ComposerState, well: Well, host: Host) {
     var open by remember { mutableStateOf(false) }
     val size = with(LocalDensity.current) { TileSize.roundToPx() }
 
-    // Picking swaps the dictation bar for the keyboard's, which would cancel this button's scope.
     fun pick(source: suspend () -> List<Attachment>) {
         well.launch {
             val picked = source()
             if (picked.isEmpty()) return@launch
-            state.useKeyboard(true)
             state.uploading++
             try {
                 picked.forEach { attachment ->
@@ -104,7 +102,7 @@ internal fun AttachButton(state: ComposerState, well: Well, host: Host) {
                 Row {
                     AttachTile(Solar.Server2BoldDuotone, "On the host") {
                         choose {
-                            state.useKeyboard(true)
+                            state.focusRequested = true
                             state.insert("@", open = true)
                         }
                     }

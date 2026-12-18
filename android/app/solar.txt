@@ -18,6 +18,5 @@ folder-2-bold-duotone
 hamburger-menu-line-duotone
 history-bold-duotone
 inbox-bold-duotone
-keyboard-bold-duotone
 server-2-bold-duotone
 wi-fi-high-line-duotone

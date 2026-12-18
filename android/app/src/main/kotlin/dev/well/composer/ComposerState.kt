@@ -12,15 +12,15 @@ import androidx.compose.ui.text.TextRange
 import dev.well.Well
 import dev.well.net.WellException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 class ComposerState(private val well: Well, private val scope: CoroutineScope, text: String = "") {
-    private val prefs = well.platform.prefs
+    private val dictation = well.platform.dictation
 
     val field = TextFieldState(text)
-
-    var keyboard by mutableStateOf(prefs[KEYBOARD] == "1" || text.isNotEmpty())
-        private set
 
     var focusRequested by mutableStateOf(false)
     var uploading by mutableIntStateOf(0)
@@ -36,12 +36,55 @@ class ComposerState(private val well: Well, private val scope: CoroutineScope, t
         private set
 
     var dictating by mutableStateOf(false)
-    var cancelArmed by mutableStateOf(false)
+        private set
 
-    fun useKeyboard(on: Boolean) {
-        keyboard = on
-        focusRequested = on
-        prefs[KEYBOARD] = if (on) "1" else null
+    var arcs by mutableStateOf<Arcs?>(null)
+        private set
+
+    var aim by mutableStateOf(Aim.Insert)
+
+    private var listening: Deferred<Boolean>? = null
+    private var finishing: Job? = null
+
+    fun dictate(arcs: Arcs) {
+        finishing?.cancel()
+        finishing = null
+        this.arcs = arcs
+        aim = Aim.Insert
+        dictating = true
+        listening = scope.async {
+            val started =
+                try {
+                    dictation.start()
+                } catch (e: WellException) {
+                    well.toast(e.message)
+                    false
+                }
+            if (!started) dictating = false
+            started
+        }
+    }
+
+    fun dictated(onSend: () -> Unit) {
+        val release = aim
+        dictating = false
+        val started = listening ?: return
+        listening = null
+        finishing = scope.launch {
+            if (release == Aim.Cancel || !started.await()) {
+                dictation.cancel()
+                return@launch
+            }
+            val heard =
+                try {
+                    dictation.finish().trim()
+                } catch (e: WellException) {
+                    well.toast(e.message)
+                    return@launch
+                }
+            if (heard.isNotEmpty()) insert(heard, open = true)
+            if (release == Aim.Send) onSend()
+        }
     }
 
     // Spaced off from what is around it; `open` leaves the end for more typing.
@@ -65,7 +108,6 @@ class ComposerState(private val well: Well, private val scope: CoroutineScope, t
             replace(0, length, restored)
             selection = TextRange(restored.length)
         }
-        focusRequested = keyboard
     }
 
     fun submit(text: String, send: suspend (String) -> Unit) {
@@ -84,9 +126,5 @@ class ComposerState(private val well: Well, private val scope: CoroutineScope, t
                 busy = false
             }
         }
-    }
-
-    private companion object {
-        const val KEYBOARD = "composer.keyboard"
     }
 }

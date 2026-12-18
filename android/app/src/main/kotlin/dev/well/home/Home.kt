@@ -52,6 +52,6 @@ fun Home(well: Well, onSettings: () -> Unit) {
         ) {
             SessionPage(well, composer, onMenu = drawer::open, onSettings = onSettings)
         }
-        DictationOverlay(composer.dictating, composer.cancelArmed, well.platform.dictation)
+        DictationOverlay(composer, well.platform.dictation)
     }
 }

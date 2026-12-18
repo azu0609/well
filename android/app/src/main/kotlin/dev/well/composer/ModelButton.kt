@@ -15,29 +15,33 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // What well-tui's /model offers; the endpoint picks when a session gives none.
-private val Efforts = listOf("minimal", "low", "medium", "high", "xhigh", "max")
+private val Efforts = listOf(null, "minimal", "low", "medium", "high", "xhigh", "max")
 
 @Composable
 internal fun ModelButton(destination: Destination) {
     val settings = destination.settings
     val models = destination.host.models
-    val setting = Efforts.indexOf(settings.effort) + 1
-    val speedometer = remember(setting) { Glyphs.speedometer(setting, Efforts.size + 1) }
+    val setting = Efforts.indexOf(settings.effort).coerceAtLeast(0)
+    val speedometer = remember(setting) { Glyphs.speedometer(setting, Efforts.size) }
     ArcMenu(
         models.map { Slice(it.model, it.model == settings.model) },
         Efforts.mapIndexed { index, effort ->
-            Slice(effort, effort == settings.effort, (index + 1f) / Efforts.size)
+            Slice(
+                effort ?: "default",
+                effort == settings.effort,
+                effort?.let { index / (Efforts.size - 1f) },
+            )
         },
         // As well-model does, a model brings its full context window, when the endpoint says;
-        // picked alone, it leaves the effort to the endpoint.
+        // picked alone, it keeps the effort.
         onPick = { model, effort ->
             val picked = models[model]
             destination.use(
-                mapOf(
-                    "model" to JsonPrimitive(picked.model),
-                    "context" to (picked.context?.let(::JsonPrimitive) ?: JsonNull),
-                    "effort" to (effort?.let { JsonPrimitive(Efforts[it]) } ?: JsonNull),
-                )
+                buildMap {
+                    put("model", JsonPrimitive(picked.model))
+                    put("context", picked.context?.let(::JsonPrimitive) ?: JsonNull)
+                    if (effort != null) put("effort", JsonPrimitive(Efforts[effort]))
+                }
             )
         },
     ) {

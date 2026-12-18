@@ -62,7 +62,7 @@ pub fn owes(item: &Value) -> bool {
 }
 
 pub fn committed(lines: &[Value]) -> &[Value] {
-    let end = lines.iter().rposition(|line| matches!(kind(line), "well.step" | "well.set"));
+    let end = lines.iter().rposition(is_well);
     &lines[..end.map_or(0, |end| end + 1)]
 }
 

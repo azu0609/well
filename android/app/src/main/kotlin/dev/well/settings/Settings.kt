@@ -20,8 +20,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.well.Host
 import dev.well.Well
+import dev.well.design.Heading
 import dev.well.design.Mono
 import dev.well.design.Solar
+import dev.well.design.TopBar
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -34,7 +36,6 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.LocalDismissState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -48,14 +49,13 @@ fun SettingsPage(well: Well, onBack: () -> Unit) {
     val backdrop = rememberLayerBackdrop()
     val colors = MiuixTheme.colorScheme
     var editing by remember { mutableStateOf<Editing?>(null) }
+    val scroll = rememberScrollState()
     Scaffold(
         topBar = {
-            GlassTopAppBar(
-                title = "Settings",
-                isContentScrolled = false,
-                expandable = false,
-                backdrop = backdrop,
-                navigationIcon = {
+            TopBar(
+                backdrop,
+                scrolled = scroll.canScrollBackward,
+                navigation = {
                     GlassIconButton(onClick = onBack) {
                         Icon(
                             Solar.AltArrowLeftLinear,
@@ -65,14 +65,16 @@ fun SettingsPage(well: Well, onBack: () -> Unit) {
                         )
                     }
                 },
-            )
+            ) {
+                Heading("Settings")
+            }
         }
     ) { padding ->
         Column(
             Modifier.fillMaxSize()
                 .layerBackdrop(backdrop)
                 .background(colors.surface)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(padding)
         ) {
             SmallTitle("Hosts")

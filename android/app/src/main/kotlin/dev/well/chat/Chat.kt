@@ -2,7 +2,10 @@ package dev.well.chat
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
@@ -31,15 +34,27 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -49,15 +64,18 @@ import dev.well.baseName
 import dev.well.composer.Composer
 import dev.well.composer.ComposerState
 import dev.well.design.Avatar
+import dev.well.design.Heading
 import dev.well.design.Menu
 import dev.well.design.MenuHost
 import dev.well.design.Mono
 import dev.well.design.Solar
+import dev.well.design.TopBar
 import dev.well.home.DirectoryPicker
 import dev.well.net.Live
 import dev.well.net.State
 import dev.well.net.Stream
 import dev.well.session.Chat
+import dev.well.session.Destination
 import dev.well.session.Draft
 import dev.well.session.Pending
 import dev.well.stem
@@ -76,7 +94,6 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
@@ -92,6 +109,18 @@ private val Greetings =
         "deep breath, then ask",
     )
 
+// The session pulled away from, still in sight while the draft after it rises.
+private class Arrival(
+    val from: Chat,
+    val to: Draft,
+    val list: LazyListState,
+    val follow: MutableState<Boolean>,
+) {
+    val progress = Animatable(0f)
+}
+
+private val Rise = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 0.001f)
+
 // The session shown, or the draft of the next, with the composer under it.
 @Composable
 fun SessionPage(well: Well, composer: ComposerState, onMenu: () -> Unit, onSettings: () -> Unit) {
@@ -105,6 +134,27 @@ fun SessionPage(well: Well, composer: ComposerState, onMenu: () -> Unit, onSetti
     val onTop by remember(list) { derivedStateOf { list.canScrollBackward } }
     val behind by remember(list) { derivedStateOf { list.canScrollForward } }
     val colors = MiuixTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    val window = LocalWindowInfo.current.containerSize
+    var arrival by remember { mutableStateOf<Arrival?>(null) }
+    val moving = arrival?.takeIf { chat == null && it.to == draft }
+    val pages = listOfNotNull<Destination>(moving?.from, chat ?: draft)
+    // How far `page` has risen: the draft from -1 to its place, the session from it to 1, gone.
+    fun rise(page: Destination): Float {
+        val progress = moving?.progress?.value?.coerceAtMost(1f) ?: return 0f
+        return if (page == moving.to) progress - 1f else progress
+    }
+    val newSession = { from: Chat, speed: Float ->
+        well.newChat(from.host, from.dir)
+        well.draft?.let { to ->
+            val next = Arrival(from, to, list, follow)
+            arrival = next
+            scope.launch {
+                next.progress.animateTo(1f, Rise, speed / window.height)
+                if (arrival == next) arrival = null
+            }
+        }
+    }
     // Where well-tree's moves lead: a session, or a draft, with the message to send again.
     val go = { move: Move ->
         if (move.path != null) well.open(move.host, move.path)
@@ -115,14 +165,10 @@ fun SessionPage(well: Well, composer: ComposerState, onMenu: () -> Unit, onSetti
     MenuHost(backdrop) {
         Scaffold(
             topBar = {
-                GlassTopAppBar(
-                    title = chat?.let { stem(it.path) } ?: "New session",
-                    subtitle = chat?.status() ?: draft?.let { tilde(it.dir) }.orEmpty(),
-                    isContentScrolled = onTop,
-                    expandable = false,
-                    progressiveBlur = true,
-                    backdrop = backdrop,
-                    navigationIcon = {
+                TopBar(
+                    backdrop,
+                    scrolled = onTop,
+                    navigation = {
                         GlassIconButton(onClick = onMenu) {
                             Icon(
                                 Solar.HamburgerMenuLineDuotone,
@@ -143,7 +189,37 @@ fun SessionPage(well: Well, composer: ComposerState, onMenu: () -> Unit, onSetti
                                 }
                         }
                     },
-                )
+                ) {
+                    var bottom by remember { mutableFloatStateOf(0f) }
+                    Box(
+                        Modifier.onPlaced { bottom = it.boundsInWindow().bottom },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (pages.isEmpty()) Heading("New session")
+                        for (page in pages) {
+                            key(page) {
+                                Box(
+                                    Modifier.graphicsLayer {
+                                        val rise = rise(page)
+                                        if (page == moving?.to) {
+                                            translationY = -window.height * rise
+                                        } else {
+                                            translationY = -bottom * rise
+                                            alpha = 1f - rise
+                                            scaleX = 1f - 0.06f * rise
+                                            scaleY = scaleX
+                                        }
+                                    }
+                                ) {
+                                    when (page) {
+                                        is Chat -> Heading(stem(page.path), page.status())
+                                        is Draft -> Heading("New session", tilde(page.dir))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             },
             bottomBar = {
                 val destination = chat ?: draft ?: return@Scaffold
@@ -194,16 +270,38 @@ fun SessionPage(well: Well, composer: ComposerState, onMenu: () -> Unit, onSetti
             },
         ) { padding ->
             Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(colors.surface)) {
-                when {
-                    chat != null -> Messages(well, chat, composer, list, follow, padding, go)
-                    draft != null ->
-                        Welcome(
-                            well,
-                            draft,
-                            onPick = { sheet = "directory" },
-                            onSettings = onSettings,
-                        )
-                    else -> Hostless(onSettings)
+                if (pages.isEmpty()) Hostless(onSettings)
+                for (page in pages) {
+                    key(page) {
+                        Box(
+                            Modifier.fillMaxSize()
+                                .graphicsLayer {
+                                    if (page == moving?.to) translationY = -size.height * rise(page)
+                                }
+                                .background(colors.surface)
+                        ) {
+                            when (page) {
+                                is Chat ->
+                                    Messages(
+                                        well,
+                                        page,
+                                        composer,
+                                        if (page == moving?.from) moving.list else list,
+                                        if (page == moving?.from) moving.follow else follow,
+                                        padding,
+                                        go,
+                                        onNewSession = { speed -> newSession(page, speed) },
+                                    )
+                                is Draft ->
+                                    Welcome(
+                                        well,
+                                        page,
+                                        onPick = { sheet = "directory" },
+                                        onSettings = onSettings,
+                                    )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -354,7 +452,34 @@ private fun Messages(
     following: MutableState<Boolean>,
     padding: PaddingValues,
     go: (Move) -> Unit,
+    onNewSession: (speed: Float) -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val release by rememberUpdatedState(onNewSession)
+    val pull =
+        remember(chat) {
+            with(density) {
+                PullToNew(
+                    scope,
+                    threshold = 120.dp.toPx(),
+                    travel = 360.dp.toPx(),
+                    speed = 1600.dp.toPx(),
+                    onArmed = { armed ->
+                        if (armed) {
+                            haptics.performHapticFeedback(
+                                HapticFeedbackType.GestureThresholdActivate
+                            )
+                        }
+                    },
+                    onRelease = { speed ->
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        release(speed)
+                    },
+                )
+            }
+        }
     val expanded = remember(chat) { mutableStateMapOf<String, Boolean>() }
     var follow by following
     LaunchedEffect(composer.sent) { follow = true }
@@ -392,34 +517,50 @@ private fun Messages(
                 }
             },
         )
-    LazyColumn(
-        state = list,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding =
-            PaddingValues(
-                top = padding.calculateTopPadding() + 8.dp,
-                bottom = padding.calculateBottomPadding() + 8.dp,
-                start = 8.dp,
-                end = 8.dp,
-            ),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        itemsIndexed(rows, key = { _, row -> row.key }, contentType = { _, row -> row::class }) {
-            i,
-            row ->
-            RowView(row, tail = side(rows.getOrNull(i + 1)) != side(row), actions)
-        }
-        item(key = "error") {
-            if (error != null) {
-                Text(
-                    error,
-                    Modifier.padding(16.dp),
-                    color = MiuixTheme.colorScheme.error,
-                    style = MiuixTheme.textStyles.footnote1,
-                    textAlign = TextAlign.Center,
-                )
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = list,
+            modifier =
+                Modifier.fillMaxSize().nestedScroll(pull).graphicsLayer {
+                    val gone = (pull.flight / pull.travel).coerceIn(0f, 1f)
+                    translationY = -(pull.offset + pull.flight)
+                    alpha = 1f - gone
+                    scaleX = 1f - 0.06f * gone
+                    scaleY = scaleX
+                },
+            contentPadding =
+                PaddingValues(
+                    top = padding.calculateTopPadding() + 8.dp,
+                    bottom = padding.calculateBottomPadding() + 8.dp,
+                    start = 8.dp,
+                    end = 8.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            itemsIndexed(
+                rows,
+                key = { _, row -> row.key },
+                contentType = { _, row -> row::class },
+            ) { i, row ->
+                RowView(row, tail = side(rows.getOrNull(i + 1)) != side(row), actions)
             }
+            item(key = "error") {
+                if (error != null) {
+                    Text(
+                        error,
+                        Modifier.padding(16.dp),
+                        color = MiuixTheme.colorScheme.error,
+                        style = MiuixTheme.textStyles.footnote1,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+            item(key = "end") { Spacer(Modifier.height(1.dp)) }
         }
-        item(key = "end") { Spacer(Modifier.height(1.dp)) }
+        PullIndicator(
+            pull,
+            Modifier.align(Alignment.BottomCenter)
+                .padding(bottom = padding.calculateBottomPadding() + 16.dp),
+        )
     }
 }

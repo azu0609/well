@@ -41,15 +41,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurDefaults
@@ -219,15 +216,9 @@ private fun Header(title: String, onBack: (() -> Unit)?, onClose: () -> Unit) {
                 )
             }
         }
-        Text(
-            title,
-            Modifier.padding(horizontal = 12.dp + GlassBottomSheetDefaults.ButtonSize + 8.dp),
-            color = colors.onSurface,
-            fontSize = MiuixTheme.textStyles.title4.fontSize,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Box(Modifier.padding(horizontal = 12.dp + GlassBottomSheetDefaults.ButtonSize + 8.dp)) {
+            Heading(title, size = MiuixTheme.textStyles.title4.fontSize)
+        }
     }
 }
 

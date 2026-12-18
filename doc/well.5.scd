@@ -78,6 +78,9 @@ Each line is one of:
 *{"type":"well.step","time":*_t_*}*
 	Ends a step, at _t_ seconds since the Unix epoch; see *STEPS*.
 
+*{"type":"well.seen"}*
+	Someone has read the session up to here; see *STATE*.
+
 Lines whose type begins with "well." are never sent to the model.
 
 # STEPS
@@ -117,6 +120,11 @@ a user message or a function_call_output, the session is *owed*: the model is
 owed a reply, or a call an answer. A runner is working on it, or the next one
 will. Otherwise, the session is *idle*. An empty session is idle.
 
+A session is *unread* when a well.step follows its last well.seen, or, having
+none, when it has any well.step. A client that shows a session to
+someone delivers a well.seen once nobody is running it and the session is not
+owed; one that merely sends, like well(1), does not.
+
 A *turn* is the steps from a message to the first step after which the session
 is no longer owed. Nothing carries on a turn that was stopped or failed. To
 retry or resume one, send another message.
@@ -153,8 +161,8 @@ A message is a file holding its text; see *MENTIONS* for what else it can
 bring. An empty message is discarded.
 
 An entry whose name ends in .json holds one JSON object: a message as
-{"text":_text_,"from":_path_}, "from" being optional, or a single well.set
-line, appended as it is. One holding anything else is discarded.
+{"text":_text_,"from":_path_}, "from" being optional, or a single well.set or
+well.seen line, appended as it is. One holding anything else is discarded.
 
 Names in new/ sort in delivery order: the time in nanoseconds, a dot, then
 anything making it unique.
@@ -216,7 +224,8 @@ A runner:
   by the runner whose model reply asked for it;
 . drains the inbox: moves each entry in new/, in name order, into cur/,
   appends what it carries, and deletes it. Entries already in cur/ were left
-  by a runner that died, and go first. Settings alone never begin a turn;
+  by a runner that died, and go first. A well.set or well.seen line alone
+  never begins a turn;
 . while the session is owed, gets a model reply, or else runs every open
   function call at once, appending each answer as its own step the moment
   it is done, and then drains the inbox again. A step that fails is appended

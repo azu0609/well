@@ -45,6 +45,7 @@ pub struct View {
     pub state: State,
     pub usage: Option<Usage>,
     pub sets: Vec<Value>,
+    pub unread: bool,
     calls: Vec<Value>,
     step: Vec<Value>,
     owes: bool,
@@ -54,7 +55,11 @@ impl View {
     pub fn push(&mut self, line: Value) -> Vec<Block> {
         match kind(&line) {
             "well.set" => self.sets.push(line),
-            "well.step" => return self.commit(&line),
+            "well.seen" => self.unread = false,
+            "well.step" => {
+                self.unread = true;
+                return self.commit(&line);
+            }
             _ => self.step.push(line),
         }
         vec![]

@@ -73,6 +73,11 @@ pub fn state(lines: &[Value]) -> State {
     ended.unwrap_or(if owed { State::Owed } else { State::Idle })
 }
 
+pub fn unread(lines: &[Value]) -> bool {
+    let mark = lines.iter().rfind(|line| matches!(kind(line), "well.step" | "well.seen"));
+    mark.is_some_and(|line| kind(line) == "well.step")
+}
+
 pub fn texts(parts: &Value, kind: &str) -> String {
     let parts = parts.as_array().into_iter().flatten().filter(|part| part["type"] == kind);
     parts.filter_map(|part| part["text"].as_str()).collect::<Vec<_>>().join("\n\n")

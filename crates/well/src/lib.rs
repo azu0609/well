@@ -15,7 +15,7 @@ mod watch;
 
 pub use attach::{Brought, Kind, brought};
 pub use follow::{Event, Follow};
-pub use inbox::{Entry, Queued, settings};
+pub use inbox::{Entry, Queued, line};
 pub use listing::{Listed, Listing};
 pub use model::{Model, models};
 pub use tree::{Node, ends, tree};
@@ -273,6 +273,7 @@ pub struct Summary {
     pub mtime: i64,
     pub state: State,
     pub running: bool,
+    pub unread: bool,
     pub last: Option<String>,
 }
 
@@ -321,13 +322,15 @@ fn summary(path: PathBuf) -> Option<Summary> {
     let meta =
         fs::metadata(&path).ok().filter(|meta| meta.is_file() && path.extension().is_some_and(|ext| ext == "well"))?;
     let said = |line: &Value| session::kind(line) == "message";
-    let lines = session::ending(&path, |lines| lines.iter().any(said)).unwrap_or_default();
+    let mark = |line: &Value| matches!(session::kind(line), "well.step" | "well.seen");
+    let lines = session::ending(&path, |lines| lines.iter().any(said) && lines.iter().any(mark)).unwrap_or_default();
     let last = lines.iter().rfind(|line| said(line)).map(session::text);
     Some(Summary {
         size: meta.len(),
         mtime: meta.mtime(),
         state: session::state(&lines),
         running: runner::find(&path).is_some(),
+        unread: session::unread(&lines),
         last,
         path,
     })

@@ -31,8 +31,8 @@ that exists.
 *GET /sessions*
 	The session list as server-sent events. A summary of a session is a JSON
 	object of its path, size, mtime, state as well(5) defines it, whether a
-	runner holds it, and the text of its last message. The first event,
-	*sessions*, is an array of the summaries of every session, newest first.
+	runner holds it, whether it is unread, and the text of its last message.
+	The first event, *sessions*, is an array of the summaries of every session, newest first.
 	Then *session* is a summary, of a session that is new or has changed, and
 	*gone* the path of one that is no longer served. A comment every 15
 	seconds keeps the connection honest.
@@ -73,7 +73,8 @@ that exists.
 
 *POST /session/*_path_*/inbox?id=*_id_
 	Delivers the body to the session's inbox, then wakes it.
-	application/json is a well.set line; anything else is a message's text.
+	application/json is a well.set or well.seen line; anything else is a
+	message's text.
 
 	_id_ is the client's own, of letters, digits, - and \_, and makes the
 	request safe to repeat: an _id_ already delivered to the session is

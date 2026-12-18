@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -38,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import dev.well.Host
 import dev.well.Well
+import dev.well.day
 import dev.well.design.Menu
 import dev.well.design.MenuHost
 import dev.well.design.Solar
@@ -65,8 +69,10 @@ import dev.well.directoryOf
 import dev.well.net.State
 import dev.well.net.Summary
 import dev.well.parentOf
+import dev.well.period
 import dev.well.stem
 import dev.well.tilde
+import java.time.LocalDate
 import kotlin.math.absoluteValue
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -75,7 +81,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -89,44 +94,37 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private enum class Filter(
-    val icon: ImageVector,
-    val tint: @Composable () -> Color,
-    val label: String,
-    val keep: (Summary) -> Boolean,
-) {
-    All(Solar.MailboxBoldDuotone, { MiuixTheme.colorScheme.primary }, "All", { true }),
-    Running(
-        Solar.LoaderBold,
-        { MiuixTheme.colorScheme.onSurfaceVariantSummary },
-        "In Progress",
-        { it.running },
-    ),
-    Failed(
-        Solar.DangerTriangleBoldDuotone,
-        { MiuixTheme.colorScheme.error },
-        "Failed",
-        { it.state == State.Failed },
-    ),
-    Idle(
-        Solar.CheckCircleLineDuotone,
-        { MiuixTheme.colorScheme.primary },
-        "Idle",
-        { !it.running && it.state == State.Idle },
-    ),
+private enum class Page(val icon: ImageVector, val label: String, val keep: (Summary) -> Boolean) {
+    Unread(Solar.InboxBoldDuotone, "Unread", { it.unread || it.running }),
+    All(Solar.HistoryBoldDuotone, "All", { true }),
 }
+
+private fun ready(session: Summary) = session.unread && !session.running
+
+// A session as the sidebar lists it, `depth` deep among its parent's children.
+private class Line(val host: Host, val session: Summary, val depth: Int)
+
+private val List<Line>.newest
+    get() = maxOf { it.session.mtime }
 
 @Composable
 fun Sidebar(
     well: Well,
     onOpen: (Host, String) -> Unit,
-    onNew: (Host?) -> Unit,
+    onNew: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pager = rememberPagerState { Filter.entries.size }
-    val filter = Filter.entries[pager.currentPage]
+    val pager = rememberPagerState { Page.entries.size }
+    val page = Page.entries[pager.currentPage]
     val hosts = well.hosts.filter { it.id !in well.hidden }
+    val sections =
+        hosts
+            .flatMap { trees(it, it.sessions.orEmpty().filter(page.keep)) }
+            .sortedByDescending { it.newest }
+            .groupBy { period(it.newest) }
+            .map { (period, trees) -> Section(period, trees.flatten()) }
+    val folded = remember { mutableStateMapOf<String, Boolean>() }
     val backdrop = rememberLayerBackdrop()
     val list = rememberLazyListState()
     var bar by remember { mutableIntStateOf(0) }
@@ -146,7 +144,9 @@ fun Sidebar(
                         bottom = with(LocalDensity.current) { bar.toDp() },
                     ),
             ) {
-                item(key = "carousel") { Carousel(pager) }
+                item(key = "carousel") {
+                    Carousel(pager, hosts.sumOf { it.sessions.orEmpty().count(::ready) })
+                }
                 if (hosts.isEmpty()) {
                     item {
                         Empty(
@@ -157,43 +157,50 @@ fun Sidebar(
                     }
                 }
                 hosts.forEach { host ->
-                    val sessions = nested(host.sessions.orEmpty().filter(filter.keep))
-                    item(key = "header.${host.id}") {
-                        HostHeader(host, onNew = { onNew(host) }, modifier = sides)
+                    val error = host.error ?: return@forEach
+                    item(key = "error.${host.id}") {
+                        Empty("${host.name}: $error", sides.padding(bottom = 8.dp), rounded = true)
                     }
-                    val error = host.error
-                    when {
-                        error != null ->
-                            item(key = "empty.${host.id}") { Empty(error, sides, rounded = true) }
-                        host.sessions == null -> {}
-                        sessions.isEmpty() ->
-                            item(key = "empty.${host.id}") {
-                                Empty(
-                                    if (filter == Filter.All) "No sessions yet."
-                                    else "Nothing ${filter.label.lowercase()}.",
-                                    sides,
-                                    rounded = true,
-                                )
-                            }
-                        else ->
-                            itemsIndexed(
-                                sessions,
-                                key = { _, (session, _) -> "${host.id}:${session.path}" },
-                            ) { index, (session, depth) ->
-                                SessionRow(
-                                    session = session,
-                                    depth = depth,
-                                    first = index == 0,
-                                    last = index == sessions.lastIndex,
-                                    current =
-                                        well.chat?.let {
-                                            it.host == host && it.path == session.path
-                                        } == true,
-                                    onClick = { onOpen(host, session.path) },
-                                    modifier = sides,
-                                )
-                            }
+                }
+                if (sections.isEmpty() && hosts.any { it.sessions != null }) {
+                    item(key = "none") {
+                        Empty(
+                            if (page == Page.Unread) "All caught up." else "No sessions yet.",
+                            sides,
+                            rounded = true,
+                        )
                     }
+                }
+                sections.forEach { section ->
+                    val key = "${page.name}.${section.period}"
+                    val open = folded[key]?.not() ?: (page == Page.Unread || section.recent)
+                    item(key = "section.${section.period}") {
+                        SectionHeader(
+                            section,
+                            open,
+                            onToggle = { folded[key] = open },
+                            modifier = sides,
+                        )
+                    }
+                    if (open)
+                        itemsIndexed(
+                            section.lines,
+                            key = { _, line -> "${line.host.id}:${line.session.path}" },
+                        ) { index, line ->
+                            SessionRow(
+                                session = line.session,
+                                host = line.host.name.takeIf { hosts.size > 1 },
+                                depth = line.depth,
+                                first = index == 0,
+                                last = index == section.lines.lastIndex,
+                                current =
+                                    well.chat?.let {
+                                        it.host == line.host && it.path == line.session.path
+                                    } == true,
+                                onClick = { onOpen(line.host, line.session.path) },
+                                modifier = sides,
+                            )
+                        }
                 }
             }
             // As the glass top bar has it, once there's something under it.
@@ -226,7 +233,7 @@ fun Sidebar(
             ) {
                 HostsButton(well, backdrop, onSettings)
                 Spacer(Modifier.weight(1f))
-                GlassIconButton(onClick = { onNew(null) }, backdrop = backdrop, size = 48.dp) {
+                GlassIconButton(onClick = onNew, backdrop = backdrop, size = 48.dp) {
                     Icon(
                         Solar.AddLinear,
                         "New session",
@@ -240,7 +247,8 @@ fun Sidebar(
 }
 
 @Composable
-private fun Carousel(pager: PagerState) {
+// `unread` is how many sessions are done and unread, shown on the Unread page.
+private fun Carousel(pager: PagerState, unread: Int) {
     val scope = rememberCoroutineScope()
     val settle = remember { spring<Float>(dampingRatio = 0.68f, stiffness = 320f) }
     // The pager clips to its height, so it's given room for the selected fill's shadow out of the
@@ -255,12 +263,12 @@ private fun Carousel(pager: PagerState) {
             flingBehavior =
                 PagerDefaults.flingBehavior(
                     state = pager,
-                    pagerSnapDistance = PagerSnapDistance.atMost(Filter.entries.size),
+                    pagerSnapDistance = PagerSnapDistance.atMost(Page.entries.size),
                     snapAnimationSpec = settle,
                 ),
             modifier = Modifier.fillMaxWidth().height(page + room * 2),
         ) { index ->
-            val filter = Filter.entries[index]
+            val shown = Page.entries[index]
             // How close the page is to the middle, 0 to 1.
             val near = {
                 val distance =
@@ -288,45 +296,73 @@ private fun Carousel(pager: PagerState) {
                         .background(MiuixTheme.colorScheme.surfaceContainer)
                 )
                 Icon(
-                    filter.icon,
-                    filter.label,
+                    shown.icon,
+                    shown.label,
                     Modifier.size(lerp(40.dp, 48.dp, near())),
-                    tint = filter.tint(),
+                    tint = MiuixTheme.colorScheme.primary,
                 )
+                if (shown == Page.Unread && unread > 0)
+                    Text(
+                        if (unread > 99) "99+" else "$unread",
+                        Modifier.offset(x = 22.dp, y = (-20).dp)
+                            .clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.primary)
+                            .defaultMinSize(minWidth = 20.dp)
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onPrimary,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                    )
             }
         }
     }
 }
 
+// The trees of sessions whose newest changed in one `period`; only the latest are open at first.
+private class Section(val period: String, val lines: List<Line>) {
+    val recent = day(lines.newest).isAfter(LocalDate.now().minusDays(2))
+}
+
 @Composable
-private fun HostHeader(host: Host, onNew: () -> Unit, modifier: Modifier = Modifier) {
+private fun SectionHeader(
+    section: Section,
+    open: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val color = MiuixTheme.colorScheme.onBackgroundVariant
     Row(
-        modifier.fillMaxWidth().padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
+        modifier
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onToggle)
+            .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            host.name,
+            section.period,
             Modifier.weight(1f),
             style = MiuixTheme.textStyles.subtitle,
-            color = MiuixTheme.colorScheme.onBackgroundVariant,
+            color = color,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
-        IconButton(onClick = onNew, minWidth = 32.dp, minHeight = 32.dp) {
-            Icon(
-                Solar.AddLinear,
-                "New session on ${host.name}",
-                Modifier.size(18.dp),
-                tint = MiuixTheme.colorScheme.onBackgroundVariant,
-            )
-        }
+        if (!open)
+            Text("${section.lines.size}", style = MiuixTheme.textStyles.footnote1, color = color)
+        Icon(
+            if (open) Solar.AltArrowDownLinear else Solar.AltArrowRightLinear,
+            if (open) "Fold" else "Unfold",
+            Modifier.padding(start = 6.dp).size(16.dp),
+            tint = color,
+        )
     }
 }
 
-// Each session, then its children beneath it, with how deep each sits. A child is a session in the
-// directory named after another, as well(5) has it; one whose parent isn't listed, as when
-// filtered out, stands on its own.
-private fun nested(sessions: List<Summary>): List<Pair<Summary, Int>> {
+// Each session with its children beneath it, a tree to each that has no parent listed. A child is
+// a session in the directory named after another, as well(5) has it; one whose parent isn't
+// listed, as when filtered out, stands on its own.
+private fun trees(host: Host, sessions: List<Summary>): List<List<Line>> {
     val listed = sessions.mapTo(HashSet()) { it.path }
     fun parent(session: Summary): String? {
         val folder = parentOf(session.path)
@@ -336,18 +372,17 @@ private fun nested(sessions: List<Summary>): List<Pair<Summary, Int>> {
         return listOf(inside, beside).firstOrNull { it in listed }
     }
     val children = sessions.groupBy(::parent)
-    val nested = mutableListOf<Pair<Summary, Int>>()
-    fun visit(session: Summary, depth: Int) {
-        nested += session to depth
+    fun MutableList<Line>.visit(session: Summary, depth: Int) {
+        add(Line(host, session, depth))
         children[session.path].orEmpty().forEach { visit(it, depth + 1) }
     }
-    children[null].orEmpty().forEach { visit(it, 0) }
-    return nested
+    return children[null].orEmpty().map { buildList { visit(it, 0) } }
 }
 
 @Composable
 private fun SessionRow(
     session: Summary,
+    host: String?,
     depth: Int,
     first: Boolean,
     last: Boolean,
@@ -385,16 +420,31 @@ private fun SessionRow(
                         Modifier.size(22.dp),
                         tint = MiuixTheme.colorScheme.error,
                     )
+                session.unread ->
+                    Box(
+                        Modifier.size(10.dp)
+                            .clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.primary)
+                    )
             }
         },
     ) {
-        Text(
-            tilde(directoryOf(session.path)),
-            style = MiuixTheme.textStyles.footnote2,
-            color = gray,
-            maxLines = 1,
-            overflow = TextOverflow.StartEllipsis,
-        )
+        Row {
+            if (host != null)
+                Text(
+                    "$host · ",
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = gray,
+                    maxLines = 1,
+                )
+            Text(
+                tilde(directoryOf(session.path)),
+                style = MiuixTheme.textStyles.footnote2,
+                color = gray,
+                maxLines = 1,
+                overflow = TextOverflow.StartEllipsis,
+            )
+        }
         Text(
             stem(session.path),
             Modifier.padding(top = 2.dp),

@@ -48,6 +48,7 @@ struct Tui {
     queued: Vec<Queued>,
     runner: Option<i32>,
     stopping: Option<i32>,
+    marking: bool,
     held: Vec<String>,
     draft: Vec<Value>,
     children: Vec<i32>,
@@ -86,6 +87,7 @@ pub fn run(session: Option<Session>) -> Result<ExitCode> {
         queued: vec![],
         runner: None,
         stopping: None,
+        marking: false,
         held: vec![],
         draft: vec![],
         children: children(),
@@ -287,7 +289,7 @@ impl Tui {
         }
         let session = self.session.as_ref().unwrap();
         for set in mem::take(&mut self.draft) {
-            if let Err(error) = session.send(&Entry::Set { set }, None) {
+            if let Err(error) = session.send(&Entry::Line { line: set }, None) {
                 self.blocks.push((Kind::Error, error.to_string()));
             }
         }
@@ -302,6 +304,19 @@ impl Tui {
         }
     }
 
+    fn mark(&mut self) {
+        self.marking &= self.view.unread;
+        let Some(session) = &self.session else { return };
+        if self.marking || !self.view.unread || self.runner.is_some() || self.view.state == State::Owed {
+            return;
+        }
+        self.marking = true;
+        let seen = Entry::Line { line: serde_json::json!({"type": "well.seen"}) };
+        if let Err(error) = session.send(&seen, None).and_then(|_| session.wake()) {
+            self.blocks.push((Kind::Error, error.to_string()));
+        }
+    }
+
     fn stop(&mut self) {
         if let Some(pid) = self.runner {
             process::signal(pid);
@@ -312,7 +327,7 @@ impl Tui {
     fn texts(&self) -> impl Iterator<Item = (&str, &str)> {
         self.queued.iter().filter_map(|queued| match &queued.entry {
             Entry::Message { text, .. } => Some((queued.name.as_str(), text.as_str())),
-            Entry::Set { .. } => None,
+            Entry::Line { .. } => None,
         })
     }
 
@@ -355,7 +370,7 @@ impl Tui {
             self.take_input();
         }
         if let Ok(sets) = fs::read_to_string(&draft) {
-            self.draft.extend(sets.lines().filter_map(well::settings));
+            self.draft.extend(sets.lines().filter_map(well::line).filter(|line| session::kind(line) == "well.set"));
             self.settings = session::settings(&self.draft).unwrap_or_default();
         }
         let _ = [open, draft, said].map(fs::remove_file);
@@ -418,6 +433,7 @@ impl Tui {
             self.stopping = None;
             self.deliver();
         }
+        self.mark();
         self.completer.update(&self.editor.text, self.editor.at);
     }
 
@@ -463,8 +479,8 @@ impl Tui {
             line.push(c.encode_utf8(&mut [0; 4]), colored(if c.is_ascii_digit() || c == '.' { ACCENT } else { GRAY }));
         }
         let sets = self.queued.iter().filter_map(|queued| match &queued.entry {
-            Entry::Set { set } => Some(describe(set)),
-            Entry::Message { .. } => None,
+            Entry::Line { line } if session::kind(line) == "well.set" => Some(describe(line)),
+            _ => None,
         });
         let sets: Vec<_> = sets.collect();
         match (sets.is_empty(), line.spans.is_empty()) {

@@ -123,7 +123,7 @@ class Actions(
 fun side(row: Row?): Boolean? =
     when (row) {
         is Said -> row.from == null
-        is Pending -> if (row.entry.set != null) null else row.entry.from == null
+        is Pending -> if (row.entry.line != null) null else row.entry.from == null
         is Reply -> false
         else -> null
     }
@@ -175,7 +175,7 @@ private fun ReplyView(reply: Reply, tail: Boolean, actions: Actions) {
 @Composable
 private fun PendingView(pending: Pending, tail: Boolean, actions: Actions) {
     val entry = pending.entry
-    val set = entry.set
+    val set = entry.line
     if (set != null) return Service("Next: ${describe(set)}", icon = Solar.ClockCircleLinear)
     val text = entry.text.orEmpty()
     val mine = entry.from == null

@@ -41,8 +41,8 @@ fun Home(well: Well, onSettings: () -> Unit) {
                         well.open(host, path)
                         drawer.close()
                     },
-                    onNew = { host ->
-                        if (host == null) well.newChat() else well.newChat(host)
+                    onNew = {
+                        well.newChat()
                         drawer.close()
                     },
                     onSettings = onSettings,

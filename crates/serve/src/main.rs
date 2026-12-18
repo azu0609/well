@@ -83,9 +83,9 @@ fn deliver(session: &Session, request: &Request) -> io::Result<Reply> {
     };
     let json = request.headers.get("content-type").is_some_and(|kind| kind.starts_with("application/json"));
     let entry = match json {
-        true => match well::settings(&String::from_utf8_lossy(&request.body)) {
-            Some(set) => Entry::Set { set },
-            None => return Ok(Reply::text(400, "application/json must be a well.set line")),
+        true => match well::line(&String::from_utf8_lossy(&request.body)) {
+            Some(line) => Entry::Line { line },
+            None => return Ok(Reply::text(400, "application/json must be a well.set or well.seen line")),
         },
         false => Entry::text(String::from_utf8_lossy(&request.body)),
     };

@@ -39,6 +39,8 @@ sealed interface Destination {
 fun set(change: Map<String, JsonElement>) =
     JsonObject(mapOf("type" to JsonPrimitive("well.set")) + change)
 
+private val Seen = JsonObject(mapOf("type" to JsonPrimitive("well.seen")))
+
 class Chat(private val well: Well, override val host: Host, val path: String) : Destination {
     override val session
         get() = path
@@ -80,6 +82,7 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
     private var streaming = emptyList<Live>()
     private var offset = 0L
     private var dirty = false
+    private var marked = -1L
 
     // A message sent while a stop is under way waits for the runner to be gone, lest the stop
     // catch it.
@@ -117,7 +120,7 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
                 offset = event.end
             }
             is Event.Streaming -> streaming = event.live
-            is Event.Inbox -> queued = event.queued
+            is Event.Inbox -> queued = event.queued.filter { it.line?.kind != "well.seen" }
             is Event.Running -> running = event.running
         }
     }
@@ -129,6 +132,11 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
         state = transcript.state
         usage = transcript.usage
         settings = transcript.settings.let { it.copy(model = it.model ?: transcript.replied) }
+        // Followed only while the app is in sight, so whatever settles here has been seen.
+        if (transcript.unread && !running && state != State.Owed && marked != offset) {
+            marked = offset
+            well.launch { host.server.append(path, Seen) }
+        }
     }
 
     suspend fun send(text: String) = turn.withLock { host.server.send(path, text) }
@@ -147,7 +155,7 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
         queued.text?.takeIf { host.server.recall(path, queued.name) }
 
     override fun use(change: Map<String, JsonElement>) = well.launch {
-        host.server.set(path, set(change))
+        host.server.append(path, set(change))
     }
 }
 
@@ -180,7 +188,7 @@ class Draft(private val well: Well, host: Host, dir: String) : Destination {
     // Makes the session, gives it what was picked for it, then sends it the message.
     suspend fun begin(text: String): String {
         val path = host.server.begin(dir, text)
-        if (picked.isNotEmpty()) host.server.set(path, set(picked))
+        if (picked.isNotEmpty()) host.server.append(path, set(picked))
         host.server.send(path, text)
         well.begun(host, dir)
         return path

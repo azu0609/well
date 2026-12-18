@@ -130,7 +130,7 @@ impl Run {
 
     fn take(&mut self, name: &str) -> Result<()> {
         match self.inbox.read("cur", name) {
-            Some(Entry::Set { set }) => self.write(vec![set])?,
+            Some(Entry::Line { line }) => self.write(vec![line])?,
             Some(Entry::Message { text, from }) if !text.trim().is_empty() => {
                 let exts = session::settings(&self.lines)?.exts;
                 let message = message(&text, &self.dir, exts.as_deref());

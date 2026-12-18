@@ -16,8 +16,8 @@ pub enum Entry {
         #[serde(skip_serializing_if = "Option::is_none")]
         from: Option<String>,
     },
-    Set {
-        set: Value,
+    Line {
+        line: Value,
     },
 }
 
@@ -47,14 +47,15 @@ fn unique() -> String {
     format!("{}-{}", process::id(), COUNT.fetch_add(1, Ordering::Relaxed))
 }
 
-pub fn settings(text: &str) -> Option<Value> {
-    let set = crate::session::parse(text.trim())?;
-    (crate::session::kind(&set) == "well.set" && !text.trim().contains('\n')).then_some(set)
+pub fn line(text: &str) -> Option<Value> {
+    let line = crate::session::parse(text.trim())?;
+    let kind = crate::session::kind(&line);
+    (matches!(kind, "well.set" | "well.seen") && !text.trim().contains('\n')).then_some(line)
 }
 
 fn envelope(text: &str) -> Option<Entry> {
-    if let Some(set) = settings(text) {
-        return Some(Entry::Set { set });
+    if let Some(line) = line(text) {
+        return Some(Entry::Line { line });
     }
     let line = crate::session::parse(text)?;
     let from = match &line["from"] {
@@ -81,7 +82,7 @@ impl Inbox {
         let (bytes, suffix) = match entry {
             Entry::Message { text, from: None } => (text.as_bytes().to_vec(), ""),
             Entry::Message { .. } => (serde_json::to_vec(entry)?, ".json"),
-            Entry::Set { set } => (serde_json::to_vec(set)?, ".json"),
+            Entry::Line { line } => (serde_json::to_vec(line)?, ".json"),
         };
         let name = format!("{}.{}{suffix}", now(), tag.map_or_else(unique, Into::into));
         if !self.dir.join("new").is_dir() {

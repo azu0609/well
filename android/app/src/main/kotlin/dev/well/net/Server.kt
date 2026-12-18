@@ -34,6 +34,7 @@ data class Summary(
     val mtime: Long,
     val state: State = State.Idle,
     val running: Boolean = false,
+    val unread: Boolean = false,
     val last: String? = null,
 )
 
@@ -78,13 +79,13 @@ enum class Stream {
 
 @Serializable data class Live(val kind: Stream, val id: String, val text: String)
 
-// An inbox entry: a message, with the session it is from if any, or settings.
+// An inbox entry: a message, with the session it is from if any, or a well.set or well.seen line.
 @Serializable
 data class Queued(
     val name: String,
     val text: String? = null,
     val from: String? = null,
-    val set: JsonObject? = null,
+    val line: JsonObject? = null,
 )
 
 // What well-serve(8) streams of a session.
@@ -152,8 +153,9 @@ class Server(address: String) {
     suspend fun send(session: String, text: String) =
         deliver(session, text, "text/plain; charset=utf-8")
 
-    suspend fun set(session: String, set: JsonObject) =
-        deliver(session, set.toString(), "application/json")
+    // A well.set or well.seen line.
+    suspend fun append(session: String, line: JsonObject) =
+        deliver(session, line.toString(), "application/json")
 
     // False when a runner took it first.
     suspend fun recall(session: String, name: String): Boolean =

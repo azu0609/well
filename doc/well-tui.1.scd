@@ -25,7 +25,8 @@ full its context is when the session knows its context window, and whether it
 is running, here or elsewhere, or is owed with nobody running it, as after a
 crash, until the next wake. Below each turn, the transcript shows when it ended.
 A message from another session shows that session's path above it, both
-marked in its color; see well(5).
+marked in its color; see well(5). Whenever the session is unread and nobody is
+running it, the interface marks it read with a well.seen line.
 
 The transcript goes into the terminal's own scrollback. Replies and thoughts
 are markdown, highlighted as written. A command shows with a spinner while it

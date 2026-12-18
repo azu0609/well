@@ -105,6 +105,10 @@ class Transcript {
     var state = State.Idle
         private set
 
+    // well(5): whether a step came after the last well.seen.
+    var unread = false
+        private set
+
     var usage: Usage? = null
         private set
 
@@ -117,7 +121,11 @@ class Transcript {
 
     fun push(line: JsonObject, end: Long) {
         when (line.kind) {
-            "well.step" -> commit(line, end)
+            "well.step" -> {
+                unread = true
+                commit(line, end)
+            }
+            "well.seen" -> unread = false
             "well.set" -> {
                 sets += line
                 describe(line)

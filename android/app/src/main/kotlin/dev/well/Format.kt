@@ -82,6 +82,19 @@ fun heading(seconds: Long): String {
     }
 }
 
+// Today, Yesterday, the week before, then each month, as a list of sessions groups them.
+fun period(seconds: Long): String {
+    val date = day(seconds)
+    val today = LocalDate.now()
+    return when {
+        date == today -> "Today"
+        date == today.minusDays(1) -> "Yesterday"
+        date.isAfter(today.minusDays(7)) -> "Previous 7 Days"
+        date.year == today.year -> date.format(DateTimeFormatter.ofPattern("MMMM"))
+        else -> date.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
+    }
+}
+
 // The time today, the weekday this week, or else the date, as a chat list has them.
 fun recency(context: Context, seconds: Long): String {
     val date = day(seconds)

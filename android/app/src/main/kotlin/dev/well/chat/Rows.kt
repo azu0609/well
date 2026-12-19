@@ -153,7 +153,7 @@ private fun SaidView(said: Said, tail: Boolean, actions: Actions) {
     Bubble(speaker = from, tail = tail, menu = menu) {
         if (from != null) Sender(from, actions.onOpen)
         said.attached.forEach { Brought(it) }
-        Stamped(said.text, said.time, if (from == null) Solar.CheckReadLinear else null)
+        Stamped(said.text, said.time, null)
     }
 }
 

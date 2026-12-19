@@ -42,7 +42,8 @@ data class Thought(override val key: String, val text: String, override val time
 data class Call(
     override val key: String,
     val id: String,
-    val command: String,
+    val name: String,
+    val args: String,
     val status: Status,
     val output: String,
     override val time: Long?,
@@ -143,7 +144,8 @@ class Transcript {
                             Call(
                                 key,
                                 item.string("call_id").orEmpty(),
-                                command(item),
+                                item.string("name").orEmpty(),
+                                args(item),
                                 Status.Waiting,
                                 "",
                                 time,
@@ -153,7 +155,7 @@ class Transcript {
                         val status = if (passed) Status.Passed else Status.Failed
                         val at = calls.remove(item.string("call_id"))
                         val call =
-                            at?.let { items[it] as Call } ?: Call(key, "", "", status, "", time)
+                            at?.let { items[it] as Call } ?: Call(key, "", "", "", status, "", time)
                         val answered =
                             call.copy(status = status, output = output(item), time = time)
                         if (at == null) items += answered else items[at] = answered
@@ -215,13 +217,13 @@ class Transcript {
                 }
         val streaming =
             live
-                .filter { it.text.isNotBlank() }
+                .filter { it.text.isNotBlank() || it.name.isNotBlank() }
                 .mapNotNull {
                     val key = "live.${it.id}"
                     when (it.kind) {
                         Stream.Thought -> Thought(key, it.text, null)
                         Stream.Agent -> Reply(key, it.text, null, null)
-                        Stream.Call -> Call(key, it.id, it.text, Status.Waiting, "", null)
+                        Stream.Call -> Call(key, it.id, it.name, it.text, Status.Waiting, "", null)
                         Stream.Output -> null
                     }
                 }

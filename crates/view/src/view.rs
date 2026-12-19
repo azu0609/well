@@ -133,11 +133,15 @@ fn streaming(live: &Live) -> Block {
         Stream::Call => Kind::Call(Status::Waiting),
         Stream::Output => Kind::Output(Status::Running),
     };
-    (kind, live.text.clone())
+    let text = match live.kind {
+        Stream::Call => line::joined(&live.name, &live.text),
+        _ => live.text.clone(),
+    };
+    (kind, text)
 }
 
 fn call_block(call: &Value, status: Status) -> Block {
-    (Kind::Call(status), line::command(call))
+    (Kind::Call(status), line::summary(call))
 }
 
 pub fn describe(set: &Value) -> String {

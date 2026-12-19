@@ -188,9 +188,10 @@ impl Run {
         thread::scope(|scope| {
             for (slot, call) in calls.into_iter().enumerate() {
                 let id = call_id(&call);
-                let program = programs.get(call["name"].as_str().unwrap_or(""));
+                let name = call["name"].as_str().unwrap_or("");
+                let program = programs.get(name);
                 if program.is_some() {
-                    self.live.start(Stream::Output, &id);
+                    self.live.start(Stream::Output, &id, name);
                 }
                 let (tx, session) = (tx.clone(), &session);
                 scope.spawn(move || {

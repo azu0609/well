@@ -1,13 +1,13 @@
 package dev.well.session
 
 import dev.well.compact
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 
 fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
@@ -45,12 +45,18 @@ fun output(item: JsonObject): String =
         else -> texts(output, "input_text")
     }
 
-fun command(call: JsonObject): String {
+fun args(call: JsonObject): String {
     val arguments = call.string("arguments").orEmpty()
-    val parsed = runCatching {
-        kotlinx.serialization.json.Json.parseToJsonElement(arguments).jsonObject
+    val parsed = runCatching { Json.parseToJsonElement(arguments) }.getOrNull() ?: return arguments
+    return when {
+        parsed is JsonPrimitive && parsed.isString -> parsed.content
+        parsed !is JsonObject -> parsed.toString()
+        parsed.isEmpty() -> ""
+        parsed.size == 1 ->
+            (parsed.values.first() as? JsonPrimitive)?.takeIf { it.isString }?.content
+                ?: parsed.toString()
+        else -> parsed.toString()
     }
-    return parsed.getOrNull()?.string("command") ?: arguments
 }
 
 fun attached(message: JsonObject): List<Attached> {

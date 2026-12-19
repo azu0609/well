@@ -491,13 +491,14 @@ impl Tui {
         }
     }
 
-    fn activity(&self) -> &'static str {
-        match self.live.last().map(|live| live.kind) {
-            None => "waiting",
-            Some(Stream::Thought) => "thinking",
-            Some(Stream::Agent) => "writing",
-            Some(Stream::Call) => "writing command",
-            Some(Stream::Output) => "running command",
+    fn activity(&self) -> String {
+        let Some(live) = self.live.last() else { return "waiting".into() };
+        let tool = if live.name.is_empty() { "a call" } else { live.name.as_str() };
+        match live.kind {
+            Stream::Thought => "thinking".into(),
+            Stream::Agent => "writing".into(),
+            Stream::Call => format!("writing {tool}"),
+            Stream::Output => format!("running {tool}"),
         }
     }
 

@@ -108,15 +108,15 @@ pub fn reply(
             "response.output_item.added" => {
                 let id = item["id"].as_str().unwrap_or("");
                 match item["type"].as_str() {
-                    Some("reasoning") => live.start(Stream::Thought, id),
-                    Some("message") => live.start(Stream::Agent, id),
-                    Some("function_call") => live.start(Stream::Call, id),
+                    Some("reasoning") => live.start(Stream::Thought, id, ""),
+                    Some("message") => live.start(Stream::Agent, id, ""),
+                    Some("function_call") => live.start(Stream::Call, id, item["name"].as_str().unwrap_or("")),
                     _ => {}
                 }
             }
             "response.output_item.done" => {
                 if item["type"] == "function_call" {
-                    live.push(item["id"].as_str().unwrap_or(""), &session::command(item));
+                    live.push(item["id"].as_str().unwrap_or(""), &session::args(item));
                 }
                 done.insert(event["output_index"].as_u64().unwrap_or(0), item.clone());
             }

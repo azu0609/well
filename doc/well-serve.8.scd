@@ -111,7 +111,7 @@ Every event's data is one JSON value.
 	complete lines are sent.
 
 *live*
-	An array of {"kind":_kind_,"id":_id_,"text":_text_}: the items the runner
+	An array of {"kind":_kind_,"id":_id_,"name":_name_,"text":_text_}: the items the runner
 	is streaming, as its socket says, whenever that changes; each leaves it as
 	soon as its line is sent. It has no id, so it
 	never moves where a client resumes from.

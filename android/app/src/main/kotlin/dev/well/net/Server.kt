@@ -75,7 +75,8 @@ enum class Stream {
     @SerialName("output") Output,
 }
 
-@Serializable data class Live(val kind: Stream, val id: String, val text: String)
+@Serializable
+data class Live(val kind: Stream, val id: String, val text: String, val name: String = "")
 
 @Serializable
 data class Queued(

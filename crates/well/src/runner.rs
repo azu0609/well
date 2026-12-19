@@ -105,8 +105,8 @@ impl Server {
         note.apply(&mut shared.live);
     }
 
-    pub fn start(&self, kind: Stream, id: &str) {
-        self.note(Note::Start(Live { kind, id: id.into(), text: String::new() }));
+    pub fn start(&self, kind: Stream, id: &str, name: &str) {
+        self.note(Note::Start(Live { kind, id: id.into(), name: name.into(), text: String::new() }));
     }
 
     pub fn push(&self, id: &str, text: &str) {

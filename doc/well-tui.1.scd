@@ -29,10 +29,10 @@ marked in its color; see well(5). Whenever the session is unread and nobody is
 running it, the interface marks it read with a well.seen line.
 
 The transcript goes into the terminal's own scrollback. Replies and thoughts
-are markdown, highlighted as written. A command shows with a spinner while it
-runs, then ✓ if its step says it exited with 0, or ✗ if not, with the last
-lines of its output; until it runs, it shows with $. A step shows once it is
-whole. When
+are markdown, highlighted as written. A call shows with its tool's name and
+arguments, with a spinner while it runs, then ✓ if its step says it exited
+with 0, or ✗ if not, with the last lines of its output; until it runs, it
+shows with $. A step shows once it is whole. When
 the terminal's width changes, the transcript is drawn again from the start, at
 the new width.
 

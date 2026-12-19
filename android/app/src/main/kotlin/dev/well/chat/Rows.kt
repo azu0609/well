@@ -520,16 +520,30 @@ private fun CallView(call: Call, actions: Actions) {
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row {
-            Text(
-                call.command,
+            Row(
                 Modifier.weight(1f).padding(end = 8.dp),
-                fontFamily = Mono,
-                fontSize = 12.sp,
-                lineHeight = CommandLine,
-                maxLines = if (open) Int.MAX_VALUE else 3,
-                overflow = TextOverflow.Ellipsis,
-                onTextLayout = { cut = it.hasVisualOverflow },
-            )
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (call.name.isNotEmpty())
+                    Text(
+                        call.name,
+                        color = gray,
+                        fontFamily = Mono,
+                        fontSize = 12.sp,
+                        lineHeight = CommandLine,
+                        maxLines = 1,
+                    )
+                Text(
+                    call.args,
+                    Modifier.weight(1f),
+                    fontFamily = Mono,
+                    fontSize = 12.sp,
+                    lineHeight = CommandLine,
+                    maxLines = if (open) Int.MAX_VALUE else 3,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { cut = it.hasVisualOverflow },
+                )
+            }
             Box(
                 Modifier.height(with(LocalDensity.current) { CommandLine.toDp() }),
                 contentAlignment = Alignment.Center,
@@ -566,11 +580,20 @@ private fun CallView(call: Call, actions: Actions) {
 private fun WorkView(work: Work, actions: Actions) {
     val gray = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val open = actions.expanded[work.key] == true
-    val commands = work.steps.count { it is Call }
+    val calls =
+        work.steps
+            .filterIsInstance<Call>()
+            .filter { it.name.isNotEmpty() }
+            .groupingBy { it.name }
+            .eachCount()
+    val ran =
+        calls.entries.joinToString(", ") { (name, count) ->
+            if (count == 1) name else "$name ×$count"
+        }
     val summary =
         listOfNotNull(
                 work.seconds?.let { "Worked for ${duration(it)}" } ?: "Worked",
-                commands.takeIf { it > 0 }?.let { "$it command${if (it == 1) "" else "s"}" },
+                ran.takeIf { it.isNotEmpty() },
             )
             .joinToString(" · ")
     Column(Modifier.fillMaxWidth()) {

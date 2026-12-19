@@ -13,5 +13,6 @@ pub enum Stream {
 pub struct Live {
     pub kind: Stream,
     pub id: String,
+    pub name: String,
     pub text: String,
 }

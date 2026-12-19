@@ -268,10 +268,11 @@ that connection names its runner. A socket that refuses is stale.
 The runner writes to every connection, one JSON value per line, what it is
 streaming:
 
-*{"start":{"kind":*_kind_*,"id":*_id_*,"text":*_text_*}}*
+*{"start":{"kind":*_kind_*,"id":*_id_*,"name":*_name_*,"text":*_text_*}}*
 	A new item started streaming after those before it; _kind_ is thought,
 	agent, call or output. _id_ is the id of the line it becomes, or for
-	output the call_id of the call it answers.
+	output the call_id of the call it answers. _name_ is the tool's name
+	for call and output, and empty otherwise.
 
 *{"push":{"id":*_id_*,"text":*_text_*}}*
 	More text arrived for the item _id_.

@@ -69,9 +69,9 @@ fn node(parent: Option<usize>, step: usize, end: u64, bytes: &[u8], commands: &m
         let id = line["call_id"].as_str().unwrap_or_default();
         match session::kind(line) {
             "function_call" => {
-                let command = first(&session::command(line)).to_owned();
-                calls.push(format!("$ {command}"));
-                commands.insert(id.to_owned(), command);
+                let call = first(&session::summary(line)).to_owned();
+                calls.push(format!("$ {call}"));
+                commands.insert(id.to_owned(), call);
             }
             "function_call_output" => {
                 let mark = if done["code"] == 0 { '✓' } else { '✗' };

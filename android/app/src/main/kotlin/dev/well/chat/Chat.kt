@@ -371,14 +371,16 @@ private fun Chat.status(): String =
             }
     }
 
-private fun activity(live: List<Live>): String =
-    when (live.lastOrNull()?.kind) {
-        null -> "waiting…"
+private fun activity(live: List<Live>): String {
+    val last = live.lastOrNull() ?: return "waiting…"
+    val tool = last.name.ifEmpty { "a call" }
+    return when (last.kind) {
         Stream.Thought -> "thinking…"
         Stream.Agent -> "writing…"
-        Stream.Call -> "writing a command…"
-        Stream.Output -> "running a command…"
+        Stream.Call -> "writing $tool…"
+        Stream.Output -> "running $tool…"
     }
+}
 
 @Composable
 private fun Welcome(

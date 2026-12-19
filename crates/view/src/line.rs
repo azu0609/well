@@ -98,10 +98,26 @@ pub fn output(line: &Value) -> String {
     }
 }
 
-pub fn command(call: &Value) -> String {
+pub fn args(call: &Value) -> String {
     let arguments = call["arguments"].as_str().unwrap_or("");
-    let parsed: Value = serde_json::from_str(arguments).unwrap_or_default();
-    parsed["command"].as_str().unwrap_or(arguments).to_owned()
+    let Ok(parsed) = serde_json::from_str::<Value>(arguments) else { return arguments.to_owned() };
+    match &parsed {
+        Value::String(text) => text.clone(),
+        Value::Object(map) if map.is_empty() => String::new(),
+        Value::Object(map) if map.len() == 1 => match map.values().next() {
+            Some(Value::String(text)) => text.clone(),
+            _ => parsed.to_string(),
+        },
+        _ => parsed.to_string(),
+    }
+}
+
+pub fn joined(name: &str, args: &str) -> String {
+    format!("{name} {args}").trim().to_owned()
+}
+
+pub fn summary(call: &Value) -> String {
+    joined(call["name"].as_str().unwrap_or(""), &args(call))
 }
 
 pub fn parse(line: &str) -> Option<Value> {

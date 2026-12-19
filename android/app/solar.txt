@@ -17,8 +17,8 @@ file-audio-bold-duotone
 file-stack-bold-duotone
 file-text-bold-duotone
 folder-2-bold-duotone
-hamburger-menu-linear
 history-bold-duotone
 inbox-bold-duotone
+panel-left-linear
 server-2-bold-duotone
 wi-fi-high-line-duotone

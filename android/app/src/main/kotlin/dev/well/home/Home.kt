@@ -41,13 +41,17 @@ fun Home(well: Well, onSettings: () -> Unit) {
     val dock = currentDock()
     val newChat = {
         well.newChat()
-        drawer.close()
+        if (dock == null) drawer.close()
     }
     val shortcuts = Modifier.shortcuts { shortcut ->
         when (shortcut) {
             Shortcut.NewSession -> {
                 newChat()
                 composer.focusRequested = true
+                true
+            }
+            Shortcut.Sidebar -> {
+                drawer.toggle()
                 true
             }
             Shortcut.Stop -> {
@@ -67,7 +71,7 @@ fun Home(well: Well, onSettings: () -> Unit) {
                     well,
                     onOpen = { host, path ->
                         well.open(host, path)
-                        drawer.close()
+                        if (dock == null) drawer.close()
                     },
                     onNew = newChat,
                     onSettings = onSettings,
@@ -78,7 +82,7 @@ fun Home(well: Well, onSettings: () -> Unit) {
             SessionPage(
                 well,
                 composer,
-                onMenu = drawer::open.takeIf { dock == null },
+                onMenu = drawer::toggle,
                 onSettings = onSettings,
             )
         }

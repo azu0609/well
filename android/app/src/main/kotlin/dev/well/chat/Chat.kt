@@ -150,7 +150,7 @@ private val Rise = spring(stiffness = Spring.StiffnessMediumLow, visibilityThres
 fun SessionPage(
     well: Well,
     composer: ComposerState,
-    onMenu: (() -> Unit)?,
+    onMenu: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val chat = well.chat
@@ -197,15 +197,14 @@ fun SessionPage(
                 backdrop,
                 scrolled = onTop,
                 navigation = {
-                    if (onMenu != null)
-                        GlassIconButton(onClick = onMenu) {
-                            Icon(
-                                Solar.HamburgerMenuLinear,
-                                "Sessions",
-                                Modifier.size(24.dp),
-                                tint = colors.onSurface,
-                            )
-                        }
+                    GlassIconButton(onClick = onMenu) {
+                        Icon(
+                            Solar.PanelLeftLinear,
+                            "Sessions",
+                            Modifier.size(24.dp),
+                            tint = colors.onSurface,
+                        )
+                    }
                 },
                 actions = {
                     when {
@@ -217,6 +216,7 @@ fun SessionPage(
                                 Avatar(
                                     chat.path,
                                     size = GlassTopAppBarDefaults.ButtonSize - 6.dp,
+                                    ring = chat.fullness(),
                                 )
                             }
                     }
@@ -357,6 +357,12 @@ fun SessionPage(
             onDismiss = { sheet = null },
         )
     }
+}
+
+private fun Chat.fullness(): Float? {
+    val used = usage?.context ?: return null
+    val window = settings.context?.takeIf { it > 0 } ?: return null
+    return used.toFloat() / window
 }
 
 private fun Chat.status(): String =

@@ -5,6 +5,7 @@ import android.view.KeyboardShortcutInfo
 
 enum class Shortcut(val label: String, val keyCode: Int, val modifiers: Int = 0) {
     NewSession("New session", KeyEvent.KEYCODE_N, KeyEvent.META_CTRL_ON),
+    Sidebar("Toggle sidebar", KeyEvent.KEYCODE_B, KeyEvent.META_CTRL_ON),
     Stop("Stop", KeyEvent.KEYCODE_ESCAPE);
 
     val info

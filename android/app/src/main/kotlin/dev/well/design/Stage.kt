@@ -102,9 +102,11 @@ fun Menu(veil: () -> Float = { 0f }, menu: @Composable BoxScope.(backdrop: Backd
 
 // miuix draws sheets and menus in the window with the page, not in windows of their own, so a
 // keyboard's focus would wander out from them and stay behind when they go. While `shown`, this
-// takes it in onto the first thing, keeps it going round within, lets Escape dismiss, and then
-// gives it back to `opener`, what it was opened from. A touch, which takes focus off everything,
-// is let be. Shift+Tab from the first thing goes round to `last`, if it can be told.
+// holds it within, so keys come to them, Escape dismissing; from a keyboard, it takes it in onto
+// the
+// first thing, keeps it going round, and gives it back to `opener`, what it was opened from, after.
+// From a touch, it holds it on the whole, showing on nothing in it, till a key moves it in.
+// Shift+Tab from the first thing goes round to `last`, if it can be told.
 @Composable
 fun Modifier.modal(
     shown: Boolean,
@@ -123,7 +125,7 @@ fun Modifier.modal(
     var back by remember { mutableStateOf(false) }
     val holding = { held && input.inputMode == InputMode.Keyboard }
     LaunchedEffect(shown) {
-        if (shown && input.inputMode == InputMode.Keyboard) {
+        if (shown) {
             held = true
             // What it's drawn on comes in a frame or so after it's shown.
             repeat(10) {
@@ -131,18 +133,18 @@ fun Modifier.modal(
                 withFrameNanos {}
             }
             held = false
-        } else if (!shown && held) {
+        } else if (held) {
             held = false
-            opener?.requestFocus()
+            if (input.inputMode == InputMode.Keyboard) opener?.requestFocus()
         }
     }
     return focusRequester(self)
         .onFocusChanged {
-            if (!holding() || handing) return@onFocusChanged
+            if (!held || handing) return@onFocusChanged
             when {
                 // Focus on the whole, as when taken in or Shift+Tabbed back to, goes on to the
                 // first thing in it, in Tab's order.
-                it.isFocused ->
+                it.isFocused && holding() ->
                     scope.launch {
                         handing = true
                         if (back && last != null) last.requestFocus()

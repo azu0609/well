@@ -3,6 +3,7 @@ package dev.well.composer
 import android.view.KeyCharacterMap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.OutputTransformation
@@ -25,6 +28,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,15 +46,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -100,12 +108,13 @@ fun Composer(
     val currentSend by rememberUpdatedState(send)
     val submit: () -> Unit =
         remember(state) { { state.submit(state.field.text.toString().trim()) { currentSend(it) } } }
-    val mention = rememberMention(state, well, destination.host, destination.dir)
+    val offers = rememberOffers(state, well, destination.host, destination.dir)
     val brought = rememberBrought(state, destination)
+    val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     Column(modifier.padding(horizontal = 12.dp)) {
-        mention?.let { found ->
+        offers.shown?.let { found ->
             Suggestions(
-                found.offers.take(50).map { offer ->
+                found.map { offer ->
                     val directory = offer.endsWith('/')
                     val path = offer.trim('"').removeSuffix("/")
                     Suggestion(
@@ -114,16 +123,10 @@ fun Composer(
                         path.substringBeforeLast('/', "").ifEmpty { null },
                     )
                 },
+                offers.chosen.takeIf { keyboard },
                 Modifier.above(8.dp),
-            ) { index ->
-                if (state.field.text.toString() != found.text) return@Suggestions
-                val offer = found.offers[index]
-                val replacement = "@$offer" + if (offer.endsWith('/')) "" else " "
-                state.field.edit {
-                    replace(found.range.first, found.range.last + 1, replacement)
-                    selection = TextRange(found.range.first + replacement.length)
-                }
-            }
+                onPick = offers::take,
+            )
         }
         GlassFloatingToolbar(
             modifier = Modifier.fillMaxWidth(),
@@ -131,7 +134,7 @@ fun Composer(
             shape = remember { GlassShape(Bar / 2, smoothing = 0f) },
             outSidePadding = PaddingValues(0.dp),
         ) {
-            Prompt(state, well, destination, brought, stopping, onStop, submit)
+            Prompt(state, well, destination, brought, offers, stopping, onStop, submit)
         }
     }
 }
@@ -156,6 +159,7 @@ private fun Prompt(
     well: Well,
     destination: Destination,
     brought: Map<String, Brought>,
+    offers: Offers,
     stopping: Boolean,
     onStop: () -> Unit,
     onSubmit: () -> Unit,
@@ -191,6 +195,7 @@ private fun Prompt(
                     modifier =
                         Modifier.focusRequester(focus)
                             .onFocusChanged { focused = it.isFocused }
+                            .then(offers.keys)
                             .keys(focusManager) { if (!busy) onSubmit() },
                     outputTransformation =
                         remember(brought, previews) { coloring(brought, previews) },
@@ -246,26 +251,34 @@ private fun Prompt(
 
 // From a keyboard, Enter sends, as a chat's does, and Shift+Enter breaks the line; Tab moves on, as
 // it can't from a field of many lines otherwise. An on-screen keyboard's Enter, which may come as a
-// key too, still breaks the line.
-private fun Modifier.keys(focus: FocusManager, onSend: () -> Unit) = onPreviewKeyEvent { event ->
-    val down = event.type == KeyEventType.KeyDown
-    when {
-        event.key == Key.Tab -> {
-            if (down)
-                focus.moveFocus(
-                    if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next
-                )
-            true
+// key too, still breaks the line. Arrows past the ends of the text stay in it, not moving focus.
+private fun Modifier.keys(focus: FocusManager, onSend: () -> Unit) =
+    onPreviewKeyEvent { event ->
+            val down = event.type == KeyEventType.KeyDown
+            when {
+                event.key == Key.Tab -> {
+                    if (down)
+                        focus.moveFocus(
+                            if (event.isShiftPressed) FocusDirection.Previous
+                            else FocusDirection.Next
+                        )
+                    true
+                }
+                event.key in Enters && !event.isShiftPressed && !event.isVirtual -> {
+                    if (down) onSend()
+                    true
+                }
+                else -> false
+            }
         }
-        event.key in setOf(Key.Enter, Key.NumPadEnter) &&
-            !event.isShiftPressed &&
-            event.nativeKeyEvent.deviceId != KeyCharacterMap.VIRTUAL_KEYBOARD -> {
-            if (down) onSend()
-            true
-        }
-        else -> false
-    }
-}
+        .onKeyEvent { it.key in Arrows }
+
+private val Enters = setOf(Key.Enter, Key.NumPadEnter)
+private val Arrows =
+    setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
+
+private val KeyEvent.isVirtual
+    get() = nativeKeyEvent.deviceId == KeyCharacterMap.VIRTUAL_KEYBOARD
 
 private val Bar = 56.dp
 private val Edge = 8.dp
@@ -390,12 +403,16 @@ private fun RoundAction(
 
 private class Suggestion(val icon: ImageVector, val title: String, val detail: String?)
 
+// `chosen`, if shown, is kept in view.
 @Composable
 private fun Suggestions(
     items: List<Suggestion>,
+    chosen: Int?,
     modifier: Modifier = Modifier,
     onPick: (Int) -> Unit,
 ) {
+    val view = remember { BringIntoViewRequester() }
+    LaunchedEffect(chosen) { if (chosen != null) view.bringIntoView() }
     Card(cornerRadius = 20.dp, modifier = modifier) {
         Column(
             Modifier.heightIn(max = 236.dp)
@@ -405,6 +422,12 @@ private fun Suggestions(
             items.forEachIndexed { index, item ->
                 Row(
                     Modifier.fillMaxWidth()
+                        .then(
+                            if (index == chosen)
+                                Modifier.bringIntoViewRequester(view)
+                                    .background(MiuixTheme.colorScheme.surfaceContainerHighest)
+                            else Modifier
+                        )
                         .clickable { onPick(index) }
                         .padding(horizontal = 16.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -441,37 +464,86 @@ private fun Suggestions(
 
 private class Mentioned(val text: String, val range: IntRange, val offers: List<String>)
 
+// What's offered for the mention being typed, as well-tui offers it: the arrow starts on the first
+// offer and stays there, unless Up or Down moves it, when it follows the offer it's on. Tab or
+// Enter
+// takes it, and Esc hides them all till the mention's asked about again.
+@Stable
+private class Offers(private val state: ComposerState) {
+    private var mention by mutableStateOf<Mentioned?>(null)
+    private var hidden by mutableStateOf<Mentioned?>(null)
+    private var picked by mutableStateOf<String?>(null)
+
+    val shown: List<String>?
+        get() = mention?.takeIf { it !== hidden }?.offers?.take(50)
+
+    val chosen: Int
+        get() = shown?.indexOf(picked)?.coerceAtLeast(0) ?: 0
+
+    // None lets go of the offer the arrow was moved to.
+    fun show(found: Mentioned?) {
+        if (found == null) picked = null
+        mention = found
+    }
+
+    fun take(index: Int) {
+        val found = mention ?: return
+        if (state.field.text.toString() != found.text) return
+        val offer = found.offers[index]
+        val replacement = "@$offer" + if (offer.endsWith('/')) "" else " "
+        state.field.edit {
+            replace(found.range.first, found.range.last + 1, replacement)
+            selection = TextRange(found.range.first + replacement.length)
+        }
+    }
+
+    val keys = Modifier.onPreviewKeyEvent { event ->
+        val offers = shown
+        if (offers == null || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+        when (event.key) {
+            Key.DirectionUp,
+            Key.DirectionDown -> {
+                val next = (chosen + if (event.key == Key.DirectionUp) -1 else 1).mod(offers.size)
+                picked = offers[next].takeIf { next > 0 }
+            }
+            Key.Tab -> take(chosen)
+            in Enters if !event.isShiftPressed && !event.isVirtual -> take(chosen)
+            Key.Escape -> hidden = mention
+            else -> return@onPreviewKeyEvent false
+        }
+        true
+    }
+}
+
 // well-serve completes mentions, so each edit asks it again; a newer edit drops the older ask.
 // Why one can't be completed is said once for each mention typed.
 @Composable
-private fun rememberMention(state: ComposerState, well: Well, host: Host, dir: String): Mentioned? {
-    var found by remember(host, dir) { mutableStateOf<Mentioned?>(null) }
-    LaunchedEffect(state, host, dir) {
+private fun rememberOffers(state: ComposerState, well: Well, host: Host, dir: String): Offers {
+    val offers = remember(state, host, dir) { Offers(state) }
+    LaunchedEffect(offers) {
         var told: Int? = null
         snapshotFlow { state.field.text.toString() to state.field.selection }
             .collectLatest { (text, selection) ->
                 val range = typing(text, selection.start).takeIf { selection.collapsed }
-                if (range == null) {
-                    found = null
-                    return@collectLatest
-                }
+                if (range == null) return@collectLatest offers.show(null)
                 delay(120)
-                found =
+                offers.show(
                     try {
-                        val offers =
+                        val found =
                             host.server.mentions(
                                 dir,
                                 text.substring(range.first + 1, range.last + 1),
                             )
-                        offers.takeIf { it.isNotEmpty() }?.let { Mentioned(text, range, it) }
+                        found.takeIf { it.isNotEmpty() }?.let { Mentioned(text, range, it) }
                     } catch (e: WellException) {
                         if (told != range.first) well.toast(e.message)
                         told = range.first
                         null
                     }
+                )
             }
     }
-    return found
+    return offers
 }
 
 // Floats what it holds above where it sits, taking up no room, so the conversation stays put.

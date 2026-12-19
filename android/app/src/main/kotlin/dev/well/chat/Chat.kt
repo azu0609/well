@@ -57,7 +57,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
@@ -166,7 +165,7 @@ fun SessionPage(
     val fling = ScrollableDefaults.flingBehavior()
     val decay = rememberSplineBasedDecay<Float>()
     val plunge = with(LocalDensity.current) { 4000.dp.toPx() }
-    var sheet by remember { mutableStateOf<String?>(null) }
+    var sheet by remember(chat ?: draft) { mutableStateOf<String?>(null) }
     // What opened the sheet shown: the avatar of a session, or a draft's directory.
     val opener = remember { FocusRequester() }
     val onTop by remember(feed) { derivedStateOf { feed.list.canScrollBackward } }
@@ -576,7 +575,7 @@ private fun Messages(
             state = list,
             overscrollEffect = feed.overscroll,
             modifier =
-                Modifier.fillMaxSize().nestedScroll(pull).graphicsLayer {
+                Modifier.fillMaxSize().then(pull.modifier).graphicsLayer {
                     val gone = (pull.flight / pull.travel).coerceIn(0f, 1f)
                     translationY = -(pull.offset + pull.flight)
                     alpha = 1f - gone

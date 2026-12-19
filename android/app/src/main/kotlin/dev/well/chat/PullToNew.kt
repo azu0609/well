@@ -29,6 +29,11 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
@@ -56,6 +61,7 @@ class PullToNew(
 
     private var settling: Job? = null
     private var released = false
+    private var touching = false
 
     var armed by mutableStateOf(false)
         private set
@@ -76,7 +82,7 @@ class PullToNew(
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (released || source != NestedScrollSource.UserInput) return Offset.Zero
+        if (released || !touching || source != NestedScrollSource.UserInput) return Offset.Zero
         if (drag <= 0f || available.y <= 0f) return Offset.Zero
         settling?.cancel()
         val used = minOf(available.y, drag)
@@ -89,7 +95,7 @@ class PullToNew(
         available: Offset,
         source: NestedScrollSource,
     ): Offset {
-        if (released || source != NestedScrollSource.UserInput || available.y >= 0f) {
+        if (released || !touching || source != NestedScrollSource.UserInput || available.y >= 0f) {
             return Offset.Zero
         }
         settling?.cancel()
@@ -117,7 +123,24 @@ class PullToNew(
         }
         return available
     }
+
+    // Only a finger pulls: a wheel's or a touchpad's scroll ends with no fling to let go with, and
+    // a mouse is a pointer all the same.
+    val modifier =
+        Modifier.pointerInput(this) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        touching =
+                            event.type in Dragged &&
+                                event.changes.none { it.type == PointerType.Mouse }
+                    }
+                }
+            }
+            .nestedScroll(this)
 }
+
+private val Dragged = setOf(PointerEventType.Press, PointerEventType.Move, PointerEventType.Release)
 
 @Composable
 fun PullIndicator(pull: PullToNew, modifier: Modifier = Modifier) {

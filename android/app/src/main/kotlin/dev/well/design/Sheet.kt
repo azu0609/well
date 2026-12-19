@@ -90,7 +90,7 @@ fun Sheet(
     bottomAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Sheet(show, title, opener, onDismiss, null, bottomAction) { viewport ->
+    Sheet(show, { SheetTitle(title) }, opener, onDismiss, null, bottomAction) { viewport ->
         Page(viewport, content = content)
     }
 }
@@ -102,12 +102,13 @@ fun Sheet(
 @Composable
 fun Sheet(
     show: Boolean,
-    title: String,
+    title: @Composable () -> Unit,
     opener: FocusRequester?,
     onDismiss: () -> Unit,
     onBack: (() -> Unit)?,
     bottomAction: (@Composable () -> Unit)? = null,
     onDismissFinished: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
     body: @Composable SheetBody.(viewport: Modifier) -> Unit,
 ) {
     val sheet = remember { SheetBody() }
@@ -115,7 +116,7 @@ fun Sheet(
     val head = remember { FocusRequester() }
     GlassBottomSheet(
         show = show,
-        modifier = Modifier.modal(show, opener, last = head, onDismiss = onDismiss),
+        modifier = modifier.modal(show, opener, last = head, onDismiss = onDismiss),
         backdrop = StageBackdrop,
         insideMargin = DpSize(0.dp, 0.dp),
         progressiveBlur = true,
@@ -225,7 +226,7 @@ private val Push =
 // Given as the start action, as that's the only way in, filling the row the title would.
 @Composable
 private fun Header(
-    title: String,
+    title: @Composable () -> Unit,
     head: FocusRequester,
     onBack: (() -> Unit)?,
     onClose: () -> Unit,
@@ -247,9 +248,14 @@ private fun Header(
             }
         }
         Box(Modifier.padding(horizontal = 12.dp + GlassBottomSheetDefaults.ButtonSize + 8.dp)) {
-            Heading(title, size = MiuixTheme.textStyles.title4.fontSize)
+            title()
         }
     }
+}
+
+@Composable
+fun SheetTitle(title: String, modifier: Modifier = Modifier) {
+    Box(modifier) { Heading(title, size = MiuixTheme.textStyles.title4.fontSize) }
 }
 
 // What's brought into view in a page, as by focus, is brought between the header and foot over it,

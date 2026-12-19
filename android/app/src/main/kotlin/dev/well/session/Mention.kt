@@ -1,9 +1,5 @@
 package dev.well.session
 
-// well(5) MENTIONS: @ at the start of a word, then a path up to the next whitespace, or a path in
-// double quotes, where \" and \\ stand for " and \.
-
-// Each word of `text`, a quoted mention running to its closing quote whatever it holds.
 fun words(text: String): List<IntRange> {
     val words = mutableListOf<IntRange>()
     var i = 0
@@ -31,7 +27,6 @@ fun words(text: String): List<IntRange> {
     return words
 }
 
-// The path `word` mentions, if it is a whole mention.
 fun mentioned(word: String): String? {
     val path = word.removePrefix("@").takeIf { it != word } ?: return null
     if (!path.startsWith('"')) return path.ifEmpty { null }
@@ -52,7 +47,6 @@ fun mention(path: String): String =
     if (path.none { it.isWhitespace() || it == '"' || it == '\\' }) "@$path"
     else "@\"" + path.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-// The mention being typed, from its @ to `cursor`.
 fun typing(text: String, cursor: Int): IntRange? =
     words(text.substring(0, cursor)).lastOrNull()?.takeIf {
         it.last + 1 == cursor && text[it.first] == '@'

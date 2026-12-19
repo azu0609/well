@@ -92,7 +92,6 @@ import top.yukonga.miuix.kmp.glass.GlassFloatingToolbar
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-// `send` delivers a message to `destination`; it fails with a WellException to put it back.
 @Composable
 fun Composer(
     state: ComposerState,
@@ -151,7 +150,6 @@ private fun rememberRequestedFocus(state: ComposerState): FocusRequester {
     return focus
 }
 
-// A line to tap into or hold to dictate over, which opens into the editor once typed into.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Prompt(
@@ -249,9 +247,8 @@ private fun Prompt(
     }
 }
 
-// From a keyboard, Enter sends, as a chat's does, and Shift+Enter breaks the line; Tab moves on, as
-// it can't from a field of many lines otherwise. An on-screen keyboard's Enter, which may come as a
-// key too, still breaks the line. Arrows past the ends of the text stay in it, not moving focus.
+// Physical Enter sends and Shift+Enter breaks the line; on-screen Enter breaks the line; Tab moves
+// focus out; arrow keys stay in the field.
 private fun Modifier.keys(focus: FocusManager, onSend: () -> Unit) =
     onPreviewKeyEvent { event ->
             val down = event.type == KeyEventType.KeyDown
@@ -286,8 +283,6 @@ private val Inset = 18.dp
 private val Top = 16.dp
 private val Tools = 52.dp
 
-// Folds `field` centered between the tools on one line at 0, and opens it above them at 1; `hold`
-// covers the line between the tools.
 @Composable
 private fun Unfolding(
     progress: () -> Float,
@@ -403,7 +398,6 @@ private fun RoundAction(
 
 private class Suggestion(val icon: ImageVector, val title: String, val detail: String?)
 
-// `chosen`, if shown, is kept in view.
 @Composable
 private fun Suggestions(
     items: List<Suggestion>,
@@ -464,10 +458,6 @@ private fun Suggestions(
 
 private class Mentioned(val text: String, val range: IntRange, val offers: List<String>)
 
-// What's offered for the mention being typed, as well-tui offers it: the arrow starts on the first
-// offer and stays there, unless Up or Down moves it, when it follows the offer it's on. Tab or
-// Enter
-// takes it, and Esc hides them all till the mention's asked about again.
 @Stable
 private class Offers(private val state: ComposerState) {
     private var mention by mutableStateOf<Mentioned?>(null)
@@ -480,7 +470,6 @@ private class Offers(private val state: ComposerState) {
     val chosen: Int
         get() = shown?.indexOf(picked)?.coerceAtLeast(0) ?: 0
 
-    // None lets go of the offer the arrow was moved to.
     fun show(found: Mentioned?) {
         if (found == null) picked = null
         mention = found
@@ -515,8 +504,6 @@ private class Offers(private val state: ComposerState) {
     }
 }
 
-// well-serve completes mentions, so each edit asks it again; a newer edit drops the older ask.
-// Why one can't be completed is said once for each mention typed.
 @Composable
 private fun rememberOffers(state: ComposerState, well: Well, host: Host, dir: String): Offers {
     val offers = remember(state, host, dir) { Offers(state) }
@@ -546,7 +533,6 @@ private fun rememberOffers(state: ComposerState, well: Well, host: Host, dir: St
     return offers
 }
 
-// Floats what it holds above where it sits, taking up no room, so the conversation stays put.
 internal fun Modifier.above(gap: Dp) = layout { measurable, constraints ->
     val placeable =
         measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))

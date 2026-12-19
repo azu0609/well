@@ -58,13 +58,10 @@ private const val Wash = 0.5f
 
 private val LocalStage = staticCompositionLocalOf<Stage?> { null }
 
-// What sheets and menus blur, wherever they're raised from: the whole window, as they cover it.
 internal val StageBackdrop: Backdrop?
     @Composable get() = LocalStage.current?.backdrop
 
-// The window, under all that floats over it. miuix's glass menus take outside taps only within the
-// Box they're in, so all are drawn here, over everything; its sheets are drawn over everything
-// anyway, by the outermost Scaffold.
+// miuix's glass menus take outside taps only within their own Box, so all menus render here.
 @Composable
 fun Stage(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val backdrop = rememberLayerBackdrop()
@@ -82,8 +79,6 @@ fun Stage(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     }
 }
 
-// Shows `menu` over the stage for as long as this is composed, blurring and washing out the window
-// under it by `veil`.
 @Composable
 fun Menu(veil: () -> Float = { 0f }, menu: @Composable BoxScope.(backdrop: Backdrop?) -> Unit) {
     val stage = LocalStage.current ?: return
@@ -100,13 +95,8 @@ fun Menu(veil: () -> Float = { 0f }, menu: @Composable BoxScope.(backdrop: Backd
     }
 }
 
-// miuix draws sheets and menus in the window with the page, not in windows of their own, so a
-// keyboard's focus would wander out from them and stay behind when they go. While `shown`, this
-// holds it within, so keys come to them, Escape dismissing; from a keyboard, it takes it in onto
-// the
-// first thing, keeps it going round, and gives it back to `opener`, what it was opened from, after.
-// From a touch, it holds it on the whole, showing on nothing in it, till a key moves it in.
-// Shift+Tab from the first thing goes round to `last`, if it can be told.
+// miuix draws sheets in the same window, so trap keyboard focus inside while shown and give it back
+// to `opener` afterward. On touch, focus stays on the container until a key moves it in.
 @Composable
 fun Modifier.modal(
     shown: Boolean,
@@ -118,8 +108,6 @@ fun Modifier.modal(
     val focus = LocalFocusManager.current
     val input = LocalInputModeManager.current
     val scope = rememberCoroutineScope()
-    // Both read as focus moves, not as composed: it lets go before giving focus back, and doesn't
-    // pull focus back in while handing it on, which, with nothing in it to take it, clears it.
     var held by remember { mutableStateOf(false) }
     var handing by remember { mutableStateOf(false) }
     var back by remember { mutableStateOf(false) }
@@ -127,7 +115,7 @@ fun Modifier.modal(
     LaunchedEffect(shown) {
         if (shown) {
             held = true
-            // What it's drawn on comes in a frame or so after it's shown.
+            // The focus target may not exist until a frame after shown.
             repeat(10) {
                 if (self.requestFocus(FocusDirection.Enter)) return@LaunchedEffect
                 withFrameNanos {}
@@ -142,8 +130,6 @@ fun Modifier.modal(
         .onFocusChanged {
             if (!held || handing) return@onFocusChanged
             when {
-                // Focus on the whole, as when taken in or Shift+Tabbed back to, goes on to the
-                // first thing in it, in Tab's order.
                 it.isFocused && holding() ->
                     scope.launch {
                         handing = true
@@ -152,12 +138,9 @@ fun Modifier.modal(
                         handing = false
                         back = false
                     }
-                // As when what had it goes, as a page of a sheet does, clearing focus as it does.
                 !it.hasFocus -> scope.launch { self.requestFocus(FocusDirection.Enter) }
             }
         }
-        // Moves out are held back, Tab's coming round to the start; a clear, as of what a covered
-        // page had, is let be.
         .focusProperties {
             onExit = {
                 if (holding() && requestedFocusDirection != FocusDirection.Exit) {
@@ -170,7 +153,7 @@ fun Modifier.modal(
             if (it.key == Key.Tab && it.type == KeyEventType.KeyDown) back = it.isShiftPressed
             false
         }
-        // Compose takes Escape to clear focus, which is held, so it never comes back as Back.
+        // Compose consumes Escape as clear-focus, so handle it here before it becomes Back.
         .onKeyEvent {
             (it.key == Key.Escape).also { escape ->
                 if (escape && it.type == KeyEventType.KeyDown) onDismiss()

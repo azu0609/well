@@ -67,8 +67,6 @@ import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-// Where a new session goes: any directory on `host`, gone into a level at a time from `start`, or
-// typed, as into Nautilus's location bar, by typing or tapping the title.
 @Composable
 fun DirectoryPicker(
     show: Boolean,
@@ -79,11 +77,9 @@ fun DirectoryPicker(
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // Kept till the sheet's out of sight, so it doesn't change on its way out.
     var closed by remember { mutableIntStateOf(0) }
     var stack by remember(closed, start) { mutableStateOf(down(start)) }
     val at = (stack.last() as Dir).path
-    // What's in each directory, and in its parent, for going back to it to show that.
     val listed = remember(closed, host) { mutableStateMapOf<String, List<String>>() }
     LaunchedEffect(show, at, listed) {
         if (!show) return@LaunchedEffect
@@ -113,7 +109,6 @@ fun DirectoryPicker(
         stack = down(into)
         typed = null
     }
-    // Tab completes as far as all that's offered goes alike.
     fun complete(field: TextFieldState): Boolean {
         val path = rooted(field.text.toString(), at)
         val common = offered?.reduceOrNull(String::commonPrefixWith) ?: return false
@@ -153,8 +148,6 @@ fun DirectoryPicker(
             }
         },
         onDismissFinished = { closed++ },
-        // Typing what nothing else takes types a path: from the root or home, as Nautilus does
-        // for / and ~, or else on from where it's at.
         modifier =
             Modifier.onPreviewKeyEvent { event ->
                     (typed != null && event.key == Key.Escape).also { escape ->
@@ -178,8 +171,7 @@ fun DirectoryPicker(
                 },
     ) { viewport ->
         if (typed != null) Page(viewport) { Entries(offered, ::go) }
-        // A fresh stack gets fresh pages: miuix-nav clears the window's focus when a stack's top
-        // changes, which would take it from whatever has it once the sheet's gone.
+        // Fresh key per stack: miuix-nav clears the window's focus when the stack top changes.
         else
             key(stack) {
                 Pages(stack, viewport) {
@@ -193,7 +185,6 @@ fun DirectoryPicker(
     }
 }
 
-// A path typed where the title was, gone to with Enter or the keyboard's Go.
 @Composable
 private fun PathField(
     field: TextFieldState,
@@ -230,7 +221,6 @@ private fun PathField(
     )
 }
 
-// What `typed` could go on to, a moment after it's typed.
 @Composable
 private fun rememberOffered(host: Host, typed: TextFieldState?, at: String): List<String>? {
     var offered by remember(typed) { mutableStateOf<List<String>?>(null) }
@@ -250,7 +240,6 @@ private fun rememberOffered(host: Host, typed: TextFieldState?, at: String): Lis
     return offered
 }
 
-// What's typed, as a path from the root or home, which mentions complete from, else from `at`.
 private fun rooted(typed: String, at: String): String =
     when {
         typed == "~" -> "~/"
@@ -258,7 +247,6 @@ private fun rooted(typed: String, at: String): String =
         else -> at + typed
     }
 
-// The character a key types, if it types one by itself.
 private val KeyEvent.typed: Char?
     get() =
         utf16CodePoint
@@ -272,7 +260,6 @@ private val KeyEvent.typed: Char?
             }
             ?.toChar()
 
-// The way down to `dir`, for going back up past it too.
 private fun down(dir: String) =
     navBackStackOf(
         *generateSequence(dir.trimEnd('/') + "/", ::up)
@@ -323,11 +310,9 @@ private fun EntryIcon(icon: ImageVector) {
     Icon(icon, null, Modifier.size(24.dp), tint = MiuixTheme.colorScheme.primary)
 }
 
-// The directory above `dir`, but for the roots mentions start from.
 private fun up(dir: String): String? =
     dir.takeUnless { it == "/" || it == "~/" }?.let { parentOf(it).trimEnd('/') + "/" }
 
-// Paths with whitespace, " or \ in them come quoted, a directory's quote left open for more typing.
 private fun unquoted(offer: String): String {
     if (!offer.startsWith('"')) return offer
     val path = StringBuilder()

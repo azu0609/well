@@ -28,11 +28,9 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-// Clears a glass button on either side.
 private val HeadingInset =
     GlassTopAppBarDefaults.HorizontalPadding + GlassTopAppBarDefaults.ButtonSize + 8.dp
 
-// miuix's glass bar, with a `heading` of any kind laid where its title, a string, would be.
 @Composable
 fun TopBar(
     backdrop: Backdrop,

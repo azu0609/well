@@ -15,20 +15,16 @@ import top.yukonga.miuix.kmp.theme.ThemeController
 
 val Mono = FontFamily.Monospace
 
-// How wide lines run on wide windows, centered in them.
 val Readable = 720.dp
 
 fun Modifier.readable() = fillMaxWidth().wrapContentWidth().width(Readable)
 
-// Colors follow the wallpaper.
 @Composable
 fun WellTheme(content: @Composable () -> Unit) {
     val controller = remember { ThemeController(ColorSchemeMode.MonetSystem) }
     MiuixTheme(controller = controller, content = content)
 }
 
-// well(5) colors sessions red, green, yellow, blue, magenta or cyan; these are a chat app's
-// versions of them.
 private val Hues =
     listOf(
         Color(0xFFE17076),

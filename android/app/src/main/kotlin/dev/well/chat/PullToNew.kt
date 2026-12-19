@@ -124,8 +124,7 @@ class PullToNew(
         return available
     }
 
-    // Only a finger pulls: a wheel's or a touchpad's scroll ends with no fling to let go with, and
-    // a mouse is a pointer all the same.
+    // Only a finger pulls: wheel, touchpad and mouse have no fling to release the pull with.
     val modifier =
         Modifier.pointerInput(this) {
                 awaitPointerEventScope {

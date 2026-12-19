@@ -11,21 +11,17 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withTimeoutOrNull
 
-// The platform's speech recognizer. It must be driven from the main thread.
 class Dictation(private val context: Context, private val permit: suspend () -> Boolean) {
-    // Loudness, 0 to 1.
     val level = MutableStateFlow(0f)
     val partial = MutableStateFlow("")
 
     private var recognizer: SpeechRecognizer? = null
     private var result: CompletableDeferred<String>? = null
 
-    // False when the device cannot listen, or may not.
     suspend fun start(): Boolean {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             throw WellException("This device has no speech recognition to dictate with")
         }
-        // Asking interrupts the hold; the next one dictates.
         if (!permit()) return false
         reset()
         val heard = CompletableDeferred<String>().also { result = it }
@@ -44,7 +40,6 @@ class Dictation(private val context: Context, private val permit: suspend () -> 
         return true
     }
 
-    // Throws a WellException when the recognizer failed rather than heard nothing.
     suspend fun finish(): String {
         val recognizer = recognizer ?: return ""
         recognizer.stopListening()

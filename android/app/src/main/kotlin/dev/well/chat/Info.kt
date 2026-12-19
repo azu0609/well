@@ -34,7 +34,6 @@ import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-// What well-tui's status line says of a session, and what its aliases do with it.
 @Composable
 fun InfoSheet(
     show: Boolean,
@@ -101,8 +100,6 @@ fun InfoSheet(
     }
 }
 
-// well-tree's tree: each message and reply of this session and of the sessions beside it that
-// share its first message.
 @Composable
 fun TreeSheet(
     show: Boolean,
@@ -229,19 +226,15 @@ private fun branches(nodes: List<Node>, session: String): List<Branch> {
     return rows
 }
 
-// Where a move leads: the session at `path`, or with none a new one in `dir`, with `text` typed.
 class Move(val host: Host, val path: String?, val dir: String, val text: String = "")
 
-// The session that ends at `node`, or else a copy of one up to it.
 private suspend fun Host.reach(node: Node): String =
     node.tips.firstOrNull() ?: server.fork(node.files.first(), node.end)
 
-// well-tree's moves: to just before a message, with it typed to send again, or on from a reply.
 suspend fun Host.move(node: Node, nodes: List<Node>, dir: String): Move =
     if (!node.user) Move(this, reach(node), dir)
     else Move(this, node.parent?.let { reach(nodes[it]) }, dir, node.text)
 
-// The move from the step of this session that ends at `end`.
 suspend fun Host.move(session: String, end: Long, dir: String): Move {
     val nodes = server.tree(session)
     val node =

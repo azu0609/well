@@ -38,8 +38,6 @@ data class Summary(
     val last: String? = null,
 )
 
-// A file a message mentions, and what it brings of it: an image, a sound, or text, of which
-// `head` is the first lines.
 @Serializable
 data class Brought(
     val path: String,
@@ -79,7 +77,6 @@ enum class Stream {
 
 @Serializable data class Live(val kind: Stream, val id: String, val text: String)
 
-// An inbox entry: a message, with the session it is from if any, or a well.set or well.seen line.
 @Serializable
 data class Queued(
     val name: String,
@@ -88,7 +85,6 @@ data class Queued(
     val line: JsonObject? = null,
 )
 
-// What well-serve(8) streams of a session.
 sealed interface Event {
     data object Reset : Event
 
@@ -101,7 +97,6 @@ sealed interface Event {
     class Running(val running: Boolean) : Event
 }
 
-// What well-serve(8) streams of the session list: all of it first, then each change.
 sealed interface Listed {
     class All(val sessions: List<Summary>) : Listed
 
@@ -110,7 +105,6 @@ sealed interface Listed {
     class Gone(val path: String) : Listed
 }
 
-// Zero `status` is a connection that failed, rather than a request well-serve refused.
 class WellException(message: String, val status: Int = 0) : Exception(message)
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -123,14 +117,11 @@ private fun query(value: String): String = URLEncoder.encode(value, "UTF-8")
 private fun at(session: String): String =
     "/session" + session.split('/').joinToString("/") { query(it).replace("+", "%20") }
 
-// well-serve(8), wherever it listens.
 class Server(address: String) {
     private val base = address.trim().trimEnd('/').let { if ("://" in it) it else "http://$it" }
 
-    // The session list as it changes; it ends only by failing.
     fun sessions(): Flow<Listed> = stream("/sessions", 0) { name, _, data -> listed(name, data) }
 
-    // A new session in `dir`, named after `text`, which it does not send.
     suspend fun begin(dir: String, text: String): String =
         call("POST", "/sessions?dir=${query(dir)}", text.encodeToByteArray())
 
@@ -139,7 +130,6 @@ class Server(address: String) {
             it.isNotEmpty()
         }
 
-    // What `text` would bring along, sent to `session`, or to a session in `dir` yet to be.
     suspend fun brought(dir: String, session: String?, text: String): List<Brought> {
         val of = session?.let { "&session=${query(it)}" }.orEmpty()
         return ndjson(call("POST", "/mentions?dir=${query(dir)}$of", text.encodeToByteArray()))
@@ -153,11 +143,9 @@ class Server(address: String) {
     suspend fun send(session: String, text: String) =
         deliver(session, text, "text/plain; charset=utf-8")
 
-    // A well.set or well.seen line.
     suspend fun append(session: String, line: JsonObject) =
         deliver(session, line.toString(), "application/json")
 
-    // False when a runner took it first.
     suspend fun recall(session: String, name: String): Boolean =
         try {
             call("DELETE", "${at(session)}/inbox/${query(name)}")
@@ -167,7 +155,6 @@ class Server(address: String) {
             false
         }
 
-    // Returns once the runner is gone, if there was one.
     suspend fun stop(session: String) {
         try {
             call("POST", "${at(session)}/stop")
@@ -181,7 +168,6 @@ class Server(address: String) {
     suspend fun fork(session: String, end: Long): String =
         call("POST", "${at(session)}/fork?end=$end")
 
-    // The session from byte `from` of its file on; it ends only by failing.
     fun follow(session: String, from: Long): Flow<Event> = stream(at(session), from, ::event)
 
     private fun <T : Any> stream(
@@ -213,7 +199,6 @@ class Server(address: String) {
         }
     }
 
-    // Repeated while the network fails, under one id, so it is delivered once.
     private suspend fun deliver(session: String, body: String, type: String) {
         val path = "${at(session)}/inbox?id=${UUID.randomUUID()}"
         repeat(3) { attempt ->

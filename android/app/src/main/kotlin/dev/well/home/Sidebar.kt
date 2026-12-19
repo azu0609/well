@@ -115,7 +115,6 @@ private enum class Page(val icon: ImageVector, val label: String, val keep: (Sum
 
 private fun ready(session: Summary) = session.unread && !session.running
 
-// A session as the sidebar lists it, `depth` deep among its parent's children.
 private class Line(val host: Host, val session: Summary, val depth: Int)
 
 private val List<Line>.newest
@@ -139,7 +138,6 @@ fun Sidebar(
     var head by remember { mutableIntStateOf(0) }
     var bar by remember { mutableIntStateOf(0) }
     val position = pager::position
-    // How far the carousel has gone up with the lists, eased between them mid-swipe.
     val raised = {
         val from = position().toInt()
         val to = (from + 1).coerceAtMost(lists.lastIndex)
@@ -155,8 +153,7 @@ fun Sidebar(
                 .layerBackdrop(backdrop)
                 .background(MiuixTheme.colorScheme.surface)
         ) {
-            // Placed before the lists, for Tab to come to it first, as it's above them; drawn over
-            // them, as they scroll under it.
+            // Declared before the lists so Tab reaches it first; zIndex keeps it drawn on top.
             Carousel(
                 pager,
                 hosts.sumOf { it.sessions.orEmpty().count(::ready) },
@@ -268,7 +265,6 @@ fun Sidebar(
                 }
             }
         }
-        // As the glass top bar has it, once there's something under it.
         val surface = MiuixTheme.colorScheme.surface
         val shade = remember(surface) { GlassTopAppBarDefaults.bandBrush(surface) }
         val band by
@@ -315,8 +311,6 @@ private fun LazyListState.raised(head: Int) =
 
 private fun PagerState.position() = currentPage + currentPageOffsetFraction
 
-// A smaller view of `pager`; `unread` is how many sessions are done
-// and unread, shown on the Unread page.
 @Composable
 private fun Carousel(pager: PagerState, unread: Int, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
@@ -336,7 +330,6 @@ private fun Carousel(pager: PagerState, unread: Int, modifier: Modifier = Modifi
         Page.entries.forEachIndexed { index, shown ->
             val near = { (1f - (pager.position() - index).absoluteValue).coerceIn(0f, 1f) }
             val interaction = remember { MutableInteractionSource() }
-            // A tap shows in the carousel turning; a keyboard's focus, in the circle filling.
             val focused by interaction.collectIsFocusedAsState()
             Box(
                 Modifier.offset {
@@ -385,7 +378,6 @@ private fun Carousel(pager: PagerState, unread: Int, modifier: Modifier = Modifi
     }
 }
 
-// The trees of sessions whose newest changed in one `period`; only the latest are open at first.
 private class Section(val period: String, val lines: List<Line>) {
     val recent = day(lines.newest).isAfter(LocalDate.now().minusDays(2))
 }
@@ -427,9 +419,6 @@ private fun SectionHeader(
     }
 }
 
-// Each session with its children beneath it, a tree to each that has no parent listed. A child is
-// a session in the directory named after another, as well(5) has it; one whose parent isn't
-// listed, as when filtered out, stands on its own.
 private fun trees(host: Host, sessions: List<Summary>): List<List<Line>> {
     val listed = sessions.mapTo(HashSet()) { it.path }
     fun parent(session: Summary): String? {

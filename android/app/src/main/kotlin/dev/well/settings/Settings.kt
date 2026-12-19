@@ -42,7 +42,6 @@ import top.yukonga.miuix.kmp.theme.LocalDismissState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 
-// What a host editor is open on: a host, or none for a new one.
 private class Editing(val host: Host?)
 
 @Composable

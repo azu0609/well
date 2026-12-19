@@ -15,7 +15,6 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.unit.dp
 
-// Drifts off to the right, blurring away, and back.
 @Composable
 internal fun Fleeting(visible: Boolean, content: @Composable () -> Unit) {
     AnimatedVisibility(

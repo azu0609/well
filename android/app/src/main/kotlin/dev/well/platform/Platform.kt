@@ -39,7 +39,7 @@ class Prefs(context: Context) {
     operator fun set(key: String, value: String?) = shared.edit { putString(key, value) }
 }
 
-// Launchers register while the activity is created, so this must be too.
+// Must be constructed with the activity: registerForActivityResult requires it during creation.
 class Platform(activity: ComponentActivity) {
     private val context: Context = activity.applicationContext
 
@@ -63,7 +63,7 @@ class Platform(activity: ComponentActivity) {
             .setPrimaryClip(ClipData.newPlainText("well", text))
     }
 
-    // Declaring the camera permission makes the camera app need it too.
+    // Declaring CAMERA also makes the camera app require the permission.
     suspend fun takePhoto(): Attachment? {
         if (!ask(Manifest.permission.CAMERA)) throw WellException("Taking a photo needs the camera")
         val file = File(File(context.cacheDir, "photos").apply { mkdirs() }, "photo.jpg")
@@ -80,7 +80,6 @@ class Platform(activity: ComponentActivity) {
     private suspend fun read(picked: List<Uri>): List<Attachment> =
         withContext(Dispatchers.IO) { picked.map { read(it, null) } }
 
-    // Scaled down to about `size` pixels on its shorter edge; null when it isn't an image.
     suspend fun decodeImage(data: ByteArray, size: Int): ImageBitmap? =
         withContext(Dispatchers.Default) {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -107,7 +106,6 @@ class Platform(activity: ComponentActivity) {
         return Attachment(name, bytes, image = type.startsWith("image/"))
     }
 
-    // Converted to the most widely readable format, no larger than a model looks at anyway.
     private fun toJpeg(uri: Uri): ByteArray {
         val bitmap =
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) {
@@ -129,7 +127,6 @@ class Platform(activity: ComponentActivity) {
     }
 }
 
-// Decoded at the largest power-of-two reduction that keeps `edge` pixels at `target` or more.
 private fun sampled(data: ByteArray, edge: Int, target: Int): Bitmap? {
     var sample = 1
     while (edge / (sample * 2) >= target) sample *= 2
@@ -137,7 +134,6 @@ private fun sampled(data: ByteArray, edge: Int, target: Int): Bitmap? {
     return BitmapFactory.decodeByteArray(data, 0, data.size, options)
 }
 
-// Something another activity is asked for, one answer at a time.
 private class Asking<I, O>(activity: ComponentActivity, contract: ActivityResultContract<I, O>) {
     private var answer: CompletableDeferred<O>? = null
     private val launcher = activity.registerForActivityResult(contract) { answer?.complete(it) }

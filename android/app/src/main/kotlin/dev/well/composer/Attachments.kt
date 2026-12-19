@@ -59,7 +59,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 val TileSize = 60.dp
 
-// A file the message brings, with every mention of it, and a picture of it if one was uploaded.
 class Tile(
     val brought: Brought,
     val preview: ImageBitmap?,
@@ -67,7 +66,6 @@ class Tile(
     val color: Color,
 )
 
-// Mentions are only tiled, and colored, once they bring something, and not while still typed.
 fun tiles(
     text: String,
     selection: TextRange,
@@ -98,8 +96,6 @@ fun tiles(
     }
 }
 
-// Each kind keeps to its own stretch of hues, and every next one lands as far from the rest as it
-// can.
 private fun hue(from: Float, span: Float, index: Int): Color {
     var n = index
     var step = 0.5f
@@ -112,7 +108,6 @@ private fun hue(from: Float, span: Float, index: Int): Color {
     return Color.hsv(from + span * at, 0.62f, 0.78f)
 }
 
-// Worked out from the text as it is drawn, which can be ahead of what was last composed.
 fun coloring(brought: Map<String, Brought>, previews: Map<String, ImageBitmap>) =
     OutputTransformation {
         tiles(asCharSequence().toString(), selection, brought, previews).forEach { tile ->
@@ -212,7 +207,6 @@ private fun AttachmentTile(tile: Tile, active: Boolean, onClick: () -> Unit, onR
                     )
             }
         }
-        // A ring of the composer's own color cuts the badge out of whatever the tile shows.
         Box(
             Modifier.align(Alignment.TopEnd)
                 .size(26.dp)
@@ -256,8 +250,6 @@ private fun AttachmentTile(tile: Tile, active: Boolean, onClick: () -> Unit, onR
     }
 }
 
-// The host decides what a mention brings, so each edit asks it again, keeping what it last said
-// meanwhile.
 @Composable
 fun rememberBrought(state: ComposerState, destination: Destination): Map<String, Brought> {
     val (host, dir, session) = Triple(destination.host, destination.dir, destination.session)

@@ -20,19 +20,15 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-// Where the composer's next message goes: a session, or a draft that the first message makes one.
 sealed interface Destination {
     val host: Host
 
-    // The session, once there is one.
     val session: String?
 
-    // The session's directory, where mentions resolve.
     val dir: String
     val settings: Settings
     val running: Boolean
 
-    // Settings from the next reply on, as a well.set line gives them.
     fun use(change: Map<String, JsonElement>)
 }
 
@@ -65,7 +61,6 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
     var usage by mutableStateOf<Usage?>(null)
         private set
 
-    // What the session's lines set, with the model that last replied when they set none.
     override var settings by mutableStateOf(Settings())
         private set
 
@@ -84,8 +79,7 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
     private var dirty = false
     private var marked = -1L
 
-    // A message sent while a stop is under way waits for the runner to be gone, lest the stop
-    // catch it.
+    // Serializes send and stop so a stop cannot catch a message sent mid-stop.
     private val turn = Mutex()
 
     suspend fun run() = coroutineScope {
@@ -93,7 +87,6 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
             try {
                 host.server.follow(path, offset).collect { event ->
                     apply(event)
-                    // Runs once the stream is caught up.
                     if (!dirty) {
                         dirty = true
                         launch { publish() }
@@ -132,7 +125,6 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
         state = transcript.state
         usage = transcript.usage
         settings = transcript.settings.let { it.copy(model = it.model ?: transcript.replied) }
-        // Followed only while the app is in sight, so whatever settles here has been seen.
         if (transcript.unread && !running && state != State.Owed && marked != offset) {
             marked = offset
             well.launch { host.server.append(path, Seen) }
@@ -150,7 +142,6 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
         }
     }
 
-    // The message, unless a runner took it first.
     suspend fun recall(queued: Queued): String? =
         queued.text?.takeIf { host.server.recall(path, queued.name) }
 
@@ -185,7 +176,6 @@ class Draft(private val well: Well, host: Host, dir: String) : Destination {
         picked = well.draft(to)
     }
 
-    // Makes the session, gives it what was picked for it, then sends it the message.
     suspend fun begin(text: String): String {
         val path = host.server.begin(dir, text)
         if (picked.isNotEmpty()) host.server.append(path, set(picked))

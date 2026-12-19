@@ -86,8 +86,6 @@ fun Home(well: Well, onSettings: () -> Unit) {
     }
 }
 
-// Shortcuts that what's focused in here leaves, or that all leave with nothing focused, while no
-// page is over this one.
 @Composable
 private fun Modifier.shortcuts(onShortcut: (Shortcut) -> Boolean): Modifier {
     val view = LocalView.current

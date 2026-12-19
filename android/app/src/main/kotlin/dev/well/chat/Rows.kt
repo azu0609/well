@@ -107,9 +107,7 @@ import top.yukonga.miuix.kmp.glass.GlassPopup
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-// What a row can ask of the chat it is in.
 class Actions(
-    // The session the chat is of, who speaks its replies.
     val session: String,
     val expanded: SnapshotStateMap<String, Boolean>,
     val onExpand: () -> Unit,
@@ -120,7 +118,6 @@ class Actions(
     val onRecall: (Pending) -> Unit,
 )
 
-// Which side a row speaks from, true being the user's; bubbles on one side run together.
 fun side(row: Row?): Boolean? =
     when (row) {
         is Said -> row.from == null
@@ -263,10 +260,8 @@ private fun Bubble(
 
 private val MonogramSize = 32.dp
 
-// Where what speaks to the user starts, past the monogram of who speaks.
 private val Indent = MonogramSize + TailWidth
 
-// Who speaks, beside the last of their bubbles in a row, as a group chat has it.
 @Composable
 private fun Monogram(session: String, shown: Boolean) {
     Box(Modifier.size(MonogramSize)) { if (shown) Avatar(session, size = MonogramSize) }
@@ -285,7 +280,6 @@ private fun Sender(session: String, onOpen: (String) -> Unit) {
     )
 }
 
-// When the session took a message, and a tick, or a clock while it waits.
 @Composable
 private fun Meta(time: Long?, mark: ImageVector?, modifier: Modifier = Modifier) {
     val gray = MiuixTheme.colorScheme.onSurfaceVariantSummary
@@ -301,7 +295,6 @@ private fun Meta(time: Long?, mark: ImageVector?, modifier: Modifier = Modifier)
     }
 }
 
-// Text with its meta at the end of its last line, if there is room there, as a chat app has it.
 @Composable
 private fun Stamped(text: String, time: Long?, mark: ImageVector?) {
     val laid = remember { arrayOfNulls<TextLayoutResult>(1) }
@@ -373,7 +366,6 @@ private fun File(icon: ImageVector, name: String, detail: String?) {
     }
 }
 
-// Pictures decoded, by the data: URL the session file holds them as.
 private val Pictures = LruCache<String, ImageBitmap>(24)
 
 @Composable
@@ -409,7 +401,6 @@ private fun decode(url: String): ImageBitmap? {
     return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
 }
 
-// A chat's own words, centered between the bubbles.
 @Composable
 private fun Service(text: String, error: Boolean = false, icon: ImageVector? = null) {
     val colors = MiuixTheme.colorScheme
@@ -428,7 +419,6 @@ private fun Service(text: String, error: Boolean = false, icon: ImageVector? = n
     }
 }
 
-// In the place of a thought, as one is what most often comes first.
 @Composable
 private fun WorkingView() {
     val colors = MiuixTheme.colorScheme
@@ -504,7 +494,6 @@ private fun Actions.toggle(key: String) {
     if (open) onExpand()
 }
 
-// How much of a running command's output shows while it runs.
 private const val PREVIEW = 8
 
 private val CommandLine = 17.sp

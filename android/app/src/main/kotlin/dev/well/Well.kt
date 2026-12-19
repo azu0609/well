@@ -24,7 +24,6 @@ import top.yukonga.miuix.kmp.basic.SnackbarHostState
 
 @Serializable private data class Saved(val id: String, val name: String, val address: String)
 
-// A machine well-serve(8) runs on, at an address such as its Tailscale one, with its port.
 class Host(val id: String, name: String, address: String) {
     var name by mutableStateOf(name)
         internal set
@@ -35,7 +34,6 @@ class Host(val id: String, name: String, address: String) {
     val server
         get() = Server(address)
 
-    // Null until well-serve first answers.
     var sessions by mutableStateOf<List<Summary>?>(null)
         private set
 
@@ -67,7 +65,6 @@ class Host(val id: String, name: String, address: String) {
         }
     }
 
-    // Keeps the last list when the endpoint can't say.
     suspend fun loadModels() {
         try {
             models = server.models()
@@ -93,7 +90,6 @@ class Well(val platform: Platform, private val scope: CoroutineScope) {
         )
         private set
 
-    // Hosts whose sessions the list leaves out.
     var hidden by mutableStateOf(prefs[HIDDEN]?.lines()?.toSet().orEmpty())
         private set
 
@@ -106,11 +102,9 @@ class Well(val platform: Platform, private val scope: CoroutineScope) {
 
     fun host(id: String): Host? = hosts.find { it.id == id }
 
-    // Where the next session goes, unless picked otherwise: the host the last one went to.
     val usual: Host?
         get() = prefs[USUAL]?.let(::host) ?: hosts.firstOrNull()
 
-    // The session shown, if any; else the draft of the next one, once there is a host for it.
     var chat by mutableStateOf<Chat?>(null)
         private set
 
@@ -119,7 +113,6 @@ class Well(val platform: Platform, private val scope: CoroutineScope) {
 
     private fun fresh(host: Host?) = host?.let { Draft(this, it, directory(it)) }
 
-    // Where the composer's next message goes.
     val destination: Destination?
         get() = chat ?: draft
 
@@ -158,10 +151,8 @@ class Well(val platform: Platform, private val scope: CoroutineScope) {
         prefs[HOSTS] = Json.encodeToString(hosts.map { Saved(it.id, it.name, it.address) })
     }
 
-    // Where the last session on `host` was started, for the next.
     fun directory(host: Host): String = prefs[DIRECTORY + host.id] ?: "~"
 
-    // The settings picked for the next session on `host`, as a well.set line gives them.
     fun draft(host: Host): JsonObject =
         prefs[DRAFT + host.id]?.let { Json.parseToJsonElement(it).jsonObject }
             ?: JsonObject(emptyMap())
@@ -179,7 +170,6 @@ class Well(val platform: Platform, private val scope: CoroutineScope) {
         scope.launch { snackbar.showSnackbar(message ?: "Something went wrong") }
     }
 
-    // Runs `action`, telling the user when it fails.
     fun launch(action: suspend () -> Unit) {
         scope.launch {
             try {

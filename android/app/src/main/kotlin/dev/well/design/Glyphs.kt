@@ -4,9 +4,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.group
 
-// The composer's own keys, drawn to sit with Solar's strokes.
 object Glyphs {
-    // Solar's speedometer-max-bold-duotone ticks, clockwise from the lowest.
     private val ticks =
         listOf(
             "M5.96973 16.9697C6.26262 16.6768 6.73738 16.6768 7.03027 16.9697C7.32306 17.2626 7.32313 17.7374 7.03027 18.0303L5.53027 19.5303C5.51298 19.5476 5.49505 19.5639 5.47656 19.5791C5.09909 19.2539 4.74609 18.9009 4.4209 18.5234C4.43615 18.5049 4.45243 18.487 4.46973 18.4697L5.96973 16.9697Z",
@@ -18,7 +16,6 @@ object Glyphs {
             "M16.9697 16.9697C17.2626 16.6768 17.7374 16.6768 18.0303 16.9697L19.5303 18.4697C19.5476 18.487 19.5638 18.5049 19.5791 18.5234C19.2539 18.9009 18.9009 19.2539 18.5234 19.5791C18.5049 19.5639 18.487 19.5476 18.4697 19.5303L16.9697 18.0303C16.6769 17.7374 16.6769 17.2626 16.9697 16.9697Z",
         )
 
-    // Solar's dial with a tick per setting, the needle on the given one.
     fun speedometer(setting: Int, settings: Int): ImageVector =
         icon("Speedometer") {
             ticks.take(settings).forEach { fill(it) }

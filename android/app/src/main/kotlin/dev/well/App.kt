@@ -50,8 +50,6 @@ fun App(platform: Platform) {
             }
         }
         val stack = rememberNavBackStack<Route>(Route.Home)
-        // miuix shows sheets and dialogs in the outermost Scaffold, so the pages share this one;
-        // their menus, the stage in it.
         Scaffold(
             contentWindowInsets = WindowInsets(0),
             snackbarHost = {

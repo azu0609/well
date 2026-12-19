@@ -16,14 +16,11 @@ sealed interface Row {
     val key: String
 }
 
-// `time` is when the step holding it ended, in seconds; null for what is still streaming.
 @Immutable
 sealed interface Item : Row {
     val time: Long?
 }
 
-// A message the session took: the user's, or another session's when `from` names it. `end` is
-// the byte offset of the end of its step.
 data class Said(
     override val key: String,
     val text: String,
@@ -58,7 +55,6 @@ data class Notice(
     override val time: Long?,
 ) : Item
 
-// The steps of a finished turn before its last replies, folded away.
 data class Work(override val key: String, val steps: List<Item>, val seconds: Long?) : Row
 
 data class Day(override val key: String, val time: Long) : Row
@@ -67,7 +63,6 @@ data object Working : Row {
     override val key = "working"
 }
 
-// What waits in the inbox, until a runner takes it.
 data class Pending(val entry: Queued) : Row {
     override val key = "queued.${entry.name}"
 }
@@ -83,7 +78,6 @@ enum class Status {
 sealed interface Attached {
     val path: String
 
-    // `url` is the picture itself, as a data: URL.
     data class Image(override val path: String, val url: String) : Attached
 
     data class Audio(override val path: String) : Attached
@@ -93,7 +87,6 @@ sealed interface Attached {
 
 @Immutable data class Usage(val input: Long, val output: Long, val cached: Long?, val context: Long)
 
-// A session file as it grows, after well(5): items join it once their step is whole.
 class Transcript {
     private val items = ArrayList<Item>()
     private val sets = ArrayList<JsonObject>()
@@ -105,14 +98,12 @@ class Transcript {
     var state = State.Idle
         private set
 
-    // well(5): whether a step came after the last well.seen.
     var unread = false
         private set
 
     var usage: Usage? = null
         private set
 
-    // The model that gave the last reply.
     var replied: String? = null
         private set
 
@@ -206,7 +197,6 @@ class Transcript {
             )
     }
 
-    // What to show: the turns, each but an open one folded, then what is streaming.
     fun rows(live: List<Live>, running: Boolean): List<Row> {
         val open = running || state == State.Owed
         val settled =

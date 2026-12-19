@@ -235,9 +235,6 @@ private class ArcMenuState(private val density: Density) {
         if (hit.outer || !stay) close()
     }
 
-    // Enter opens it on the model picked; then Up and Down go along a band, Right out to the
-    // efforts and Left back in, Enter picks and Escape closes. Focus stays on the trigger, and
-    // Tab, as it can't leave a menu, does nothing.
     fun key(key: Key): Boolean {
         if (!open) {
             if (key !in Activators) return false
@@ -272,7 +269,6 @@ private class ArcMenuState(private val density: Density) {
         scroll = scroll.coerceIn(hit.index + 1 - shown, hit.index.toFloat()).coerceIn(0f, maxScroll)
     }
 
-    // A wheel's notch flicks it a slice on.
     fun wheel(notches: Float) {
         flingVelocity += FlingFriction * notches
     }
@@ -582,7 +578,6 @@ private fun ArcBand(
                     rotate(-(StartAngle + GapHalfAngle), center) {
                         drawCircle(mask, radius, center, blendMode = BlendMode.DstIn)
                     }
-                // Masking twice cross-fades ends from sharp into blur before transparent.
                 maskSweep()
                 blurred.renderEffect = blurEffect
                 blurred.blendMode = BlendMode.DstOver
@@ -672,7 +667,6 @@ private fun ArcBand(
                         )
                     }
                 }
-                // Stroke is centered on the clip path, so double width keeps the full inner rim.
                 visuals.stroke?.let {
                     drawPath(outline, it.color, style = Stroke(it.width.toPx() * 2f))
                 }

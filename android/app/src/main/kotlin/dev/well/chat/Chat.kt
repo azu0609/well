@@ -120,20 +120,17 @@ private val Greetings =
         "deep breath, then ask",
     )
 
-// A session's scroll, and whether it keeps to the end as the session grows.
 private class Feed {
     val list = LazyListState()
     var follow by mutableStateOf(true)
     val overscroll = MiuixOverscrollEffect()
 
-    // Flung at the end as a hand would: from where it is, or from as far as a fling carries.
     suspend fun plunge(fling: FlingBehavior, decay: DecayAnimationSpec<Float>, speed: Float) {
         val reach = decay.calculateTargetValue(0f, speed) / 2
         var ahead = 0f
         list.scroll { ahead = scrollBy(reach) }
         if (list.canScrollForward) list.scrollToItem(list.layoutInfo.totalItemsCount - 1)
-        // Flung around the overscroll rather than through it, which brakes a fling against its
-        // own settling.
+        // Run the fling around the overscroll: MiuixOverscrollEffect would brake it mid-fling.
         var left = 0f
         list.scroll {
             scrollBy(-ahead)
@@ -143,14 +140,12 @@ private class Feed {
     }
 }
 
-// The session pulled away from, still in sight while the draft after it rises.
 private class Arrival(val from: Chat, val to: Draft, val feed: Feed) {
     val progress = Animatable(0f)
 }
 
 private val Rise = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 0.001f)
 
-// The session shown, or the draft of the next, with the composer under it.
 @Composable
 fun SessionPage(
     well: Well,
@@ -166,7 +161,6 @@ fun SessionPage(
     val decay = rememberSplineBasedDecay<Float>()
     val plunge = with(LocalDensity.current) { 4000.dp.toPx() }
     var sheet by remember(chat ?: draft) { mutableStateOf<String?>(null) }
-    // What opened the sheet shown: the avatar of a session, or a draft's directory.
     val opener = remember { FocusRequester() }
     val onTop by remember(feed) { derivedStateOf { feed.list.canScrollBackward } }
     val behind by remember(feed) { derivedStateOf { feed.list.canScrollForward } }
@@ -176,7 +170,6 @@ fun SessionPage(
     var arrival by remember { mutableStateOf<Arrival?>(null) }
     val moving = arrival?.takeIf { chat == null && it.to == draft }
     val pages = listOfNotNull<Destination>(moving?.from, chat ?: draft)
-    // How far `page` has risen: the draft from -1 to its place, the session from it to 1, gone.
     fun rise(page: Destination): Float {
         val progress = moving?.progress?.value?.coerceAtMost(1f) ?: return 0f
         return if (page == moving.to) progress - 1f else progress
@@ -192,7 +185,6 @@ fun SessionPage(
             }
         }
     }
-    // Where well-tree's moves lead: a session, or a draft, with the message to send again.
     val go = { move: Move ->
         if (move.path != null) well.open(move.host, move.path)
         else well.newChat(move.host, move.dir)
@@ -283,9 +275,7 @@ fun SessionPage(
             )
         },
         floatingActionButton = {
-            // Faded by the button itself: a fading layer is drawn offscreen, cut to the
-            // button's
-            // bounds, and the shadow around it with them.
+            // Let the button fade itself; a fading layer here would clip off its shadow.
             AnimatedVisibility(
                 chat != null && !feed.follow && behind,
                 enter = scaleIn(),
@@ -369,7 +359,6 @@ fun SessionPage(
     }
 }
 
-// As well-tui's status line has it.
 private fun Chat.status(): String =
     when {
         !connected -> "connecting…"
@@ -535,7 +524,6 @@ private fun Messages(
     val expanded = remember(chat) { mutableStateMapOf<String, Boolean>() }
     val list = feed.list
     LaunchedEffect(composer.sent) { feed.follow = true }
-    // Scrolling off the end lets go of it at once; coming to rest at the end takes it back.
     LaunchedEffect(list) {
         launch {
             snapshotFlow { list.isScrollInProgress && list.canScrollForward }

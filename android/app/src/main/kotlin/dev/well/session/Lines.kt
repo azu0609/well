@@ -10,8 +10,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 
-// Reading session lines, as well(5) lays them out.
-
 fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 
 fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.longOrNull
@@ -55,8 +53,6 @@ fun command(call: JsonObject): String {
     return parsed.getOrNull()?.string("command") ?: arguments
 }
 
-// What a message brought along, after its text: each a text part naming it, then, for a picture
-// or a sound, the file.
 fun attached(message: JsonObject): List<Attached> {
     val parts = message["content"].parts().drop(1)
     return parts.mapIndexedNotNull { i, part ->
@@ -78,8 +74,6 @@ fun attached(message: JsonObject): List<Attached> {
     }
 }
 
-// well(5) SETTINGS: each the latest value a well.set gives it; null when one gives it as null, or
-// none does and the host's environment, which no client sees, decides.
 data class Settings(
     val model: String? = null,
     val effort: String? = null,
@@ -97,7 +91,6 @@ fun settingsOf(sets: List<JsonObject>): Settings {
     return Settings(value("model"), value("effort"), value("context")?.toLongOrNull())
 }
 
-// What a well.set line changes, as the interface says it.
 fun describe(set: JsonObject): String =
     listOf("model", "effort", "context")
         .mapNotNull { key ->

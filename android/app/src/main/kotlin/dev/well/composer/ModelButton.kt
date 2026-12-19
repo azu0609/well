@@ -14,7 +14,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-// What well-tui's /model offers; the endpoint picks when a session gives none.
 private val Efforts = listOf(null, "minimal", "low", "medium", "high", "xhigh", "max")
 
 @Composable
@@ -32,8 +31,6 @@ internal fun ModelButton(destination: Destination) {
                 effort?.let { index / (Efforts.size - 1f) },
             )
         },
-        // As well-model does, a model brings its full context window, when the endpoint says;
-        // picked alone, it keeps the effort.
         onPick = { model, effort ->
             val picked = models[model]
             destination.use(

@@ -26,19 +26,16 @@ class ComposerState(private val well: Well, private val scope: CoroutineScope) {
 
     val field = TextFieldState()
 
-    // The prompt being typed, by the session it is for.
     private var prompt: String? = null
 
     var focusRequested by mutableStateOf(false)
     var uploading by mutableIntStateOf(0)
 
-    // Pictures of what was uploaded, by the path a message mentions it as.
     val previews = mutableStateMapOf<String, ImageBitmap>()
 
     var busy by mutableStateOf(false)
         private set
 
-    // Counts the messages sent.
     var sent by mutableIntStateOf(0)
         private set
 
@@ -94,7 +91,6 @@ class ComposerState(private val well: Well, private val scope: CoroutineScope) {
         }
     }
 
-    // Spaced off from what is around it; `open` leaves the end for more typing.
     fun insert(mention: String, open: Boolean = false) {
         field.edit {
             val text = asCharSequence()
@@ -107,7 +103,6 @@ class ComposerState(private val well: Well, private val scope: CoroutineScope) {
         }
     }
 
-    // Types for `destination` what was last typed for it, keeping each edit until cancelled.
     suspend fun compose(destination: Destination) {
         val key = destination.session?.let { "$PROMPT.${destination.host.id}.$it" } ?: PROMPT
         if (key != prompt) {
@@ -118,7 +113,6 @@ class ComposerState(private val well: Well, private val scope: CoroutineScope) {
         snapshotFlow { field.text.toString() }.collect { prompts[key] = it.ifEmpty { null } }
     }
 
-    // Puts back a message that was sent, after whatever is typed.
     fun restore(text: String) {
         field.edit {
             val restored = restored(asCharSequence(), text)

@@ -14,23 +14,18 @@ fun baseName(path: String): String = path.trimEnd('/').substringAfterLast('/').i
 
 fun parentOf(path: String): String = path.trimEnd('/').substringBeforeLast('/', "").ifEmpty { "/" }
 
-// The name a session goes by.
 fun stem(session: String): String = baseName(session).removeSuffix(".well")
 
-// well(5): the directory above the nearest .well the session's file is in, or else the one it
-// is in.
 fun directoryOf(session: String): String {
     val parts = session.split('/').dropLast(1)
     val well = parts.lastIndexOf(".well")
     return if (well < 0) parentOf(session) else parts.take(well).joinToString("/").ifEmpty { "/" }
 }
 
-// well-serve keeps the host's home to itself, so this guesses it.
 private val Home = Regex("^/(?:home/[^/]+|root)(?=/|$)")
 
 fun tilde(path: String): String = Home.replace(path, "~")
 
-// Two letters for an avatar, from the first two words of a session's name.
 fun initials(name: String): String =
     name
         .split('-', '_', ' ', '.')
@@ -40,7 +35,6 @@ fun initials(name: String): String =
         .uppercase()
         .ifEmpty { "?" }
 
-// well(5): a session's color, as an index of base16 red, green, yellow, blue, magenta or cyan.
 fun hue(session: String): Int {
     var hash = 0xcbf29ce484222325uL
     for (byte in session.encodeToByteArray()) {
@@ -70,7 +64,6 @@ fun day(seconds: Long): LocalDate =
 fun clock(context: Context, seconds: Long): String =
     DateFormat.getTimeFormat(context).format(Date(seconds * 1000))
 
-// "Today", or the date, as a chat heads the messages of a day.
 fun heading(seconds: Long): String {
     val date = day(seconds)
     val today = LocalDate.now()
@@ -82,7 +75,6 @@ fun heading(seconds: Long): String {
     }
 }
 
-// Today, Yesterday, the week before, then each month, as a list of sessions groups them.
 fun period(seconds: Long): String {
     val date = day(seconds)
     val today = LocalDate.now()
@@ -95,7 +87,6 @@ fun period(seconds: Long): String {
     }
 }
 
-// The time today, the weekday this week, or else the date, as a chat list has them.
 fun recency(context: Context, seconds: Long): String {
     val date = day(seconds)
     val today = LocalDate.now()

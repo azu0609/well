@@ -3,7 +3,6 @@ package dev.well.platform
 import android.view.KeyEvent
 import android.view.KeyboardShortcutInfo
 
-// What a keyboard does wherever it is, as the system's list of shortcuts shows it.
 enum class Shortcut(val label: String, val keyCode: Int, val modifiers: Int = 0) {
     NewSession("New session", KeyEvent.KEYCODE_N, KeyEvent.META_CTRL_ON),
     Stop("Stop", KeyEvent.KEYCODE_ESCAPE);

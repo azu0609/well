@@ -96,7 +96,6 @@ fun rememberDrawerState(): DrawerState {
     return remember { DrawerState(scope) }
 }
 
-// Where a wide window keeps the sidebar beside the content: left of the fold, when one splits it.
 class Dock(val width: Dp, val seam: Dp)
 
 @Composable
@@ -116,9 +115,8 @@ fun currentDock(): Dock? {
     }
 }
 
-// The drawer's state only moves layers around visually, so input, focus and semantics of whichever
-// pane is inactive have to be shut off explicitly here. Given a `dock`, both stay in place, side by
-// side.
+// The drawer only translates layers, so the inactive pane must have input, focus and semantics
+// hidden.
 @Composable
 fun Drawer(
     state: DrawerState,
@@ -214,8 +212,8 @@ fun Drawer(
                     drawRect(dim, alpha = 0.4f * progress())
                 }
                 .background(surface)
-                // Compose hit-testing skips layouts without pointer input, so without this, taps on
-                // empty content fall through to the sidebar underneath.
+                // Consume pointer events: otherwise taps on empty content fall through to the
+                // sidebar.
                 .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
         ) {
             Box(
@@ -243,9 +241,6 @@ fun Drawer(
 private val Sides
     @Composable get() = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
 
-// Carries the sidebar's horizontal scrolls on into the drawer once they run out, and takes them
-// back
-// first while it's off its open anchor.
 private class Spill(
     val anchored: AnchoredDraggableState<DrawerValue>,
     val fling: FlingBehavior,

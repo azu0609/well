@@ -12,8 +12,6 @@ import androidx.compose.ui.unit.dp
 
 val TailWidth = 6.dp
 
-// A chat bubble, its tail, when it has one, curling out of its bottom corner on the side of whoever
-// spoke, into the room left beside it.
 class BubbleShape(private val mine: Boolean, private val tail: Boolean) : Shape {
     override fun createOutline(
         size: Size,

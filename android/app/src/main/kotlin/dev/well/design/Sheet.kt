@@ -79,8 +79,6 @@ import top.yukonga.miuix.kmp.nav.transition.NavTransitionScope
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-// A glass sheet of cards in a column that scrolls under its header and, given a
-// `bottomAction`, under that too, pinned to its foot.
 @Composable
 fun Sheet(
     show: Boolean,
@@ -95,10 +93,8 @@ fun Sheet(
     }
 }
 
-// A glass sheet whose body, on the `viewport` it's given, is a Page or Pages of them, between a
-// header and foot that stay put. Its header's button goes back with `onBack`, if any, or closes.
-// TODO: miuix's GlassBottomSheet has no footer, nor pages, and lets a long title run under its
-//  actions, so all are built here; drop them for its own once it has them.
+// TODO: drop this for miuix's GlassBottomSheet once it has a footer, pages, and titles clear of its
+// actions.
 @Composable
 fun Sheet(
     show: Boolean,
@@ -112,7 +108,7 @@ fun Sheet(
     body: @Composable SheetBody.(viewport: Modifier) -> Unit,
 ) {
     val sheet = remember { SheetBody() }
-    // miuix places the header after the body, so Tab comes to it last, though it's on top.
+    // miuix puts the header after the body, so Tab would reach it last; focus it explicitly.
     val head = remember { FocusRequester() }
     GlassBottomSheet(
         show = show,
@@ -140,8 +136,6 @@ class SheetBody internal constructor() {
     internal var scroll by mutableStateOf(ScrollState(0))
     private var height by mutableIntStateOf(0)
 
-    // A column of cards that scrolls on its own. The sheet's header and foot follow the `active`
-    // one, and Pages fit it.
     @Composable
     fun Page(
         modifier: Modifier = Modifier,
@@ -165,7 +159,7 @@ class SheetBody internal constructor() {
             Column(
                 modifier
                     .fillMaxWidth()
-                    // miuix-nav keeps the pages under it composed, so Tab would find them.
+                    // miuix-nav keeps inactive pages composed, so block focus from entering them.
                     .focusProperties { onEnter = { if (!active) cancelFocusChange() } }
                     .focusGroup()
                     .verticalScroll(own)
@@ -179,7 +173,6 @@ class SheetBody internal constructor() {
         }
     }
 
-    // miuix-nav's pages on `stack`, as tall as the active one's content.
     @Composable
     fun Pages(stack: NavBackStack, viewport: Modifier, routes: NavEntryBuilder.() -> Unit) {
         val fitted = remember { Animatable(0f) }
@@ -196,7 +189,6 @@ class SheetBody internal constructor() {
                     measurable.measure(constraints.copy(minHeight = tall, maxHeight = tall))
                 layout(placeable.width, tall) { placeable.place(0, 0) }
             },
-            // Stock, the page pushed over shows through the glass above it, dimmed all over.
             transition = Push,
             effects = NavDisplayEffects(dimAmount = 0f),
             content = routes,
@@ -204,14 +196,12 @@ class SheetBody internal constructor() {
     }
 }
 
-// miuix-nav's push, with the page pushed over cut off where the one over it begins, as the glass
-// would let it show through.
+// Clip each page where the next one covers it, so content doesn't show through the glass.
 private val Push =
     object : NavTransition by NavTransitions.MiuixDefault {
         override fun Modifier.transformEntry(scope: NavTransitionScope): Modifier =
             with(NavTransitions.MiuixDefault) { transformEntry(scope) }
                 .drawWithContent {
-                    // It drifts a quarter of the way out as the other comes all the way in.
                     val covered = size.width * 0.75f * scope.relativeDepth.coerceIn(0f, 1f)
                     if (scope.layoutDirection == LayoutDirection.Rtl) {
                         clipRect(left = covered) { this@drawWithContent.drawContent() }
@@ -223,7 +213,6 @@ private val Push =
                 }
     }
 
-// Given as the start action, as that's the only way in, filling the row the title would.
 @Composable
 private fun Header(
     title: @Composable () -> Unit,
@@ -258,9 +247,6 @@ fun SheetTitle(title: String, modifier: Modifier = Modifier) {
     Box(modifier) { Heading(title, size = MiuixTheme.textStyles.title4.fontSize) }
 }
 
-// What's brought into view in a page, as by focus, is brought between the header and foot over it,
-// `top` and `bottom` px from its ends, not under them. A page that hasn't room for it yet, as while
-// it grows in, is left be.
 private class Clear(val top: Float, val bottom: Float) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val above = offset - top
@@ -274,8 +260,6 @@ private class Clear(val top: Float, val bottom: Float) : BringIntoViewSpec {
     }
 }
 
-// The body, given what goes on its viewport and the room at the end of what scrolls in it.
-// It fades out under the foot as the foot fades in its blur of it, as the header shows it.
 @Composable
 private fun Footed(
     foot: (@Composable () -> Unit)?,

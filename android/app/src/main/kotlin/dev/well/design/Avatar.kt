@@ -20,7 +20,6 @@ import dev.well.initials
 import dev.well.stem
 import top.yukonga.miuix.kmp.basic.Text
 
-// A session's initials on its color.
 @Composable
 fun Avatar(session: String, modifier: Modifier = Modifier, size: Dp = 48.dp) {
     val color = hueColor(hue(session))

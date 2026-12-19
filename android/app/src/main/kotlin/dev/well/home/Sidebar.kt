@@ -3,7 +3,6 @@ package dev.well.home
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -11,9 +10,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -33,11 +34,11 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.PagerDefaults
-import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -63,6 +64,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import dev.well.Host
@@ -81,6 +83,7 @@ import dev.well.stem
 import dev.well.tilde
 import java.time.LocalDate
 import kotlin.math.absoluteValue
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
@@ -123,102 +126,142 @@ fun Sidebar(
     modifier: Modifier = Modifier,
 ) {
     val pager = rememberPagerState { Page.entries.size }
-    val page = Page.entries[pager.currentPage]
+    val lists = Page.entries.map { rememberLazyListState() }
+    val list = lists[pager.currentPage]
     val hosts = well.hosts.filter { it.id !in well.hidden }
-    val sections =
-        hosts
-            .flatMap { trees(it, it.sessions.orEmpty().filter(page.keep)) }
-            .sortedByDescending { it.newest }
-            .groupBy { period(it.newest) }
-            .map { (period, trees) -> Section(period, trees.flatten()) }
     val folded = remember { mutableStateMapOf<String, Boolean>() }
     val backdrop = rememberLayerBackdrop()
-    val list = rememberLazyListState()
+    val density = LocalDensity.current
+    var head by remember { mutableIntStateOf(0) }
     var bar by remember { mutableIntStateOf(0) }
+    val position = pager::position
+    // How far the carousel has gone up with the lists, eased between them mid-swipe.
+    val raised = {
+        val from = position().toInt()
+        val to = (from + 1).coerceAtMost(lists.lastIndex)
+        val a = lists[from].raised(head)
+        a + (lists[to].raised(head) - a) * (position() - from)
+    }
 
     MenuHost(backdrop, modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
             val sides = Modifier.padding(horizontal = 16.dp)
-            LazyColumn(
-                state = list,
-                modifier =
-                    Modifier.fillMaxSize()
-                        .layerBackdrop(backdrop)
-                        .background(MiuixTheme.colorScheme.surface),
-                contentPadding =
-                    PaddingValues(
-                        top = WindowInsets.systemBars.asPaddingValues().calculateTopPadding(),
-                        bottom = with(LocalDensity.current) { bar.toDp() },
-                    ),
+            val top = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
+            Box(
+                Modifier.fillMaxSize()
+                    .layerBackdrop(backdrop)
+                    .background(MiuixTheme.colorScheme.surface)
             ) {
-                item(key = "carousel") {
-                    Carousel(pager, hosts.sumOf { it.sessions.orEmpty().count(::ready) })
-                }
-                if (hosts.isEmpty()) {
-                    item {
-                        Empty(
-                            if (well.hosts.isEmpty()) "No hosts yet. Add one in the settings."
-                            else "No hosts selected.",
-                            sides,
-                        )
-                    }
-                }
-                hosts.forEach { host ->
-                    val error = host.error ?: return@forEach
-                    item(key = "error.${host.id}") {
-                        Empty("${host.name}: $error", sides.padding(bottom = 8.dp), rounded = true)
-                    }
-                }
-                if (sections.isEmpty() && hosts.any { it.sessions != null }) {
-                    item(key = "none") {
-                        Empty(
-                            if (page == Page.Unread) "All caught up." else "No sessions yet.",
-                            sides,
-                            rounded = true,
-                        )
-                    }
-                }
-                sections.forEach { section ->
-                    val fold = "${page.name}.${section.period}"
-                    val open = folded[fold]?.not() ?: (page == Page.Unread || section.recent)
-                    item(key = "section.${section.period}") {
-                        SectionHeader(
-                            section,
-                            open,
-                            onToggle = { folded[fold] = open },
-                            modifier = sides,
-                        )
-                    }
-                    item(key = "lines.${section.period}") {
-                        AnimatedVisibility(
-                            open,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                            modifier =
-                                sides
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(MiuixTheme.colorScheme.surfaceContainer),
-                        ) {
-                            Column {
-                                section.lines.forEach { line ->
-                                    key(line.host.id, line.session.path) {
-                                        SessionRow(
-                                            session = line.session,
-                                            host = line.host.name.takeIf { hosts.size > 1 },
-                                            depth = line.depth,
-                                            current =
-                                                well.chat?.let {
-                                                    it.host == line.host &&
-                                                        it.path == line.session.path
-                                                } == true,
-                                            onClick = { onOpen(line.host, line.session.path) },
+                HorizontalPager(pager, Modifier.fillMaxSize(), overscrollEffect = null) { index ->
+                    val page = Page.entries[index]
+                    val sections =
+                        hosts
+                            .flatMap { trees(it, it.sessions.orEmpty().filter(page.keep)) }
+                            .sortedByDescending { it.newest }
+                            .groupBy { period(it.newest) }
+                            .map { (period, trees) -> Section(period, trees.flatten()) }
+                    LazyColumn(
+                        state = lists[index],
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding =
+                            PaddingValues(top = top, bottom = with(density) { bar.toDp() }),
+                    ) {
+                        item(key = "carousel") {
+                            Spacer(Modifier.height(with(density) { head.toDp() }))
+                        }
+                        hosts.forEach { host ->
+                            val error = host.error ?: return@forEach
+                            item(key = "error.${host.id}") {
+                                Trouble(host.name, error, sides.padding(bottom = 8.dp))
+                            }
+                        }
+                        when {
+                            well.hosts.isEmpty() ->
+                                item(key = "empty") {
+                                    Empty(
+                                        Solar.Server2BoldDuotone,
+                                        "No hosts yet",
+                                        "Add one to see its sessions here.",
+                                    )
+                                }
+                            hosts.isEmpty() ->
+                                item(key = "empty") {
+                                    Empty(
+                                        Solar.Server2BoldDuotone,
+                                        "No hosts selected",
+                                        "Pick some from the menu below.",
+                                    )
+                                }
+                            sections.isEmpty() && hosts.any { it.sessions != null } ->
+                                item(key = "empty") {
+                                    if (page == Page.Unread)
+                                        Empty(
+                                            Solar.CupHotBoldDuotone,
+                                            "All caught up",
+                                            "Nothing's waiting on you.",
                                         )
+                                    else
+                                        Empty(
+                                            Solar.ChatRoundDotsBoldDuotone,
+                                            "No sessions yet",
+                                            "Tap + to start one.",
+                                        )
+                                }
+                        }
+                        sections.forEach { section ->
+                            val fold = "${page.name}.${section.period}"
+                            val open =
+                                folded[fold]?.not() ?: (page == Page.Unread || section.recent)
+                            item(key = "section.${section.period}") {
+                                SectionHeader(
+                                    section,
+                                    open,
+                                    onToggle = { folded[fold] = open },
+                                    modifier = sides,
+                                )
+                            }
+                            item(key = "lines.${section.period}") {
+                                AnimatedVisibility(
+                                    open,
+                                    enter = expandVertically() + fadeIn(),
+                                    exit = shrinkVertically() + fadeOut(),
+                                    modifier =
+                                        sides
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .background(MiuixTheme.colorScheme.surfaceContainer),
+                                ) {
+                                    Column {
+                                        section.lines.forEach { line ->
+                                            key(line.host.id, line.session.path) {
+                                                SessionRow(
+                                                    session = line.session,
+                                                    host = line.host.name.takeIf { hosts.size > 1 },
+                                                    depth = line.depth,
+                                                    current =
+                                                        well.chat?.let {
+                                                            it.host == line.host &&
+                                                                it.path == line.session.path
+                                                        } == true,
+                                                    onClick = {
+                                                        onOpen(line.host, line.session.path)
+                                                    },
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
+                Carousel(
+                    pager,
+                    hosts.sumOf { it.sessions.orEmpty().count(::ready) },
+                    Modifier.padding(top = top)
+                        .onSizeChanged { head = it.height }
+                        .offset { IntOffset(0, -raised().roundToInt()) }
+                        .scrollable(list, Orientation.Vertical, reverseDirection = true),
+                )
             }
             // As the glass top bar has it, once there's something under it.
             val surface = MiuixTheme.colorScheme.surface
@@ -263,42 +306,41 @@ fun Sidebar(
     }
 }
 
+private fun LazyListState.raised(head: Int) =
+    if (firstVisibleItemIndex > 0) head.toFloat() else firstVisibleItemScrollOffset.toFloat()
+
+private fun PagerState.position() = currentPage + currentPageOffsetFraction
+
+// A smaller view of `pager`; `unread` is how many sessions are done
+// and unread, shown on the Unread page.
 @Composable
-// `unread` is how many sessions are done and unread, shown on the Unread page.
-private fun Carousel(pager: PagerState, unread: Int) {
+private fun Carousel(pager: PagerState, unread: Int, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
-    val settle = remember { spring<Float>(dampingRatio = 0.68f, stiffness = 320f) }
-    // The pager clips to its height, so it's given room for the selected fill's shadow out of the
-    // padding around it.
-    val room = 12.dp
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 24.dp - room, bottom = 12.dp - room)) {
-        val page = 92.dp
-        HorizontalPager(
-            state = pager,
-            pageSize = PageSize.Fixed(page),
-            contentPadding = PaddingValues(horizontal = (maxWidth - page) / 2),
-            flingBehavior =
-                PagerDefaults.flingBehavior(
-                    state = pager,
-                    pagerSnapDistance = PagerSnapDistance.atMost(Page.entries.size),
-                    snapAnimationSpec = settle,
-                ),
-            modifier = Modifier.fillMaxWidth().height(page + room * 2),
-        ) { index ->
-            val shown = Page.entries[index]
-            // How close the page is to the middle, 0 to 1.
-            val near = {
-                val distance =
-                    ((pager.currentPage - index) + pager.currentPageOffsetFraction).absoluteValue
-                (1f - distance).coerceIn(0f, 1f)
-            }
+    val size = 92.dp
+    Box(
+        modifier
+            .scrollable(
+                pager,
+                Orientation.Horizontal,
+                reverseDirection = true,
+                flingBehavior = PagerDefaults.flingBehavior(pager),
+            )
+            .fillMaxWidth()
+            .padding(top = 24.dp, bottom = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Page.entries.forEachIndexed { index, shown ->
+            val near = { (1f - (pager.position() - index).absoluteValue).coerceIn(0f, 1f) }
             Box(
-                Modifier.size(page)
+                Modifier.offset {
+                        IntOffset(((index - pager.position()) * size.toPx()).roundToInt(), 0)
+                    }
+                    .size(size)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                     ) {
-                        scope.launch { pager.animateScrollToPage(index, animationSpec = settle) }
+                        scope.launch { pager.animateScrollToPage(index) }
                     }
                     .graphicsLayer {
                         scaleX = 0.75f + 0.25f * near()
@@ -476,22 +518,59 @@ private fun SessionRow(
 private val Whitespace = Regex("\\s+")
 
 @Composable
-private fun Empty(text: String, modifier: Modifier = Modifier, rounded: Boolean = false) {
-    Text(
-        text,
+private fun LazyItemScope.Empty(icon: ImageVector, title: String, text: String) {
+    Column(
+        Modifier.fillParentMaxHeight(0.6f).fillMaxWidth().padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            icon,
+            null,
+            Modifier.size(72.dp),
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+        Text(
+            title,
+            Modifier.padding(top = 16.dp),
+            style = MiuixTheme.textStyles.title4,
+            fontWeight = FontWeight.Medium,
+        )
+        Text(
+            text,
+            Modifier.padding(top = 6.dp),
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun Trouble(host: String, error: String, modifier: Modifier = Modifier) {
+    Row(
         modifier
             .fillMaxWidth()
-            .then(
-                if (rounded)
-                    Modifier.clip(RoundedCornerShape(20.dp))
-                        .background(MiuixTheme.colorScheme.surfaceContainer)
-                else Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(MiuixTheme.colorScheme.surfaceContainer)
+            .padding(16.dp)
+    ) {
+        Icon(
+            Solar.DangerTriangleBoldDuotone,
+            null,
+            Modifier.size(22.dp),
+            tint = MiuixTheme.colorScheme.error,
+        )
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(host, style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Medium)
+            Text(
+                error,
+                Modifier.padding(top = 2.dp),
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
-            .padding(16.dp),
-        style = MiuixTheme.textStyles.body2,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        textAlign = if (rounded) TextAlign.Start else TextAlign.Center,
-    )
+        }
+    }
 }
 
 @Composable

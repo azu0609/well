@@ -6,10 +6,12 @@ alt-arrow-left-linear
 alt-arrow-right-linear
 alt-arrow-up-linear
 camera-minimalistic-bold-duotone
+chat-round-dots-bold-duotone
 check-circle-line-duotone
 check-read-linear
 clock-circle-linear
 close-linear
+cup-hot-bold-duotone
 danger-triangle-bold-duotone
 file-audio-bold-duotone
 file-stack-bold-duotone

@@ -87,6 +87,7 @@ fun Composer(
     stopping: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    LaunchedEffect(state, destination) { state.compose(destination) }
     val currentSend by rememberUpdatedState(send)
     val submit: () -> Unit =
         remember(state) { { state.submit(state.field.text.toString().trim()) { currentSend(it) } } }
@@ -176,7 +177,7 @@ private fun Prompt(
             field = {
                 Input(
                     state.field,
-                    placeholder = if (destination.running) "Steer…" else "Message",
+                    placeholder = if (destination.running) "Steer…" else "Awaiting a human…",
                     modifier =
                         Modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused },
                     outputTransformation =

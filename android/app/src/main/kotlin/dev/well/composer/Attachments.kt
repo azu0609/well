@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -227,7 +228,12 @@ private fun AttachmentTile(tile: Tile, active: Boolean, onClick: () -> Unit, onR
                     .background(tile.color, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                val ink = lerp(tile.color, Color.Black, 0.55f)
+                val ink =
+                    lerp(
+                        tile.color,
+                        if (tile.color.luminance() > 0.179f) Color.Black else Color.White,
+                        0.8f,
+                    )
                 Canvas(Modifier.size(7.dp)) {
                     val stroke = 1.75.dp.toPx()
                     drawLine(

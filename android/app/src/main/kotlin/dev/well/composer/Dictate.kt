@@ -44,6 +44,7 @@ import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -264,50 +265,75 @@ fun DictationOverlay(state: ComposerState, dictation: Dictation) {
             ArcPane(arcs.band(1f, send), backdrop, material, dark, send, colors.primary)
 
             Canvas(Modifier.fillMaxSize()) {
-                fun label(text: String, aimed: Float, tint: Color, angle: Float, y: Float) {
-                    val layout = measurer.measure(text, styles.title4)
+                fun write(
+                    layout: TextLayoutResult,
+                    color: Color,
+                    angle: Float,
+                    y: Float,
+                    pivot: Float = 0.5f,
+                    alpha: Float = 1f,
+                ) =
                     rotate(angle, arcs.center) {
                         drawText(
                             layout,
-                            lerp(colors.onSurface, tint, aimed),
+                            color,
                             Offset(
                                 arcs.center.x - layout.size.width / 2f,
-                                y - layout.size.height / 2f,
+                                y - layout.size.height * pivot,
                             ),
+                            alpha,
                         )
                     }
+                fun label(text: String, aimed: Float, tint: Color, angle: Float, y: Float) =
+                    measurer.measure(text, styles.title4).also {
+                        write(it, lerp(colors.onSurface, tint, aimed), angle, y)
+                    }
+                fun hint(
+                    text: String,
+                    aimed: Float,
+                    tint: Color,
+                    angle: Float,
+                    y: Float,
+                    pivot: Float,
+                ) {
+                    if (aimed <= 0f) return
+                    write(
+                        measurer.measure(text, styles.body2),
+                        tint,
+                        angle,
+                        y,
+                        pivot,
+                        aimed.coerceAtMost(1f),
+                    )
                 }
-                label(
-                    "Insert",
+                fun above(grow: Float) =
+                    arcs.crown - arcs.thickness * (1f + 0.15f * grow) / 2f - 8.dp.toPx()
+
+                val insertY = arcs.center.y - arcs.dome + 28.dp.toPx()
+                val inserted = label("Insert", insert, colors.primary, 0f, insertY)
+                label("Cancel", cancel, colors.error, -arcs.label, arcs.crown)
+                label("Send", send, colors.primary, arcs.label, arcs.crown)
+
+                hint(
+                    "Release to insert",
                     insert,
                     colors.primary,
                     0f,
-                    arcs.center.y - arcs.dome + 28.dp.toPx(),
+                    insertY + inserted.size.height / 2f + 2.dp.toPx(),
+                    0f,
                 )
-                label("Cancel", cancel, colors.error, -arcs.label, arcs.crown)
-                label("Send", send, colors.primary, arcs.label, arcs.crown)
+                hint("Release to cancel", cancel, colors.error, -arcs.label, above(cancel), 1f)
+                hint("Release to send", send, colors.primary, arcs.label, above(send), 1f)
             }
 
-            val prompt =
-                when (state.aim) {
-                    Aim.Insert -> "Release to insert"
-                    Aim.Cancel -> "Release to cancel"
-                    Aim.Send -> "Release to send"
-                }
-            val promptColor =
-                when (state.aim) {
-                    Aim.Insert -> colors.onSurfaceVariantSummary
-                    Aim.Cancel -> colors.error
-                    Aim.Send -> colors.primary
-                }
             Text(
-                spoken.ifEmpty { prompt },
+                spoken,
                 Modifier.fillMaxWidth()
                     .padding(horizontal = 32.dp)
-                    .pinBottom { arcs.crown - arcs.thickness / 2f - 32.dp.toPx() }
-                    .graphicsLayer { alpha = if (spoken.isEmpty()) 1f else 1f - 0.55f * cancel },
-                color = if (spoken.isEmpty()) promptColor else colors.onSurface,
-                style = if (spoken.isEmpty()) styles.body2 else styles.title4,
+                    .pinBottom { arcs.crown - arcs.thickness / 2f - 48.dp.toPx() }
+                    .graphicsLayer { alpha = 1f - 0.55f * cancel },
+                color = colors.onSurface,
+                style = styles.title4,
                 textAlign = TextAlign.Center,
                 maxLines = 6,
                 overflow = TextOverflow.StartEllipsis,

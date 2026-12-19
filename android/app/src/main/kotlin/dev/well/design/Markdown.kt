@@ -13,6 +13,11 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mikepenz.markdown.compose.Markdown
+import com.mikepenz.markdown.compose.components.MarkdownComponentModel
+import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.compose.elements.MarkdownTable
+import com.mikepenz.markdown.compose.elements.MarkdownTableHeader
+import com.mikepenz.markdown.compose.elements.MarkdownTableRow
 import com.mikepenz.markdown.model.DefaultMarkdownColors
 import com.mikepenz.markdown.model.DefaultMarkdownTypography
 import com.mikepenz.markdown.model.markdownAlertColors
@@ -70,6 +75,7 @@ fun Markdown(
                 textLink = TextLinkStyles(SpanStyle(color = MiuixTheme.colorScheme.primary)),
                 table = body,
             ),
+        components = markdownComponents(table = { WrappingTable(it) }),
         modifier = modifier.fillMaxWidth(),
         padding = markdownPadding(block = 4.dp),
         animations = markdownAnimations(animateTextSize = { this }),
@@ -77,3 +83,17 @@ fun Markdown(
         immediate = true,
     )
 }
+
+@Composable
+private fun WrappingTable(model: MarkdownComponentModel) =
+    MarkdownTable(
+        content = model.content,
+        node = model.node,
+        style = model.typography.table,
+        headerBlock = { content, header, width, style ->
+            MarkdownTableHeader(content, header, width, style, maxLines = Int.MAX_VALUE)
+        },
+        rowBlock = { content, row, width, style ->
+            MarkdownTableRow(content, row, width, style, maxLines = Int.MAX_VALUE)
+        },
+    )

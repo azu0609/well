@@ -3,9 +3,12 @@ package dev.well.design
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
+import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -26,9 +29,13 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -37,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -95,9 +103,13 @@ fun Drawer(
     val dim = MiuixTheme.colorScheme.surfaceContainerHighest
     val menus = remember { MenuLayer() }
     val corner = rememberNavSystemCornerRadius()
+    val fling = AnchoredDraggableDefaults.flingBehavior(anchored)
+    val spill = remember(fling) { Spill(anchored, fling) }
 
     BoxWithConstraints(
-        modifier.background(surface).anchoredDraggable(anchored, Orientation.Horizontal)
+        modifier
+            .background(surface)
+            .anchoredDraggable(anchored, Orientation.Horizontal, flingBehavior = fling)
     ) {
         val sidebarWidth = maxWidth * 0.84f
         val width = with(LocalDensity.current) { sidebarWidth.toPx() }
@@ -124,6 +136,7 @@ fun Drawer(
         menus.Lift {
             sidebar(
                 Modifier.width(sidebarWidth)
+                    .nestedScroll(spill)
                     .graphicsLayer {
                         translationX = (offset() - width) * 0.3f
                         alpha = progress()
@@ -173,6 +186,38 @@ fun Drawer(
             }
         }
         Raise(menus)
+    }
+}
+
+// Carries the sidebar's horizontal scrolls on into the drawer once they run out, and takes them
+// back
+// first while it's off its open anchor.
+private class Spill(
+    val anchored: AnchoredDraggableState<DrawerValue>,
+    val fling: FlingBehavior,
+) : NestedScrollConnection {
+    override fun onPreScroll(available: Offset, source: NestedScrollSource) =
+        if (available.x > 0f) Offset(anchored.dispatchRawDelta(available.x), 0f) else Offset.Zero
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
+        if (source == NestedScrollSource.UserInput)
+            Offset(anchored.dispatchRawDelta(available.x), 0f)
+        else Offset.Zero
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        if (anchored.offset == anchored.anchors.maxPosition()) return Velocity.Zero
+        anchored.anchoredDrag {
+            val scope =
+                object : ScrollScope {
+                    override fun scrollBy(pixels: Float): Float {
+                        val from = anchored.offset
+                        dragTo(from + pixels)
+                        return anchored.offset - from
+                    }
+                }
+            with(fling) { scope.performFling(available.x) }
+        }
+        return available
     }
 }
 

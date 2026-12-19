@@ -1,5 +1,6 @@
 package dev.well.composer
 
+import android.view.KeyCharacterMap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
@@ -32,6 +33,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -39,6 +42,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
@@ -153,12 +162,13 @@ private fun Prompt(
 ) {
     val focus = rememberRequestedFocus(state)
     val focusManager = LocalFocusManager.current
-    val ime = WindowInsets.isImeVisible
-    LaunchedEffect(ime) { if (!ime) focusManager.clearFocus() }
     var focused by remember { mutableStateOf(false) }
+    val ime = WindowInsets.isImeVisible
+    LaunchedEffect(ime) { if (!ime && focused) focusManager.clearFocus() }
     val text = state.field.text.toString()
     val selection = state.field.selection
     val empty = text.isBlank() && state.uploading == 0
+    val busy = state.busy || state.uploading > 0
     val open = focused || text.isNotEmpty() || state.uploading > 0
     val progress = animateFloatAsState(if (open) 1f else 0f, spring(0.85f, 500f))
     val previews = state.previews.toMap()
@@ -179,7 +189,9 @@ private fun Prompt(
                     state.field,
                     placeholder = if (destination.running) "Steer…" else "Awaiting a human…",
                     modifier =
-                        Modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused },
+                        Modifier.focusRequester(focus)
+                            .onFocusChanged { focused = it.isFocused }
+                            .keys(focusManager) { if (!busy) onSubmit() },
                     outputTransformation =
                         remember(brought, previews) { coloring(brought, previews) },
                 )
@@ -215,7 +227,7 @@ private fun Prompt(
                                 RoundAction(
                                     "Send",
                                     enabled = !empty,
-                                    busy = state.busy || state.uploading > 0,
+                                    busy = busy,
                                     onClick = onSubmit,
                                 ) {
                                     Icon(Glyphs.Send, null, Modifier.size(20.dp), tint = it)
@@ -229,6 +241,29 @@ private fun Prompt(
                 if (!open) Box(Modifier.holdToDictate(state, onSubmit) { focus.requestFocus() })
             },
         )
+    }
+}
+
+// From a keyboard, Enter sends, as a chat's does, and Shift+Enter breaks the line; Tab moves on, as
+// it can't from a field of many lines otherwise. An on-screen keyboard's Enter, which may come as a
+// key too, still breaks the line.
+private fun Modifier.keys(focus: FocusManager, onSend: () -> Unit) = onPreviewKeyEvent { event ->
+    val down = event.type == KeyEventType.KeyDown
+    when {
+        event.key == Key.Tab -> {
+            if (down)
+                focus.moveFocus(
+                    if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next
+                )
+            true
+        }
+        event.key in setOf(Key.Enter, Key.NumPadEnter) &&
+            !event.isShiftPressed &&
+            event.nativeKeyEvent.deviceId != KeyCharacterMap.VIRTUAL_KEYBOARD -> {
+            if (down) onSend()
+            true
+        }
+        else -> false
     }
 }
 

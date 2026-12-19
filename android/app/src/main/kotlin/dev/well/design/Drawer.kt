@@ -15,9 +15,17 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.separatingVerticalHingeBounds
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -46,8 +54,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
+import androidx.window.core.layout.WindowSizeClass.Companion.HEIGHT_DP_MEDIUM_LOWER_BOUND
+import androidx.window.core.layout.WindowSizeClass.Companion.WIDTH_DP_EXPANDED_LOWER_BOUND
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.DividerDefaults
+import top.yukonga.miuix.kmp.basic.VerticalDivider
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
 import top.yukonga.miuix.kmp.nav.gesture.PredictiveBackHandler
 import top.yukonga.miuix.kmp.squircle.squircleClip
@@ -83,25 +96,46 @@ fun rememberDrawerState(): DrawerState {
     return remember { DrawerState(scope) }
 }
 
+// Where a wide window keeps the sidebar beside the content: left of the fold, when one splits it.
+class Dock(val width: Dp, val seam: Dp)
+
+@Composable
+fun currentDock(): Dock? {
+    val window = currentWindowAdaptiveInfoV2()
+    val hinge = window.windowPosture.separatingVerticalHingeBounds.firstOrNull()
+    val size = window.windowSizeClass
+    return when {
+        hinge != null ->
+            with(LocalDensity.current) {
+                Dock(hinge.left.toDp(), max(hinge.width.toDp(), DividerDefaults.Thickness))
+            }
+        size.isWidthAtLeastBreakpoint(WIDTH_DP_EXPANDED_LOWER_BOUND) &&
+            size.isHeightAtLeastBreakpoint(HEIGHT_DP_MEDIUM_LOWER_BOUND) ->
+            Dock(360.dp, DividerDefaults.Thickness)
+        else -> null
+    }
+}
+
 // The drawer's state only moves layers around visually, so input, focus and semantics of whichever
-// pane is inactive have to be shut off explicitly here.
+// pane is inactive have to be shut off explicitly here. Given a `dock`, both stay in place, side by
+// side.
 @Composable
 fun Drawer(
     state: DrawerState,
     sidebar: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
+    dock: Dock? = null,
     blur: () -> Dp = { 0.dp },
     content: @Composable BoxScope.() -> Unit,
 ) {
     val anchored = state.anchored
-    val open = state.isOpen
+    val open = state.isOpen && dock == null
     val focusManager = LocalFocusManager.current
     LaunchedEffect(open) { focusManager.clearFocus() }
     val sidebarFocus = remember { FocusRequester() }
     val contentFocus = remember { FocusRequester() }
     val surface = MiuixTheme.colorScheme.surface
     val dim = MiuixTheme.colorScheme.surfaceContainerHighest
-    val menus = remember { MenuLayer() }
     val corner = rememberNavSystemCornerRadius()
     val fling = AnchoredDraggableDefaults.flingBehavior(anchored)
     val spill = remember(fling) { Spill(anchored, fling) }
@@ -109,9 +143,14 @@ fun Drawer(
     BoxWithConstraints(
         modifier
             .background(surface)
-            .anchoredDraggable(anchored, Orientation.Horizontal, flingBehavior = fling)
+            .anchoredDraggable(
+                anchored,
+                Orientation.Horizontal,
+                enabled = dock == null,
+                flingBehavior = fling,
+            )
     ) {
-        val sidebarWidth = maxWidth * 0.84f
+        val sidebarWidth = dock?.width ?: (maxWidth * 0.84f)
         val width = with(LocalDensity.current) { sidebarWidth.toPx() }
         SideEffect {
             anchored.updateAnchors(
@@ -122,7 +161,7 @@ fun Drawer(
             )
         }
         val offset = { anchored.offset.takeUnless(Float::isNaN) ?: 0f }
-        val progress = { (offset() / width).coerceIn(0f, 1f) }
+        val progress = { if (dock == null) (offset() / width).coerceIn(0f, 1f) else 0f }
 
         PredictiveBackHandler(
             enabled = open,
@@ -133,26 +172,39 @@ fun Drawer(
             onCancel = state::open,
         )
 
-        menus.Lift {
-            sidebar(
-                Modifier.width(sidebarWidth)
-                    .nestedScroll(spill)
-                    .graphicsLayer {
-                        translationX = (offset() - width) * 0.3f
-                        alpha = progress()
-                    }
-                    .pane(active = open, self = sidebarFocus, fallback = contentFocus)
-            )
-        }
+        sidebar(
+            Modifier.width(sidebarWidth)
+                .then(
+                    if (dock == null)
+                        Modifier.nestedScroll(spill).graphicsLayer {
+                            translationX = (offset() - width) * 0.3f
+                            alpha = progress()
+                        }
+                    else Modifier.consumeWindowInsets(Sides.only(WindowInsetsSides.End))
+                )
+                .pane(
+                    active = open || dock != null,
+                    self = sidebarFocus,
+                    fallback = contentFocus,
+                )
+        )
+
+        if (dock != null) VerticalDivider(Modifier.padding(start = dock.width), dock.seam)
 
         Box(
             Modifier.fillMaxSize()
-                .graphicsLayer {
-                    translationX = offset()
-                    shape = RoundedCornerShape(corner)
-                    shadowElevation = 16.dp.toPx() * progress()
-                }
-                .squircleClip(corner)
+                .then(
+                    if (dock == null)
+                        Modifier.graphicsLayer {
+                                translationX = offset()
+                                shape = RoundedCornerShape(corner)
+                                shadowElevation = 16.dp.toPx() * progress()
+                            }
+                            .squircleClip(corner)
+                    else
+                        Modifier.padding(start = dock.width + dock.seam)
+                            .consumeWindowInsets(Sides.only(WindowInsetsSides.Start))
+                )
                 .graphicsLayer {
                     val blur = blur().toPx()
                     renderEffect = if (blur > 0f) BlurEffect(blur, blur, TileMode.Decal) else null
@@ -185,9 +237,11 @@ fun Drawer(
                 )
             }
         }
-        Raise(menus)
     }
 }
+
+private val Sides
+    @Composable get() = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
 
 // Carries the sidebar's horizontal scrolls on into the drawer once they run out, and takes them
 // back

@@ -24,6 +24,7 @@ import dev.well.design.Heading
 import dev.well.design.Mono
 import dev.well.design.Solar
 import dev.well.design.TopBar
+import dev.well.design.readable
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -76,6 +77,7 @@ fun SettingsPage(well: Well, onBack: () -> Unit) {
                 .background(colors.surface)
                 .verticalScroll(scroll)
                 .padding(padding)
+                .readable()
         ) {
             SmallTitle("Hosts")
             Card(Modifier.padding(horizontal = 12.dp)) {

@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import dev.well.design.Stage
 import dev.well.design.WellTheme
 import dev.well.home.Home
 import dev.well.platform.Platform
@@ -49,7 +50,8 @@ fun App(platform: Platform) {
             }
         }
         val stack = rememberNavBackStack<Route>(Route.Home)
-        // miuix shows sheets and dialogs in the outermost Scaffold, so the pages share this one.
+        // miuix shows sheets and dialogs in the outermost Scaffold, so the pages share this one;
+        // their menus, the stage in it.
         Scaffold(
             contentWindowInsets = WindowInsets(0),
             snackbarHost = {
@@ -59,17 +61,19 @@ fun App(platform: Platform) {
                 )
             },
         ) {
-            NavDisplay(stack) {
-                entry<Route.Home> {
-                    Home(
-                        well,
-                        onSettings = {
-                            if (stack.last() != Route.Settings) stack.add(Route.Settings)
-                        },
-                    )
-                }
-                entry<Route.Settings>(swipeDismiss = NavSwipeDirection.LeftToRight) {
-                    SettingsPage(well, onBack = { stack.removeLastOrNull() })
+            Stage {
+                NavDisplay(stack) {
+                    entry<Route.Home> {
+                        Home(
+                            well,
+                            onSettings = {
+                                if (stack.last() != Route.Settings) stack.add(Route.Settings)
+                            },
+                        )
+                    }
+                    entry<Route.Settings>(swipeDismiss = NavSwipeDirection.LeftToRight) {
+                        SettingsPage(well, onBack = { stack.removeLastOrNull() })
+                    }
                 }
             }
         }

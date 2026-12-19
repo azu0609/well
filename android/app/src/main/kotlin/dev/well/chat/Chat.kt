@@ -16,11 +16,13 @@ import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
@@ -71,10 +73,11 @@ import dev.well.composer.ComposerState
 import dev.well.design.Avatar
 import dev.well.design.Heading
 import dev.well.design.Menu
-import dev.well.design.MenuHost
 import dev.well.design.Mono
+import dev.well.design.Readable
 import dev.well.design.Solar
 import dev.well.design.TopBar
+import dev.well.design.readable
 import dev.well.home.DirectoryPicker
 import dev.well.net.Live
 import dev.well.net.State
@@ -147,7 +150,12 @@ private val Rise = spring(stiffness = Spring.StiffnessMediumLow, visibilityThres
 
 // The session shown, or the draft of the next, with the composer under it.
 @Composable
-fun SessionPage(well: Well, composer: ComposerState, onMenu: () -> Unit, onSettings: () -> Unit) {
+fun SessionPage(
+    well: Well,
+    composer: ComposerState,
+    onMenu: (() -> Unit)?,
+    onSettings: () -> Unit,
+) {
     val chat = well.chat
     val draft = well.draft
     val backdrop = rememberLayerBackdrop()
@@ -187,13 +195,13 @@ fun SessionPage(well: Well, composer: ComposerState, onMenu: () -> Unit, onSetti
         if (move.text.isNotEmpty()) composer.field.setTextAndPlaceCursorAtEnd(move.text)
     }
 
-    MenuHost(backdrop) {
-        Scaffold(
-            topBar = {
-                TopBar(
-                    backdrop,
-                    scrolled = onTop,
-                    navigation = {
+    Scaffold(
+        topBar = {
+            TopBar(
+                backdrop,
+                scrolled = onTop,
+                navigation = {
+                    if (onMenu != null)
                         GlassIconButton(onClick = onMenu) {
                             Icon(
                                 Solar.HamburgerMenuLinear,
@@ -202,128 +210,128 @@ fun SessionPage(well: Well, composer: ComposerState, onMenu: () -> Unit, onSetti
                                 tint = colors.onSurface,
                             )
                         }
-                    },
-                    actions = {
-                        when {
-                            chat != null ->
-                                GlassIconButton(onClick = { sheet = "info" }) {
-                                    Avatar(
-                                        chat.path,
-                                        size = GlassTopAppBarDefaults.ButtonSize - 6.dp,
-                                    )
-                                }
-                        }
-                    },
+                },
+                actions = {
+                    when {
+                        chat != null ->
+                            GlassIconButton(onClick = { sheet = "info" }) {
+                                Avatar(
+                                    chat.path,
+                                    size = GlassTopAppBarDefaults.ButtonSize - 6.dp,
+                                )
+                            }
+                    }
+                },
+            ) {
+                var bottom by remember { mutableFloatStateOf(0f) }
+                Box(
+                    Modifier.onPlaced { bottom = it.boundsInWindow().bottom },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    var bottom by remember { mutableFloatStateOf(0f) }
-                    Box(
-                        Modifier.onPlaced { bottom = it.boundsInWindow().bottom },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (pages.isEmpty()) Heading("New session")
-                        for (page in pages) {
-                            key(page) {
-                                Box(
-                                    Modifier.graphicsLayer {
-                                        val rise = rise(page)
-                                        if (page == moving?.to) {
-                                            translationY = -window.height * rise
-                                        } else {
-                                            translationY = -bottom * rise
-                                            alpha = 1f - rise
-                                            scaleX = 1f - 0.06f * rise
-                                            scaleY = scaleX
-                                        }
+                    if (pages.isEmpty()) Heading("New session")
+                    for (page in pages) {
+                        key(page) {
+                            Box(
+                                Modifier.graphicsLayer {
+                                    val rise = rise(page)
+                                    if (page == moving?.to) {
+                                        translationY = -window.height * rise
+                                    } else {
+                                        translationY = -bottom * rise
+                                        alpha = 1f - rise
+                                        scaleX = 1f - 0.06f * rise
+                                        scaleY = scaleX
                                     }
-                                ) {
-                                    when (page) {
-                                        is Chat -> Heading(stem(page.path), page.status())
-                                        is Draft -> Heading("New session", tilde(page.dir))
-                                    }
+                                }
+                            ) {
+                                when (page) {
+                                    is Chat -> Heading(stem(page.path), page.status())
+                                    is Draft -> Heading("New session", tilde(page.dir))
                                 }
                             }
                         }
                     }
                 }
-            },
-            bottomBar = {
-                val destination = chat ?: draft ?: return@Scaffold
-                Composer(
-                    composer,
-                    well,
-                    destination,
-                    backdrop,
-                    send = { message ->
-                        if (chat != null) chat.send(message)
-                        else if (draft != null) well.open(draft.host, draft.begin(message))
-                    },
-                    onStop = { chat?.let { well.launch { it.stop() } } },
-                    stopping = chat?.stopping == true,
-                    modifier =
-                        Modifier.windowInsetsPadding(
-                                WindowInsets.navigationBars.union(WindowInsets.ime)
-                            )
-                            .padding(bottom = 8.dp),
-                )
-            },
-            floatingActionButton = {
-                // Faded by the button itself: a fading layer is drawn offscreen, cut to the
-                // button's
-                // bounds, and the shadow around it with them.
-                AnimatedVisibility(
-                    chat != null && !feed.follow && behind,
-                    enter = scaleIn(),
-                    exit = scaleOut(),
-                ) {
-                    val shown by transition.animateFloat {
-                        if (it == EnterExitState.Visible) 1f else 0f
-                    }
-                    GlassIconButton(
-                        onClick = { scope.launch { feed.plunge(fling, decay, plunge) } },
-                        backdrop = backdrop,
-                        modifier = Modifier.padding(end = 4.dp),
-                        surfaceAlpha = shown,
-                    ) {
-                        Icon(
-                            Solar.AltArrowDownLinear,
-                            "Jump to the end",
-                            Modifier.size(24.dp),
-                            tint = colors.onSurface.copy(alpha = shown),
+            }
+        },
+        bottomBar = {
+            val destination = chat ?: draft ?: return@Scaffold
+            Composer(
+                composer,
+                well,
+                destination,
+                backdrop,
+                send = { message ->
+                    if (chat != null) chat.send(message)
+                    else if (draft != null) well.open(draft.host, draft.begin(message))
+                },
+                onStop = { chat?.let { well.launch { it.stop() } } },
+                stopping = chat?.stopping == true,
+                modifier =
+                    Modifier.windowInsetsPadding(
+                            WindowInsets.navigationBars.union(WindowInsets.ime)
                         )
-                    }
+                        .padding(bottom = 8.dp)
+                        .readable(),
+            )
+        },
+        floatingActionButton = {
+            // Faded by the button itself: a fading layer is drawn offscreen, cut to the
+            // button's
+            // bounds, and the shadow around it with them.
+            AnimatedVisibility(
+                chat != null && !feed.follow && behind,
+                enter = scaleIn(),
+                exit = scaleOut(),
+            ) {
+                val shown by transition.animateFloat {
+                    if (it == EnterExitState.Visible) 1f else 0f
                 }
-            },
-        ) { padding ->
-            Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(colors.surface)) {
-                if (pages.isEmpty()) Hostless(onSettings)
-                for (page in pages) {
-                    key(page) {
-                        Box(
-                            Modifier.fillMaxSize()
-                                .graphicsLayer {
-                                    if (page == moving?.to) translationY = -size.height * rise(page)
-                                }
-                                .background(colors.surface)
-                        ) {
-                            when (page) {
-                                is Chat ->
-                                    Messages(
-                                        well,
-                                        page,
-                                        composer,
-                                        if (page == moving?.from) moving.feed else feed,
-                                        padding,
-                                        go,
-                                        onNewSession = { speed -> newSession(page, speed) },
-                                    )
-                                is Draft ->
-                                    Welcome(
-                                        well,
-                                        page,
-                                        onPick = { sheet = "directory" },
-                                        onSettings = onSettings,
-                                    )
+                GlassIconButton(
+                    onClick = { scope.launch { feed.plunge(fling, decay, plunge) } },
+                    backdrop = backdrop,
+                    modifier = Modifier.padding(end = 4.dp),
+                    surfaceAlpha = shown,
+                ) {
+                    Icon(
+                        Solar.AltArrowDownLinear,
+                        "Jump to the end",
+                        Modifier.size(24.dp),
+                        tint = colors.onSurface.copy(alpha = shown),
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(colors.surface)) {
+            if (pages.isEmpty()) Hostless(onSettings)
+            for (page in pages) {
+                key(page) {
+                    Box(
+                        Modifier.fillMaxSize()
+                            .graphicsLayer {
+                                if (page == moving?.to) translationY = -size.height * rise(page)
                             }
+                            .background(colors.surface)
+                    ) {
+                        when (page) {
+                            is Chat ->
+                                Messages(
+                                    well,
+                                    page,
+                                    composer,
+                                    if (page == moving?.from) moving.feed else feed,
+                                    padding,
+                                    go,
+                                    onNewSession = { speed -> newSession(page, speed) },
+                                )
+                            is Draft ->
+                                Welcome(
+                                    well,
+                                    page,
+                                    onPick = { sheet = "directory" },
+                                    onSettings = onSettings,
+                                )
                         }
                     }
                 }
@@ -335,18 +343,16 @@ fun SessionPage(well: Well, composer: ComposerState, onMenu: () -> Unit, onSetti
             sheet == "info",
             chat,
             well,
-            backdrop,
             onTree = { sheet = "tree" },
             onDismiss = { sheet = null },
         )
-        TreeSheet(sheet == "tree", chat, well, backdrop, onMove = go, onDismiss = { sheet = null })
+        TreeSheet(sheet == "tree", chat, well, onMove = go, onDismiss = { sheet = null })
     } else if (draft != null) {
         DirectoryPicker(
             sheet == "directory",
             well,
             draft.host,
             draft.dir,
-            backdrop,
             onPick = { draft.dir = it },
             onDismiss = { sheet = null },
         )
@@ -380,7 +386,7 @@ private fun Welcome(well: Well, draft: Draft, onPick: () -> Unit, onSettings: ()
     val greeting = remember { Greetings.random() }
     var hosts by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 28.dp),
+        Modifier.readable().fillMaxHeight().padding(horizontal = 28.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         Text("well", style = MiuixTheme.textStyles.title1, fontWeight = FontWeight.Bold)
@@ -453,7 +459,7 @@ private fun Chip(
 @Composable
 private fun Hostless(onSettings: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 28.dp),
+        Modifier.readable().fillMaxHeight().padding(horizontal = 28.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         Text("well", style = MiuixTheme.textStyles.title1, fontWeight = FontWeight.Bold)
@@ -540,7 +546,8 @@ private fun Messages(
                 }
             },
         )
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val sides = 8.dp + ((maxWidth - Readable) / 2).coerceAtLeast(0.dp)
         LazyColumn(
             state = list,
             overscrollEffect = feed.overscroll,
@@ -556,8 +563,8 @@ private fun Messages(
                 PaddingValues(
                     top = padding.calculateTopPadding() + 8.dp,
                     bottom = padding.calculateBottomPadding() + 8.dp,
-                    start = 8.dp,
-                    end = 8.dp,
+                    start = sides,
+                    end = sides,
                 ),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {

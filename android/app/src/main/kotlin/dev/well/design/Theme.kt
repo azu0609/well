@@ -1,14 +1,24 @@
 package dev.well.design
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 
 val Mono = FontFamily.Monospace
+
+// How wide lines run on wide windows, centered in them.
+val Readable = 720.dp
+
+fun Modifier.readable() = fillMaxWidth().wrapContentWidth().width(Readable)
 
 // Colors follow the wallpaper.
 @Composable

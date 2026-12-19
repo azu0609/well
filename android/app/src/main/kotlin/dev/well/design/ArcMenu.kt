@@ -9,13 +9,19 @@ import android.os.VibratorManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,7 +60,13 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker1D
@@ -125,6 +137,8 @@ private val OuterSlotAngle = degrees(RowArcHeight / OuterRadius)
 
 private data class Hit(val outer: Boolean, val index: Int)
 
+private val Activators = setOf(Key.Enter, Key.NumPadEnter, Key.Spacebar, Key.DirectionCenter)
+
 @Stable
 private class ArcMenuState(private val density: Density) {
     var open by mutableStateOf(false)
@@ -137,6 +151,7 @@ private class ArcMenuState(private val density: Density) {
     var scroll by mutableFloatStateOf(0f)
     var flingVelocity by mutableFloatStateOf(0f)
     var finger by mutableStateOf<Offset?>(null)
+    var keyed by mutableStateOf<Hit?>(null)
     var latchedInner by mutableStateOf<Int?>(null)
 
     var edgeScrollEnabled = false
@@ -169,7 +184,7 @@ private class ArcMenuState(private val density: Density) {
             return (center - span / 2f).coerceIn(0f, max(0f, outerMaxAngle - span))
         }
 
-    val aimed by derivedStateOf { finger?.let(::hitTest) }
+    val aimed by derivedStateOf { finger?.let(::hitTest) ?: keyed }
 
     val edgeScrollVelocity by derivedStateOf {
         val offset = finger?.takeIf { edgeScrollEnabled } ?: return@derivedStateOf 0f
@@ -203,12 +218,61 @@ private class ArcMenuState(private val density: Density) {
         }?.takeIf { slice(it) != null }
     }
 
+    private val selected
+        get() = inner.indexOfFirst { it.selected }.coerceAtLeast(0)
+
     fun open() {
         open = true
         latchedInner = null
+        keyed = null
         flingVelocity = 0f
-        val selected = inner.indexOfFirst { it.selected }
         scroll = (selected + 0.5f - SweepAngle / InnerSlotAngle / 2f).coerceIn(0f, maxScroll)
+    }
+
+    fun pick(hit: Hit, stay: Boolean) {
+        val latched = latchedInner
+        if (hit.outer && latched != null) onPick(latched, hit.index) else onPick(hit.index, null)
+        if (hit.outer || !stay) close()
+    }
+
+    // Enter opens it on the model picked; then Up and Down go along a band, Right out to the
+    // efforts and Left back in, Enter picks and Escape closes.
+    fun key(key: Key): Boolean {
+        if (!open) {
+            if (key !in Activators) return false
+            open()
+            aim(Hit(false, selected))
+            return true
+        }
+        val at = keyed ?: Hit(false, selected)
+        when (key) {
+            Key.DirectionUp,
+            Key.DirectionDown -> {
+                val step = if (key == Key.DirectionDown) 1 else -1
+                aim(Hit(at.outer, at.index + step))
+            }
+            Key.DirectionRight ->
+                if (!at.outer) aim(Hit(true, outer.indexOfFirst { it.selected }.coerceAtLeast(0)))
+            Key.DirectionLeft -> if (at.outer) aim(Hit(false, latchedInner ?: selected))
+            in Activators -> if (slice(at) != null) pick(at, stay = false)
+            Key.Escape -> close()
+            else -> return false
+        }
+        return true
+    }
+
+    private fun aim(hit: Hit) {
+        if (slice(hit) == null) return
+        keyed = hit
+        if (hit.outer) return
+        latch(hit.index)
+        val shown = SweepAngle / InnerSlotAngle
+        scroll = scroll.coerceIn(hit.index + 1 - shown, hit.index.toFloat()).coerceIn(0f, maxScroll)
+    }
+
+    // A wheel's notch flicks it a slice on.
+    fun wheel(notches: Float) {
+        flingVelocity += FlingFriction * notches
     }
 
     fun close() {
@@ -276,8 +340,12 @@ fun ArcMenu(
         state.outer = outer
         state.onPick = onPick
     }
+    val interaction = remember { MutableInteractionSource() }
     Box(
         Modifier.size(36.dp)
+            .clip(CircleShape)
+            .indication(interaction, LocalIndication.current)
+            .hoverable(interaction)
             .onGloballyPositioned { state.hubInWindow = it.boundsInWindow().center }
             .pointerInput(state) {
                 awaitEachGesture {
@@ -287,6 +355,8 @@ fun ArcMenu(
                     trackGesture(state, down, size.center.toOffset(), haptics, sticky = false)
                 }
             }
+            .onKeyEvent { it.type == KeyEventType.KeyDown && state.key(it.key) }
+            .focusable(interactionSource = interaction)
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 onClick {
@@ -352,11 +422,23 @@ private fun BoxScope.ArcOverlay(state: ArcMenuState, shown: Float, backdrop: Bac
                 if (!state.open) Modifier
                 else
                     Modifier.pointerInput(state) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown()
-                            trackGesture(state, down, state.hub, haptics, sticky = true)
+                            awaitEachGesture {
+                                val down = awaitFirstDown()
+                                trackGesture(state, down, state.hub, haptics, sticky = true)
+                            }
                         }
-                    }
+                        .pointerInput(state) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    if (event.type != PointerEventType.Scroll) continue
+                                    event.changes.forEach {
+                                        state.wheel(it.scrollDelta.y)
+                                        it.consume()
+                                    }
+                                }
+                            }
+                        }
             )
     ) {
         val hub = state.hub
@@ -604,6 +686,7 @@ private suspend fun AwaitPointerEventScope.trackGesture(
     sticky: Boolean,
 ) {
     down.consume()
+    state.keyed = null
     state.edgeScrollEnabled = !sticky
     state.flingVelocity = 0f
     val start = down.position - hub
@@ -646,14 +729,7 @@ private suspend fun AwaitPointerEventScope.trackGesture(
             return
         }
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-        val latched = state.latchedInner
-        if (hit.outer && latched != null) {
-            state.onPick(latched, hit.index)
-            state.close()
-        } else {
-            state.onPick(hit.index, null)
-            if (!sticky) state.close()
-        }
+        state.pick(hit, stay = sticky)
     } finally {
         state.track(null)
     }

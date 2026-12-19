@@ -53,6 +53,7 @@ dependencies {
     implementation(libs.miuix.glass)
     implementation(libs.miuix.nav)
     implementation(libs.miuix.preference)
+    implementation(libs.adaptive)
     implementation(libs.markdown.renderer)
     implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.android)

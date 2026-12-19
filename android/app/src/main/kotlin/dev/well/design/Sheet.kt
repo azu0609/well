@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurDefaults
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -68,18 +67,17 @@ import top.yukonga.miuix.kmp.nav.transition.NavTransitionScope
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-// A glass sheet over `backdrop`, of cards in a column that scrolls under its header and, given a
+// A glass sheet of cards in a column that scrolls under its header and, given a
 // `bottomAction`, under that too, pinned to its foot.
 @Composable
 fun Sheet(
     show: Boolean,
     title: String,
-    backdrop: Backdrop?,
     onDismiss: () -> Unit,
     bottomAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Sheet(show, title, backdrop, onDismiss, null, bottomAction) { viewport ->
+    Sheet(show, title, onDismiss, null, bottomAction) { viewport ->
         Page(viewport, content = content)
     }
 }
@@ -92,7 +90,6 @@ fun Sheet(
 fun Sheet(
     show: Boolean,
     title: String,
-    backdrop: Backdrop?,
     onDismiss: () -> Unit,
     onBack: (() -> Unit)?,
     bottomAction: (@Composable () -> Unit)? = null,
@@ -102,7 +99,7 @@ fun Sheet(
     val sheet = remember { SheetBody() }
     GlassBottomSheet(
         show = show,
-        backdrop = backdrop,
+        backdrop = StageBackdrop,
         insideMargin = DpSize(0.dp, 0.dp),
         progressiveBlur = true,
         scrollOffset = { sheet.scroll.value.toFloat() },

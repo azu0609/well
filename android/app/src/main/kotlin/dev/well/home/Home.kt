@@ -18,6 +18,7 @@ import dev.well.chat.SessionPage
 import dev.well.composer.ComposerState
 import dev.well.composer.DictationOverlay
 import dev.well.design.Drawer
+import dev.well.design.currentDock
 import dev.well.design.rememberDrawerState
 
 @Composable
@@ -30,9 +31,11 @@ fun Home(well: Well, onSettings: () -> Unit) {
     if (chat != null)
         LaunchedEffect(chat) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { chat.run() } }
     val blur by animateDpAsState(if (composer.dictating) 24.dp else 0.dp)
+    val dock = currentDock()
     Box(Modifier.fillMaxSize()) {
         Drawer(
             state = drawer,
+            dock = dock,
             blur = { blur },
             sidebar = { modifier ->
                 Sidebar(
@@ -50,7 +53,12 @@ fun Home(well: Well, onSettings: () -> Unit) {
                 )
             },
         ) {
-            SessionPage(well, composer, onMenu = drawer::open, onSettings = onSettings)
+            SessionPage(
+                well,
+                composer,
+                onMenu = drawer::open.takeIf { dock == null },
+                onSettings = onSettings,
+            )
         }
         DictationOverlay(composer, well.platform.dictation)
     }

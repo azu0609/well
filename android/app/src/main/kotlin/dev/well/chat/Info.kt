@@ -29,7 +29,6 @@ import dev.well.tilde
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -40,13 +39,12 @@ fun InfoSheet(
     show: Boolean,
     chat: Chat,
     well: Well,
-    backdrop: Backdrop?,
     onTree: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val settings = chat.settings
     val usage = chat.usage
-    Sheet(show, stem(chat.path), backdrop, onDismiss) {
+    Sheet(show, stem(chat.path), onDismiss) {
         GlassCard(Modifier.fillMaxWidth()) {
             BasicComponent(title = "Host", summary = chat.host.name)
             BasicComponent(title = "Directory", summary = tilde(chat.dir))
@@ -108,7 +106,6 @@ fun TreeSheet(
     show: Boolean,
     chat: Chat,
     well: Well,
-    backdrop: Backdrop?,
     onMove: (Move) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -123,7 +120,7 @@ fun TreeSheet(
                 emptyList()
             }
     }
-    Sheet(show, "Tree", backdrop, onDismiss) {
+    Sheet(show, "Tree", onDismiss) {
         val all = nodes ?: return@Sheet
         GlassCard(Modifier.fillMaxWidth()) {
             branches(all, chat.path).forEach { branch ->

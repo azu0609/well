@@ -27,7 +27,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
@@ -43,7 +42,6 @@ fun DirectoryPicker(
     well: Well,
     host: Host,
     start: String,
-    backdrop: Backdrop?,
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -80,7 +78,6 @@ fun DirectoryPicker(
     Sheet(
         show,
         tilde(at.trimEnd('/').ifEmpty { "/" }),
-        backdrop,
         onDismiss,
         onBack = if (stack.size > 1) ({ stack.removeLastOrNull() }) else null,
         bottomAction = {

@@ -17,6 +17,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -24,6 +26,7 @@ import dev.well.Host
 import dev.well.Well
 import dev.well.design.Menu
 import dev.well.design.Solar
+import dev.well.design.modal
 import dev.well.platform.Attachment
 import dev.well.session.mention
 import top.yukonga.miuix.kmp.basic.Icon
@@ -59,7 +62,8 @@ internal fun AttachButton(state: ComposerState, well: Well, host: Host) {
     }
 
     val anchor = rememberGlassPopupAnchor()
-    Box(Modifier.glassPopupAnchor(anchor, cornerRadius = 18.dp)) {
+    val opener = remember { FocusRequester() }
+    Box(Modifier.glassPopupAnchor(anchor, cornerRadius = 18.dp).focusRequester(opener)) {
         ToolButton(Solar.AddCircleBoldDuotone, "Attach") { open = true }
     }
     Menu { backdrop ->
@@ -70,6 +74,7 @@ internal fun AttachButton(state: ComposerState, well: Well, host: Host) {
         GlassTransformPopup(
             show = open,
             onDismissRequest = { open = false },
+            modifier = Modifier.modal(open, opener) { open = false },
             anchor = anchor,
             backdrop = backdrop,
             anchorContent = {

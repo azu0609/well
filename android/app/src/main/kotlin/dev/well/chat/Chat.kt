@@ -51,6 +51,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -77,6 +79,7 @@ import dev.well.design.Mono
 import dev.well.design.Readable
 import dev.well.design.Solar
 import dev.well.design.TopBar
+import dev.well.design.modal
 import dev.well.design.readable
 import dev.well.home.DirectoryPicker
 import dev.well.net.Live
@@ -164,6 +167,8 @@ fun SessionPage(
     val decay = rememberSplineBasedDecay<Float>()
     val plunge = with(LocalDensity.current) { 4000.dp.toPx() }
     var sheet by remember { mutableStateOf<String?>(null) }
+    // What opened the sheet shown: the avatar of a session, or a draft's directory.
+    val opener = remember { FocusRequester() }
     val onTop by remember(feed) { derivedStateOf { feed.list.canScrollBackward } }
     val behind by remember(feed) { derivedStateOf { feed.list.canScrollForward } }
     val colors = MiuixTheme.colorScheme
@@ -214,7 +219,10 @@ fun SessionPage(
                 actions = {
                     when {
                         chat != null ->
-                            GlassIconButton(onClick = { sheet = "info" }) {
+                            GlassIconButton(
+                                onClick = { sheet = "info" },
+                                modifier = Modifier.focusRequester(opener),
+                            ) {
                                 Avatar(
                                     chat.path,
                                     size = GlassTopAppBarDefaults.ButtonSize - 6.dp,
@@ -329,6 +337,7 @@ fun SessionPage(
                                 Welcome(
                                     well,
                                     page,
+                                    opener,
                                     onPick = { sheet = "directory" },
                                     onSettings = onSettings,
                                 )
@@ -343,16 +352,18 @@ fun SessionPage(
             sheet == "info",
             chat,
             well,
+            opener,
             onTree = { sheet = "tree" },
             onDismiss = { sheet = null },
         )
-        TreeSheet(sheet == "tree", chat, well, onMove = go, onDismiss = { sheet = null })
+        TreeSheet(sheet == "tree", chat, well, opener, onMove = go, onDismiss = { sheet = null })
     } else if (draft != null) {
         DirectoryPicker(
             sheet == "directory",
             well,
             draft.host,
             draft.dir,
+            opener,
             onPick = { draft.dir = it },
             onDismiss = { sheet = null },
         )
@@ -382,9 +393,16 @@ private fun activity(live: List<Live>): String =
     }
 
 @Composable
-private fun Welcome(well: Well, draft: Draft, onPick: () -> Unit, onSettings: () -> Unit) {
+private fun Welcome(
+    well: Well,
+    draft: Draft,
+    picker: FocusRequester,
+    onPick: () -> Unit,
+    onSettings: () -> Unit,
+) {
     val greeting = remember { Greetings.random() }
     var hosts by remember { mutableStateOf(false) }
+    val hostsOpener = remember { FocusRequester() }
     Column(
         Modifier.readable().fillMaxHeight().padding(horizontal = 28.dp),
         verticalArrangement = Arrangement.Center,
@@ -400,7 +418,7 @@ private fun Welcome(well: Well, draft: Draft, onPick: () -> Unit, onSettings: ()
             Chip(
                 draft.host.name,
                 Solar.AltArrowDownLinear,
-                Modifier.glassPopupAnchor(anchor, cornerRadius = 20.dp),
+                Modifier.glassPopupAnchor(anchor, cornerRadius = 20.dp).focusRequester(hostsOpener),
             ) {
                 hosts = true
             }
@@ -408,6 +426,7 @@ private fun Welcome(well: Well, draft: Draft, onPick: () -> Unit, onSettings: ()
                 GlassIconDropdownMenu(
                     show = hosts,
                     onDismissRequest = { hosts = false },
+                    modifier = Modifier.modal(hosts, hostsOpener) { hosts = false },
                     anchor = anchor,
                     anchorContent = { Chip(draft.host.name, Solar.AltArrowDownLinear) {} },
                     backdrop = backdrop,
@@ -429,7 +448,12 @@ private fun Welcome(well: Well, draft: Draft, onPick: () -> Unit, onSettings: ()
                         ),
                 )
             }
-            Chip(baseName(tilde(draft.dir)), Solar.AltArrowRightLinear, onClick = onPick)
+            Chip(
+                baseName(tilde(draft.dir)),
+                Solar.AltArrowRightLinear,
+                Modifier.focusRequester(picker),
+                onClick = onPick,
+            )
         }
     }
 }

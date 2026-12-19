@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import dev.well.Host
@@ -42,6 +44,7 @@ fun DirectoryPicker(
     well: Well,
     host: Host,
     start: String,
+    opener: FocusRequester,
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -78,6 +81,7 @@ fun DirectoryPicker(
     Sheet(
         show,
         tilde(at.trimEnd('/').ifEmpty { "/" }),
+        opener,
         onDismiss,
         onBack = if (stack.size > 1) ({ stack.removeLastOrNull() }) else null,
         bottomAction = {
@@ -91,10 +95,14 @@ fun DirectoryPicker(
         },
         onDismissFinished = { closed++ },
     ) { viewport ->
-        Pages(stack, viewport) {
-            entry<Dir> { dir ->
-                Page(active = dir == stack.last()) {
-                    Entries(listed[dir.path]) { stack += Dir(it) }
+        // A fresh stack gets fresh pages: miuix-nav clears the window's focus when a stack's top
+        // changes, which would take it from whatever has it once the sheet's gone.
+        key(stack) {
+            Pages(stack, viewport) {
+                entry<Dir> { dir ->
+                    Page(active = dir == stack.last()) {
+                        Entries(listed[dir.path]) { stack += Dir(it) }
+                    }
                 }
             }
         }

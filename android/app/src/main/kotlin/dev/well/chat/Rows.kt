@@ -77,6 +77,7 @@ import dev.well.design.Mono
 import dev.well.design.Solar
 import dev.well.design.TailWidth
 import dev.well.design.hueColor
+import dev.well.design.modal
 import dev.well.duration
 import dev.well.heading
 import dev.well.hue
@@ -240,6 +241,7 @@ private fun Bubble(
                 GlassPopup(
                     show = open,
                     onDismissRequest = { open = false },
+                    modifier = Modifier.modal(open, null) { open = false },
                     anchorBounds = at,
                     backdrop = backdrop,
                     horizontalAlignment = if (mine) Alignment.End else Alignment.Start,

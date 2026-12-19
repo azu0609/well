@@ -236,7 +236,8 @@ private class ArcMenuState(private val density: Density) {
     }
 
     // Enter opens it on the model picked; then Up and Down go along a band, Right out to the
-    // efforts and Left back in, Enter picks and Escape closes.
+    // efforts and Left back in, Enter picks and Escape closes. Focus stays on the trigger, and
+    // Tab, as it can't leave a menu, does nothing.
     fun key(key: Key): Boolean {
         if (!open) {
             if (key !in Activators) return false
@@ -256,6 +257,7 @@ private class ArcMenuState(private val density: Density) {
             Key.DirectionLeft -> if (at.outer) aim(Hit(false, latchedInner ?: selected))
             in Activators -> if (slice(at) != null) pick(at, stay = false)
             Key.Escape -> close()
+            Key.Tab -> {}
             else -> return false
         }
         return true

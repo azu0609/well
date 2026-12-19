@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -39,12 +40,13 @@ fun InfoSheet(
     show: Boolean,
     chat: Chat,
     well: Well,
+    opener: FocusRequester,
     onTree: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val settings = chat.settings
     val usage = chat.usage
-    Sheet(show, stem(chat.path), onDismiss) {
+    Sheet(show, stem(chat.path), opener, onDismiss) {
         GlassCard(Modifier.fillMaxWidth()) {
             BasicComponent(title = "Host", summary = chat.host.name)
             BasicComponent(title = "Directory", summary = tilde(chat.dir))
@@ -106,6 +108,7 @@ fun TreeSheet(
     show: Boolean,
     chat: Chat,
     well: Well,
+    opener: FocusRequester,
     onMove: (Move) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -120,7 +123,7 @@ fun TreeSheet(
                 emptyList()
             }
     }
-    Sheet(show, "Tree", onDismiss) {
+    Sheet(show, "Tree", opener, onDismiss) {
         val all = nodes ?: return@Sheet
         GlassCard(Modifier.fillMaxWidth()) {
             branches(all, chat.path).forEach { branch ->

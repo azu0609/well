@@ -6,18 +6,25 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -30,6 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -41,10 +51,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
@@ -73,11 +85,12 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun Sheet(
     show: Boolean,
     title: String,
+    opener: FocusRequester?,
     onDismiss: () -> Unit,
     bottomAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Sheet(show, title, onDismiss, null, bottomAction) { viewport ->
+    Sheet(show, title, opener, onDismiss, null, bottomAction) { viewport ->
         Page(viewport, content = content)
     }
 }
@@ -90,6 +103,7 @@ fun Sheet(
 fun Sheet(
     show: Boolean,
     title: String,
+    opener: FocusRequester?,
     onDismiss: () -> Unit,
     onBack: (() -> Unit)?,
     bottomAction: (@Composable () -> Unit)? = null,
@@ -97,15 +111,18 @@ fun Sheet(
     body: @Composable SheetBody.(viewport: Modifier) -> Unit,
 ) {
     val sheet = remember { SheetBody() }
+    // miuix places the header after the body, so Tab comes to it last, though it's on top.
+    val head = remember { FocusRequester() }
     GlassBottomSheet(
         show = show,
+        modifier = Modifier.modal(show, opener, last = head, onDismiss = onDismiss),
         backdrop = StageBackdrop,
         insideMargin = DpSize(0.dp, 0.dp),
         progressiveBlur = true,
         scrollOffset = { sheet.scroll.value.toFloat() },
         onDismissRequest = onDismiss,
         onDismissFinished = onDismissFinished,
-        startAction = { Header(title, onBack, onDismiss) },
+        startAction = { Header(title, head, onBack, onDismiss) },
     ) { padding ->
         Footed(bottomAction, sheet.scroll.canScrollForward) { viewport, room ->
             sheet.padding = padding
@@ -118,7 +135,7 @@ fun Sheet(
 @Stable
 class SheetBody internal constructor() {
     internal var padding: PaddingValues = PaddingValues()
-    internal var room: Modifier = Modifier
+    internal var room: Dp = 0.dp
     internal var scroll by mutableStateOf(ScrollState(0))
     private var height by mutableIntStateOf(0)
 
@@ -131,6 +148,11 @@ class SheetBody internal constructor() {
         content: @Composable ColumnScope.() -> Unit,
     ) {
         val own = rememberScrollState()
+        val density = LocalDensity.current
+        val clear =
+            remember(padding, room, density) {
+                with(density) { Clear(padding.calculateTopPadding().toPx(), room.toPx()) }
+            }
         var natural by remember { mutableIntStateOf(0) }
         val fits = natural
         if (active)
@@ -138,17 +160,22 @@ class SheetBody internal constructor() {
                 scroll = own
                 height = fits
             }
-        Column(
-            modifier
-                .fillMaxWidth()
-                .verticalScroll(own)
-                .onSizeChanged { natural = it.height }
-                .padding(padding)
-                .then(room)
-                .padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            content = content,
-        )
+        CompositionLocalProvider(LocalBringIntoViewSpec provides clear) {
+            Column(
+                modifier
+                    .fillMaxWidth()
+                    // miuix-nav keeps the pages under it composed, so Tab would find them.
+                    .focusProperties { onEnter = { if (!active) cancelFocusChange() } }
+                    .focusGroup()
+                    .verticalScroll(own)
+                    .onSizeChanged { natural = it.height }
+                    .padding(padding)
+                    .padding(bottom = room)
+                    .padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = content,
+            )
+        }
     }
 
     // miuix-nav's pages on `stack`, as tall as the active one's content.
@@ -197,12 +224,18 @@ private val Push =
 
 // Given as the start action, as that's the only way in, filling the row the title would.
 @Composable
-private fun Header(title: String, onBack: (() -> Unit)?, onClose: () -> Unit) {
+private fun Header(
+    title: String,
+    head: FocusRequester,
+    onBack: (() -> Unit)?,
+    onClose: () -> Unit,
+) {
     val colors = MiuixTheme.colorScheme
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         GlassIconButton(
             onClick = onBack ?: onClose,
-            modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp),
+            modifier =
+                Modifier.align(Alignment.CenterStart).padding(start = 12.dp).focusRequester(head),
         ) {
             Crossfade(onBack != null) { back ->
                 Icon(
@@ -219,16 +252,35 @@ private fun Header(title: String, onBack: (() -> Unit)?, onClose: () -> Unit) {
     }
 }
 
-// The body, given what goes on its viewport and what makes room at the end of what scrolls in it.
+// What's brought into view in a page, as by focus, is brought between the header and foot over it,
+// `top` and `bottom` px from its ends, not under them. A page that hasn't room for it yet, as while
+// it grows in, is left be.
+private class Clear(val top: Float, val bottom: Float) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val above = offset - top
+        val below = offset + size - (containerSize - bottom)
+        return when {
+            above >= 0f && below <= 0f -> 0f
+            above < 0f && below > 0f -> 0f
+            abs(above) < abs(below) -> above
+            else -> below
+        }
+    }
+}
+
+// The body, given what goes on its viewport and the room at the end of what scrolls in it.
 // It fades out under the foot as the foot fades in its blur of it, as the header shows it.
 @Composable
 private fun Footed(
     foot: (@Composable () -> Unit)?,
     under: Boolean,
-    body: @Composable (viewport: Modifier, room: Modifier) -> Unit,
+    body: @Composable (viewport: Modifier, room: Dp) -> Unit,
 ) {
     if (foot == null)
-        return body(Modifier, Modifier.navigationBarsPadding().padding(bottom = 16.dp))
+        return body(
+            Modifier,
+            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp,
+        )
     val surface = MiuixTheme.colorScheme.background
     val layer = rememberLayerBackdrop { drawRect(surface) }
     var height by remember { mutableIntStateOf(0) }
@@ -244,7 +296,7 @@ private fun Footed(
                     )
                 }
                 .layerBackdrop(layer),
-            Modifier.padding(bottom = with(LocalDensity.current) { height.toDp() }),
+            with(LocalDensity.current) { height.toDp() },
         )
         Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { height = it.height }) {
             Band(layer, under, Modifier.matchParentSize())

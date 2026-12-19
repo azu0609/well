@@ -56,6 +56,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -68,12 +70,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.zIndex
 import dev.well.Host
 import dev.well.Well
 import dev.well.day
 import dev.well.design.Fleeting
 import dev.well.design.Menu
 import dev.well.design.Solar
+import dev.well.design.modal
 import dev.well.directoryOf
 import dev.well.net.State
 import dev.well.net.Summary
@@ -151,6 +155,17 @@ fun Sidebar(
                 .layerBackdrop(backdrop)
                 .background(MiuixTheme.colorScheme.surface)
         ) {
+            // Placed before the lists, for Tab to come to it first, as it's above them; drawn over
+            // them, as they scroll under it.
+            Carousel(
+                pager,
+                hosts.sumOf { it.sessions.orEmpty().count(::ready) },
+                Modifier.zIndex(1f)
+                    .padding(top = top)
+                    .onSizeChanged { head = it.height }
+                    .offset { IntOffset(0, -raised().roundToInt()) }
+                    .scrollable(list, Orientation.Vertical, reverseDirection = true),
+            )
             HorizontalPager(pager, Modifier.fillMaxSize(), overscrollEffect = null) { index ->
                 val page = Page.entries[index]
                 val sections =
@@ -252,14 +267,6 @@ fun Sidebar(
                     }
                 }
             }
-            Carousel(
-                pager,
-                hosts.sumOf { it.sessions.orEmpty().count(::ready) },
-                Modifier.padding(top = top)
-                    .onSizeChanged { head = it.height }
-                    .offset { IntOffset(0, -raised().roundToInt()) }
-                    .scrollable(list, Orientation.Vertical, reverseDirection = true),
-            )
         }
         // As the glass top bar has it, once there's something under it.
         val surface = MiuixTheme.colorScheme.surface
@@ -619,11 +626,13 @@ private fun HostsButton(
                 }
             }
         }
-    button(Modifier.glassPopupAnchor(anchor, cornerRadius = 24.dp))
+    val opener = remember { FocusRequester() }
+    button(Modifier.glassPopupAnchor(anchor, cornerRadius = 24.dp).focusRequester(opener))
     Menu { menuBackdrop ->
         GlassIconDropdownMenu(
             show = open,
             onDismissRequest = { open = false },
+            modifier = Modifier.modal(open, opener) { open = false },
             anchor = anchor,
             anchorContent = { button(Modifier) },
             backdrop = menuBackdrop,

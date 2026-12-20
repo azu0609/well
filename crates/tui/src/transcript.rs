@@ -43,7 +43,7 @@ fn rows(kind: Kind, text: &str, width: usize, full: bool) -> Vec<Line> {
         Kind::Queued => ("▌ ", "▌ ", gray, gray),
         Kind::Agent => ("  ", "  ", plain(), plain()),
         Kind::Thought => ("  ", "  ", gray, gray.italic()),
-        Kind::Alias(status) => ("▌ ", "▌ ", colored(color(status)), plain()),
+        Kind::Command(status) => ("▌ ", "▌ ", colored(color(status)), plain()),
         Kind::Said(status) => ("▌ ", "▌ ", colored(color(status)), gray),
         Kind::Call(status) => {
             mark = format!("  {} ", glyph(status));

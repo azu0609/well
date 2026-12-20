@@ -44,6 +44,7 @@ class Platform(activity: ComponentActivity) {
     private val context: Context = activity.applicationContext
 
     val prefs = Prefs(context)
+    val quit = activity::finish
 
     private val permission = Asking(activity, ActivityResultContracts.RequestPermission())
 

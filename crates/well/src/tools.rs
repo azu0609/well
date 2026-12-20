@@ -1,33 +1,17 @@
 use crate::{
-    layers,
     process::{self, Exit},
     runner,
 };
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::VecDeque,
     fs::{self, File},
     io::{self, Write},
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::Command,
     time::Duration,
 };
 
 const LIMIT: usize = 64 * 1024;
-
-pub fn find() -> BTreeMap<String, PathBuf> {
-    let mut found = BTreeMap::new();
-    for entry in layers("tools.d").into_iter().flat_map(fs::read_dir).flatten().flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if !name.starts_with('.') {
-            found.entry(name).or_insert(entry.path());
-        }
-    }
-    found.retain(|_, path| {
-        fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-    });
-    found
-}
 
 pub fn run(
     program: &Path,

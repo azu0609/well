@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+base64.workspace = true
 pulldown-cmark.workspace = true
 rustix = { workspace = true, features = ["event", "process", "termios"] }
 serde_json.workspace = true

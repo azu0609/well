@@ -1,19 +1,19 @@
+use serde_json::json;
 use std::{
-    env, fs,
-    os::unix::process::CommandExt,
+    env,
     path::{Path, PathBuf},
-    process::{Command, ExitCode},
+    process::ExitCode,
 };
 use well::{Node, Result, Session};
 
-const USAGE: &str = "usage: well-tree [NAME:STEP | --complete]
+const USAGE: &str = "usage: /tree [NAME:STEP]
 
-Shows the steps of $WELL_SESSION and of the sessions beside it that share its
+Shows the steps of the session and of the sessions beside it that share its
 first message, as a tree: messages, replies, and the calls they make and
 answer. With NAME:STEP, opens the session as it was just before that message,
-putting the message in $WELL_INPUT to send again or rewrite, or as it was right
-after any other step: the session that ends there, or else a new one copied
-from NAME.well up to there. See well-tui(1).";
+with the message typed to send again or rewrite, or as it was right after any
+other step: the session that ends there, or else a new one copied from
+NAME.well up to there. See well-tui(1).";
 
 fn id(node: &Node) -> String {
     let file = node.tips.first().unwrap_or(&node.files[0]);
@@ -64,30 +64,29 @@ fn reach(node: &Node) -> Result<PathBuf> {
     }
 }
 
-fn open(session: Option<PathBuf>) -> Result<()> {
-    let error = Command::new("well-open").args(session).exec();
-    Err(format!("well-open: {error}").into())
-}
-
 fn run() -> Result<()> {
     let session = PathBuf::from(env::var_os("WELL_SESSION").ok_or("no session yet")?);
     let nodes = well::tree(&session)?;
     let args: Vec<_> = env::args().skip(1).collect();
     match &args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["--complete"] => rows(&nodes, &session).iter().for_each(|(id, desc)| println!("{id}\t{desc}")),
-        ["--complete", ..] => {}
-        [] => {
+        ["complete"] => rows(&nodes, &session).iter().for_each(|(id, desc)| println!("{id}\t{desc}")),
+        ["complete", ..] => {}
+        ["run"] => {
             let rows = rows(&nodes, &session);
             let pad = rows.iter().map(|(id, _)| id.chars().count()).max().unwrap_or(0);
-            rows.iter().for_each(|(id, desc)| eprintln!("{id:pad$}  {desc}"));
+            let lines: Vec<_> = rows.iter().map(|(id, desc)| format!("{id:pad$}  {desc}")).collect();
+            println!("{}", json!({"note": lines.join("\n")}));
         }
-        [id] if !id.starts_with('-') => {
+        ["run", id] => {
             let node = find(&nodes, &session, id)?;
-            if !node.user {
-                return open(Some(reach(node)?));
-            }
-            fs::write(env::var_os("WELL_INPUT").ok_or("no WELL_INPUT to put the message in")?, &node.text)?;
-            return open(node.parent.map(|parent| reach(&nodes[parent])).transpose()?);
+            let effect = match node.user {
+                true => {
+                    let before = node.parent.map(|parent| reach(&nodes[parent])).transpose()?;
+                    json!({"open": before.unwrap_or_default(), "input": node.text})
+                }
+                false => json!({"open": reach(node)?}),
+            };
+            println!("{effect}");
         }
         _ => return Err(USAGE.into()),
     }

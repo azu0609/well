@@ -66,6 +66,7 @@
                     pkgs.bash
                     pkgs.coreutils
                     pkgs.curl
+                    pkgs.gawk
                     pkgs.jq
                     pkgs.ripgrep
                   ]
@@ -74,22 +75,6 @@
               for helper in well-models well-sessions well-tree; do
                 install -Dm755 -t $out/libexec/well $out/bin/$helper
                 rm $out/bin/$helper
-              done
-              for script in crates/tui/libexec/*; do
-                install -Dm755 $script $out/libexec/well/''${script##*/}
-                wrapProgram $out/libexec/well/''${script##*/} --prefix PATH : $out/libexec/well:$out/bin:${
-                  makeBinPath (
-                    with pkgs;
-                    [
-                      coreutils
-                      findutils
-                      gawk
-                      gnused
-                      curl
-                      jq
-                    ]
-                  )
-                }
               done
             '';
           };

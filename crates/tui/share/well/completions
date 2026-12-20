@@ -1,5 +1,0 @@
-# Offers for what follows an alias's name, one per line, optionally with a tab and a description; see well-tui(1).
-resume   well-sessions
-tree     well-tree --complete
-model    well-model --complete
-copy     well-copy --complete

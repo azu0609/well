@@ -130,7 +130,9 @@ impl Run {
 
     fn take(&mut self, name: &str) -> Result<()> {
         match self.inbox.read("cur", name) {
-            Some(Entry::Line { line }) => self.write(vec![line])?,
+            Some(Entry::Line { line }) if session::kind(&line) != "well.seen" || session::unread(&self.lines) => {
+                self.write(vec![line])?
+            }
             Some(Entry::Message { text, from }) if !text.trim().is_empty() => {
                 let exts = session::settings(&self.lines)?.exts;
                 let message = message(&text, &self.dir, exts.as_deref());
@@ -214,7 +216,7 @@ impl Run {
 
     fn brief(&self, settings: &Settings) -> Result<Brief> {
         let (mut tools, mut programs) = (vec![], BTreeMap::new());
-        for (name, program) in tools::find() {
+        for (name, program) in crate::programs("tools.d") {
             let mut describe = Command::new(&program);
             describe.arg("describe");
             let described = self.program(describe, settings)?;

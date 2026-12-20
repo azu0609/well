@@ -1,19 +1,19 @@
 use crate::{
-    complete::{self, Completer, Offer},
+    complete::{Completer, Offer},
     editor::Editor,
     screen::{self, Screen},
     term::{self, Input, Key, Keyboard, Mods},
     text::{ACCENT, Color, GRAY, Line, clean, colored},
     transcript,
 };
+use base64::{Engine, prelude::BASE64_STANDARD};
 use rustix::process::{Pid, Signal, WaitOptions, getpid, kill_process, waitpid};
 use serde_json::Value;
 use std::{
     env,
-    fs::{self, File},
     io::{self, Write},
     mem,
-    os::{fd::AsFd, unix::process::CommandExt},
+    os::fd::AsFd,
     panic,
     path::{Path, PathBuf},
     process::{Command, ExitCode, Stdio},
@@ -21,7 +21,7 @@ use std::{
 };
 use unicode_width::UnicodeWidthStr;
 use well::{
-    Entry, Event, Follow, Queued, Result, Session, process,
+    Entry, Event, Follow, Queued, Result, Session, command, process,
     session::{self, Settings, State},
 };
 use well_view::{Block, Kind, Live, Status, Stream, Usage, View, describe};
@@ -47,15 +47,12 @@ struct Tui {
     live: Vec<Live>,
     queued: Vec<Queued>,
     runner: Option<i32>,
-    stopping: Option<i32>,
-    marking: bool,
-    held: Vec<String>,
     draft: Vec<Value>,
     children: Vec<i32>,
-    open: Option<String>,
+    quit: bool,
     editor: Editor,
     completer: Completer,
-    follow: Follow,
+    follow: Option<Follow>,
     screen: Screen,
     width: usize,
     keyboard: Keyboard,
@@ -66,8 +63,6 @@ struct Tui {
 
 pub fn run(session: Option<Session>) -> Result<ExitCode> {
     process::trap();
-    let follow = Follow::new()?;
-    process::ring_on_signal(&follow.bell());
     let hook = panic::take_hook();
     panic::set_hook(Box::new(move |info| {
         let _ = term::leave();
@@ -77,84 +72,95 @@ pub fn run(session: Option<Session>) -> Result<ExitCode> {
         Some(session) => session.dir().into(),
         None => env::current_dir()?,
     };
-    let mut tui = Tui {
-        session: None,
-        view: View::default(),
-        settings: session::settings(&[]).unwrap_or_default(),
-        blocks: vec![],
-        printed: 0,
-        live: vec![],
-        queued: vec![],
-        runner: None,
-        stopping: None,
-        marking: false,
-        held: vec![],
-        draft: vec![],
-        children: children(),
-        open: None,
-        editor: Editor::default(),
-        completer: Completer::new(&dir, follow.bell()),
-        follow,
-        screen: Screen::default(),
-        width: screen::width(),
-        keyboard: Keyboard::default(),
-        greeting: None,
-        greet: false,
-        full: false,
-        dir,
-    };
-    if let Some(session) = session {
-        tui.bind(session);
-    }
-    tui.take_input();
+    let mut tui = Tui::new(dir);
+    tui.show(session);
     term::enter()?;
     let result = tui.run();
-    let open = tui.open.take();
-    if open.is_none() {
-        tui.stop_children();
-    }
+    tui.stop_children();
     tui.leave();
     term::leave()?;
-    result?;
-    let Some(session) = open else { return Ok(ExitCode::SUCCESS) };
-    let mut well = Command::new(env::current_exe()?);
-    well.current_dir(&tui.dir).args(Some(session.trim()).filter(|session| !session.is_empty()));
-    Err(well.exec().into())
+    result.map(|()| ExitCode::SUCCESS)
 }
 
-fn scratch(name: &str) -> PathBuf {
-    env::temp_dir().join(format!("well-{name}.{}", std::process::id()))
-}
-
-fn children() -> Vec<i32> {
-    let me = std::process::id().to_string();
-    let entries = fs::read_dir("/proc").into_iter().flatten().flatten();
-    let parent = |stat: String| Some(stat.rsplit_once(')')?.1.split_whitespace().nth(1)? == me);
-    let children = entries.filter_map(|entry| {
-        let pid = entry.file_name().to_str()?.parse().ok()?;
-        parent(fs::read_to_string(entry.path().join("stat")).ok()?)?.then_some(pid)
-    });
-    children.collect()
+fn copy(text: &str) -> io::Result<()> {
+    let tools: [(&str, &[&str]); 2] =
+        [("WAYLAND_DISPLAY", &["wl-copy"]), ("DISPLAY", &["xclip", "-selection", "clipboard"])];
+    for (_, argv) in tools.into_iter().filter(|(display, _)| env::var_os(display).is_some()) {
+        let mut tool = Command::new(argv[0]);
+        tool.args(&argv[1..]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
+        let Ok(mut child) = tool.spawn() else { continue };
+        let written = child.stdin.take().unwrap().write_all(text.as_bytes());
+        if child.wait()?.success() && written.is_ok() {
+            return Ok(());
+        }
+    }
+    let mut out = io::stdout();
+    write!(out, "\x1b]52;c;{}\x07", BASE64_STANDARD.encode(text))?;
+    out.flush()
 }
 
 impl Tui {
-    fn bind(&mut self, session: Session) {
-        self.follow.bind(&session.path, 0);
-        self.completer.session = Some(session.path.clone());
-        self.session = Some(session);
+    fn new(dir: PathBuf) -> Tui {
+        Tui {
+            session: None,
+            view: View::default(),
+            settings: session::settings(&[]).unwrap_or_default(),
+            blocks: vec![],
+            printed: 0,
+            live: vec![],
+            queued: vec![],
+            runner: None,
+            draft: vec![],
+            children: vec![],
+            quit: false,
+            editor: Editor::default(),
+            completer: Completer::new(&dir),
+            follow: None,
+            screen: Screen::default(),
+            width: screen::width(),
+            keyboard: Keyboard::default(),
+            greeting: None,
+            greet: false,
+            full: false,
+            dir,
+        }
     }
 
-    fn run(&mut self) -> Result<()> {
+    fn show(&mut self, session: Option<Session>) {
+        if let Some(session) = session {
+            self.bind(session);
+        }
         self.poll();
         if self.blocks.is_empty() {
             let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().subsec_nanos();
             self.greeting = Some(GREETINGS[nanos as usize % GREETINGS.len()]);
             self.greet = true;
         }
-        while !process::stopped() && self.open.is_none() {
+    }
+
+    fn open(&mut self, session: Option<Session>) {
+        self.leave();
+        let dir = session.as_ref().map_or_else(|| self.dir.clone(), |session| session.dir().into());
+        let old = mem::replace(self, Tui::new(dir));
+        (self.children, self.screen, self.keyboard, self.full) = (old.children, old.screen, old.keyboard, old.full);
+        self.show(session);
+    }
+
+    fn bind(&mut self, session: Session) {
+        match session.follow(0) {
+            Ok(follow) => self.follow = Some(follow),
+            Err(error) => self.blocks.push((Kind::Error, error.to_string())),
+        }
+        self.completer.session = Some(session.path.clone());
+        self.session = Some(session);
+    }
+
+    fn run(&mut self) -> Result<()> {
+        while !process::stopped() && !self.quit {
             self.poll();
             self.draw()?;
-            self.follow.wait(self.timeout(), &[io::stdin().as_fd()])?;
+            let follow = self.follow.iter().flat_map(Follow::fds);
+            process::wait(self.timeout(), &[io::stdin().as_fd()].into_iter().chain(follow).collect::<Vec<_>>())?;
             for input in self.keyboard.read()? {
                 match input {
                     Input::Key(key, mods) if self.key(key, mods)? => return Ok(()),
@@ -186,11 +192,6 @@ impl Tui {
     }
 
     fn leave(&mut self) {
-        if let Some(session) = &self.session {
-            for text in mem::take(&mut self.held) {
-                let _ = session.send(&Entry::text(text), None);
-            }
-        }
         self.completer.give_up();
         self.poll();
         let held = self.view.finish();
@@ -252,18 +253,53 @@ impl Tui {
         if text.is_empty() {
             return Ok(());
         }
-        match self.completer.alias(&text) {
-            Some(Err(error)) => self.blocks.push((Kind::Error, error)),
-            Some(Ok(command)) => {
+        if command::split(&text).is_none() {
+            self.editor.take();
+            self.deliver(text);
+            return Ok(());
+        }
+        let session = self.session.as_ref().map(|session| session.path.clone());
+        match command::run(&self.dir, session.as_deref(), &text) {
+            Ok(effect) => {
                 self.editor.take();
-                self.shell(&text, &command)?;
+                self.blocks.push((Kind::Command(Status::Passed), text));
+                if let Err(error) = self.apply(effect) {
+                    self.blocks.push((Kind::Error, error.to_string()));
+                }
             }
-            None => {
-                self.editor.take();
-                self.held.push(text);
-                self.deliver();
+            Err(error) => self
+                .blocks
+                .extend([(Kind::Command(Status::Failed), text), (Kind::Said(Status::Failed), error.to_string())]),
+        }
+        Ok(())
+    }
+
+    fn apply(&mut self, effect: command::Effect) -> io::Result<()> {
+        if let Some(path) = effect.open {
+            let session = Some(path).filter(|path| !path.is_empty()).map(|path| Session::create(Path::new(&path)));
+            self.open(session.transpose()?);
+        }
+        if let Some(mut set) = effect.set {
+            set.insert("type".into(), "well.set".into());
+            let line = Value::Object(set);
+            match self.session {
+                Some(_) => self.send([Entry::Line { line }]),
+                None => {
+                    self.draft.push(line);
+                    self.settings = session::settings(&self.draft).unwrap_or_default();
+                }
             }
         }
+        if let Some(input) = effect.input {
+            self.editor.set(input);
+        }
+        if let Some(note) = effect.note {
+            self.blocks.push((Kind::Said(Status::Passed), note));
+        }
+        if let Some(text) = effect.copy {
+            copy(&text)?;
+        }
+        self.quit |= effect.quit;
         Ok(())
     }
 
@@ -277,27 +313,27 @@ impl Tui {
         }
     }
 
-    fn deliver(&mut self) {
-        if self.stopping.is_some() || self.held.is_empty() {
-            return;
-        }
+    fn deliver(&mut self, text: String) {
         if self.session.is_none() {
-            match Session::begin(&self.dir.join(".well"), &self.held[0]) {
+            match Session::begin(&self.dir.join(".well"), &text) {
                 Ok(session) => self.bind(session),
                 Err(error) => return self.blocks.push((Kind::Error, error.to_string())),
             }
         }
-        let session = self.session.as_ref().unwrap();
-        for set in mem::take(&mut self.draft) {
-            if let Err(error) = session.send(&Entry::Line { line: set }, None) {
-                self.blocks.push((Kind::Error, error.to_string()));
-            }
+        let sets = mem::take(&mut self.draft).into_iter().map(|line| Entry::Line { line });
+        self.send(sets.chain([Entry::text(text)]));
+    }
+
+    fn send(&mut self, entries: impl IntoIterator<Item = Entry>) {
+        let Some(session) = &self.session else { return };
+        match entries.into_iter().try_for_each(|entry| session.send(&entry, None).map(drop)) {
+            Ok(()) => self.start(),
+            Err(error) => self.blocks.push((Kind::Error, error.to_string())),
         }
-        for text in mem::take(&mut self.held) {
-            if let Err(error) = session.send(&Entry::text(text), None) {
-                self.blocks.push((Kind::Error, error.to_string()));
-            }
-        }
+    }
+
+    fn start(&mut self) {
+        let Some(session) = &self.session else { return };
         match session.start(Stdio::null()) {
             Ok(child) => self.children.push(child.id() as i32),
             Err(error) => self.blocks.push((Kind::Error, error.to_string())),
@@ -305,22 +341,20 @@ impl Tui {
     }
 
     fn mark(&mut self) {
-        self.marking &= self.view.unread;
-        let Some(session) = &self.session else { return };
-        if self.marking || !self.view.unread || self.runner.is_some() || self.view.state == State::Owed {
-            return;
-        }
-        self.marking = true;
-        let seen = Entry::Line { line: serde_json::json!({"type": "well.seen"}) };
-        if let Err(error) = session.send(&seen, None).and_then(|_| session.wake()) {
-            self.blocks.push((Kind::Error, error.to_string()));
+        let seen =
+            |queued: &Queued| matches!(&queued.entry, Entry::Line { line } if session::kind(line) == "well.seen");
+        if self.view.unread && self.runner.is_none() && self.view.state != State::Owed && !self.queued.iter().any(seen)
+        {
+            self.send([Entry::Line { line: serde_json::json!({"type": "well.seen"}) }]);
         }
     }
 
     fn stop(&mut self) {
-        if let Some(pid) = self.runner {
-            process::signal(pid);
-            self.stopping = Some(pid);
+        let Some(session) = &self.session else { return };
+        match session.stop() {
+            Ok(true) if session.pending() => self.start(),
+            Ok(_) => {}
+            Err(error) => self.blocks.push((Kind::Error, error.to_string())),
         }
     }
 
@@ -332,57 +366,11 @@ impl Tui {
     }
 
     fn unqueue(&mut self) {
-        if let Some(text) = self.held.pop() {
-            return self.editor.set(text);
-        }
         let (Some(session), Some((name, _))) = (&self.session, self.texts().last()) else { return };
         match session.recall(name) {
             Ok(Some(Entry::Message { text, .. })) => self.editor.set(text),
             Ok(_) => {}
             Err(error) => self.blocks.push((Kind::Error, error.to_string())),
-        }
-    }
-
-    fn shell(&mut self, typed: &str, command: &str) -> io::Result<()> {
-        let [open, draft, said, input] = ["open", "draft", "said", "input"].map(scratch);
-        let _ = [&open, &draft, &input].map(fs::remove_file);
-        let mut bash = Command::new("bash");
-        complete::helpers(&mut bash).args(["-c", command]).current_dir(&self.dir);
-        bash.env("WELL_OPEN", &open).env("WELL_INPUT", &input);
-        match &self.session {
-            Some(session) => bash.env("WELL_SESSION", &session.path),
-            None => bash.env("WELL_DRAFT", &draft),
-        };
-        if let Ok(file) = File::create(&said) {
-            bash.stderr(file);
-        }
-        let ran = self.away(|| bash.status())?;
-        let stderr = fs::read_to_string(&said).unwrap_or_default();
-        let (status, output) = match ran {
-            Ok(exit) if exit.success() => (Status::Passed, stderr),
-            Ok(exit) if stderr.trim().is_empty() => (Status::Failed, exit.to_string()),
-            Ok(_) => (Status::Failed, stderr),
-            Err(error) => (Status::Failed, error.to_string()),
-        };
-        self.blocks.extend([(Kind::Alias(status), typed.into()), (Kind::Said(status), output)]);
-        self.open = fs::read_to_string(&open).ok();
-        if self.open.is_none() {
-            self.take_input();
-        }
-        if let Ok(sets) = fs::read_to_string(&draft) {
-            self.draft.extend(sets.lines().filter_map(well::line).filter(|line| session::kind(line) == "well.set"));
-            self.settings = session::settings(&self.draft).unwrap_or_default();
-        }
-        let _ = [open, draft, said].map(fs::remove_file);
-        self.completer.reload();
-        Ok(())
-    }
-
-    fn take_input(&mut self) {
-        let input = scratch("input");
-        if let Ok(text) = fs::read_to_string(&input) {
-            self.editor.set(text);
-            let _ = fs::remove_file(input);
         }
     }
 
@@ -400,7 +388,7 @@ impl Tui {
     }
 
     fn poll(&mut self) {
-        let events = self.follow.poll().unwrap_or_else(|error| {
+        let events = self.follow.as_mut().map_or(Ok(vec![]), Follow::poll).unwrap_or_else(|error| {
             self.blocks.push((Kind::Error, error.to_string()));
             vec![]
         });
@@ -429,10 +417,6 @@ impl Tui {
             }
         }
         self.children.retain(|&pid| waitpid(Pid::from_raw(pid), WaitOptions::NOHANG).is_ok_and(|exit| exit.is_none()));
-        if self.stopping.is_some() && self.stopping != self.runner {
-            self.stopping = None;
-            self.deliver();
-        }
         self.mark();
         self.completer.update(&self.editor.text, self.editor.at);
     }
@@ -447,8 +431,7 @@ impl Tui {
 
     fn pending(&self) -> Vec<Block> {
         let mut blocks = self.view.pending(&self.live);
-        let queued = self.texts().map(|(_, text)| text).chain(self.held.iter().map(String::as_str));
-        blocks.extend(queued.map(|text| (Kind::Queued, text.to_owned())));
+        blocks.extend(self.texts().map(|(_, text)| (Kind::Queued, text.to_owned())));
         blocks
     }
 
@@ -504,14 +487,11 @@ impl Tui {
 
     fn state(&self) -> Line {
         let activity = self.activity();
-        match (self.stopping, self.runner) {
-            (Some(_), _) => Line::new("stopping…", colored(Color::Yellow)),
-            (None, Some(_)) if self.here() => {
-                Line::new(format!("{} {activity}", transcript::spinner()), colored(ACCENT))
-            }
-            (None, Some(_)) => Line::new(format!("{activity} elsewhere"), colored(ACCENT)),
-            (None, None) if self.view.state == State::Owed => Line::new("interrupted", colored(Color::Yellow)),
-            (None, None) => Line::default(),
+        match self.runner {
+            Some(_) if self.here() => Line::new(format!("{} {activity}", transcript::spinner()), colored(ACCENT)),
+            Some(_) => Line::new(format!("{activity} elsewhere"), colored(ACCENT)),
+            None if self.view.state == State::Owed => Line::new("interrupted", colored(Color::Yellow)),
+            None => Line::default(),
         }
     }
 
@@ -533,7 +513,7 @@ impl Tui {
                 .and(commit.unwrap_or_default(), gray),
             Line::new(place, gray).and(self.place(), Default::default()),
             Line::default(),
-            Line::new("/ to run aliases · @ to mention a file · esc to stop", gray),
+            Line::new("/ to run commands · @ to mention a file · esc to stop", gray),
         ];
         let inner = rows.iter().map(Line::width).max().unwrap_or(0).min(width.saturating_sub(4));
         let edge = |left, right| Line::new(format!("{left}{}{right}", "─".repeat(inner + 2)), gray);

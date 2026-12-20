@@ -1,0 +1,3 @@
+#!/bin/sh
+[ "$1" = complete ] && exit 0
+jq -nc --arg open "${2-}" '{open: $open}'

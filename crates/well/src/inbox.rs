@@ -67,15 +67,11 @@ fn envelope(text: &str) -> Option<Entry> {
 
 impl Inbox {
     pub fn of(session: &Path) -> Self {
-        Inbox { dir: crate::state("well", session) }
+        Inbox { dir: crate::state("well/inbox", session) }
     }
 
     pub fn create(&self) -> io::Result<()> {
         ["tmp", "new", "cur"].iter().try_for_each(|sub| fs::create_dir_all(self.dir.join(sub)))
-    }
-
-    pub fn exists(&self) -> bool {
-        self.dir.is_dir()
     }
 
     pub fn send(&self, entry: &Entry, tag: Option<&str>) -> io::Result<String> {

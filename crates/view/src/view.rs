@@ -19,7 +19,7 @@ pub enum Kind {
     User(Option<u8>),
     Brought(Option<u8>),
     Queued,
-    Alias(Status),
+    Command(Status),
     Said(Status),
     Agent,
     Thought,

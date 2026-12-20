@@ -1,4 +1,4 @@
-use crate::{process, session};
+use crate::process;
 use rustix::net::{self, Shutdown, sockopt};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -41,7 +41,7 @@ pub fn dir() -> PathBuf {
 }
 
 pub fn socket(session: &Path) -> PathBuf {
-    dir().join(format!("{:016x}", session::fnv(session.as_os_str().as_encoded_bytes())))
+    dir().join(crate::key(session))
 }
 
 pub fn connect(session: &Path) -> Option<(i32, UnixStream)> {

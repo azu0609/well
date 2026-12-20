@@ -106,40 +106,12 @@ fn ends_line(file: &File, offset: u64, len: u64) -> bool {
     offset <= len && file.read_exact_at(&mut byte, offset - 1).is_ok() && byte == *b"\n"
 }
 
-pub struct Reader {
-    tail: Tail,
-    pub lines: Vec<Value>,
-}
-
-impl Reader {
-    pub fn new(path: &Path) -> Self {
-        Reader { tail: Tail::new(path, 0), lines: vec![] }
-    }
-
-    pub fn update(&mut self) -> io::Result<Option<usize>> {
-        let mut from = None;
-        for change in self.tail.read()? {
-            match change {
-                Change::Reset => {
-                    self.lines.clear();
-                    from = Some(0);
-                }
-                Change::Line(_, line) => {
-                    if let Some(line) = parse(&line) {
-                        from.get_or_insert(self.lines.len());
-                        self.lines.push(line);
-                    }
-                }
-            }
-        }
-        Ok(from)
-    }
-}
-
 pub fn load(path: &Path) -> io::Result<Vec<Value>> {
-    let mut reader = Reader::new(path);
-    reader.update()?;
-    Ok(reader.lines)
+    let lines = Tail::new(path, 0).read()?.into_iter().filter_map(|change| match change {
+        Change::Line(_, line) => parse(&line),
+        Change::Reset => None,
+    });
+    Ok(lines.collect())
 }
 
 pub fn ending(path: &Path, enough: impl Fn(&[Value]) -> bool) -> io::Result<Vec<Value>> {

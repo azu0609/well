@@ -32,7 +32,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -68,12 +67,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
-import dev.well.Host
 import dev.well.Well
 import dev.well.baseName
 import dev.well.design.Fleeting
 import dev.well.design.Glyphs
 import dev.well.design.Mono
+import dev.well.design.Sheet
 import dev.well.design.Solar
 import dev.well.net.Brought
 import dev.well.net.WellException
@@ -98,30 +97,22 @@ fun Composer(
     well: Well,
     destination: Destination,
     backdrop: Backdrop?,
-    send: suspend (String) -> Unit,
     onStop: () -> Unit,
     stopping: Boolean,
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(state, destination) { state.compose(destination) }
-    val currentSend by rememberUpdatedState(send)
-    val submit: () -> Unit =
-        remember(state) { { state.submit(state.field.text.toString().trim()) { currentSend(it) } } }
-    val offers = rememberOffers(state, well, destination.host, destination.dir)
+    Sheet(state.output != null, "Command output", null, { state.output = null }) {
+        Text(state.output.orEmpty(), fontFamily = Mono)
+    }
+    val submit = remember(state, destination) { { state.submit(destination) } }
+    val offers = rememberOffers(state, well, destination, submit)
     val brought = rememberBrought(state, destination)
     val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     Column(modifier.padding(horizontal = 12.dp)) {
         offers.shown?.let { found ->
             Suggestions(
-                found.map { offer ->
-                    val directory = offer.endsWith('/')
-                    val path = offer.trim('"').removeSuffix("/")
-                    Suggestion(
-                        if (directory) Solar.Folder2BoldDuotone else Solar.FileTextBoldDuotone,
-                        baseName(path) + if (directory) "/" else "",
-                        path.substringBeforeLast('/', "").ifEmpty { null },
-                    )
-                },
+                found,
                 offers.chosen.takeIf { keyboard },
                 Modifier.above(8.dp),
                 onPick = offers::take,
@@ -396,7 +387,12 @@ private fun RoundAction(
     }
 }
 
-private class Suggestion(val icon: ImageVector, val title: String, val detail: String?)
+private class Suggestion(
+    val icon: ImageVector,
+    val title: String,
+    val detail: String?,
+    val replacement: String,
+)
 
 @Composable
 private fun Suggestions(
@@ -456,34 +452,38 @@ private fun Suggestions(
     }
 }
 
-private class Mentioned(val text: String, val range: IntRange, val offers: List<String>)
+private class Menu(val text: String, val start: Int, val end: Int, val items: List<Suggestion>)
 
 @Stable
-private class Offers(private val state: ComposerState) {
-    private var mention by mutableStateOf<Mentioned?>(null)
-    private var hidden by mutableStateOf<Mentioned?>(null)
+private class Offers(private val state: ComposerState, private val submit: () -> Unit) {
+    private var menu by mutableStateOf<Menu?>(null)
     private var picked by mutableStateOf<String?>(null)
 
-    val shown: List<String>?
-        get() = mention?.takeIf { it !== hidden }?.offers?.take(50)
+    val shown: List<Suggestion>?
+        get() =
+            menu
+                ?.takeIf {
+                    state.field.text.toString() == it.text &&
+                        state.field.selection == TextRange(it.end)
+                }
+                ?.items
 
     val chosen: Int
-        get() = shown?.indexOf(picked)?.coerceAtLeast(0) ?: 0
+        get() = shown?.indexOfFirst { it.replacement == picked }?.coerceAtLeast(0) ?: 0
 
-    fun show(found: Mentioned?) {
-        if (found == null) picked = null
-        mention = found
+    fun show(found: Menu?) {
+        if (found == null || menu?.start != found.start) picked = null
+        menu = found
     }
 
     fun take(index: Int) {
-        val found = mention ?: return
-        if (state.field.text.toString() != found.text) return
-        val offer = found.offers[index]
-        val replacement = "@$offer" + if (offer.endsWith('/')) "" else " "
+        val found = menu ?: return
+        val replacement = shown?.getOrNull(index)?.replacement ?: return
         state.field.edit {
-            replace(found.range.first, found.range.last + 1, replacement)
-            selection = TextRange(found.range.first + replacement.length)
+            replace(found.start, found.end, replacement)
+            selection = TextRange(found.start + replacement.length)
         }
+        show(null)
     }
 
     val keys = Modifier.onPreviewKeyEvent { event ->
@@ -493,41 +493,82 @@ private class Offers(private val state: ComposerState) {
             Key.DirectionUp,
             Key.DirectionDown -> {
                 val next = (chosen + if (event.key == Key.DirectionUp) -1 else 1).mod(offers.size)
-                picked = offers[next].takeIf { next > 0 }
+                picked = offers[next].replacement.takeIf { next > 0 }
             }
             Key.Tab -> take(chosen)
-            in Enters if !event.isShiftPressed && !event.isVirtual -> take(chosen)
-            Key.Escape -> hidden = mention
+            in Enters if !event.isShiftPressed && !event.isVirtual -> {
+                take(chosen)
+                if (isCommand(state.field.text.toString()) && state.uploading == 0) submit()
+            }
+            Key.Escape -> show(null)
             else -> return@onPreviewKeyEvent false
         }
         true
     }
 }
 
+private fun file(offer: String): Suggestion {
+    val directory = offer.endsWith('/')
+    val path = offer.trim('"').removeSuffix("/")
+    return Suggestion(
+        if (directory) Solar.Folder2BoldDuotone else Solar.FileTextBoldDuotone,
+        baseName(path) + if (directory) "/" else "",
+        path.substringBeforeLast('/', "").ifEmpty { null },
+        "@$offer" + if (directory) "" else " ",
+    )
+}
+
 @Composable
-private fun rememberOffers(state: ComposerState, well: Well, host: Host, dir: String): Offers {
-    val offers = remember(state, host, dir) { Offers(state) }
+private fun rememberOffers(
+    state: ComposerState,
+    well: Well,
+    destination: Destination,
+    submit: () -> Unit,
+): Offers {
+    val host = destination.host
+    val dir = destination.dir
+    val offers = remember(state, destination, host, dir) { Offers(state, submit) }
     LaunchedEffect(offers) {
-        var told: Int? = null
+        var told = false
         snapshotFlow { state.field.text.toString() to state.field.selection }
             .collectLatest { (text, selection) ->
-                val range = typing(text, selection.start).takeIf { selection.collapsed }
-                if (range == null) return@collectLatest offers.show(null)
+                val end = selection.start
+                val prefix = text.take(end)
+                val range = typing(text, end)
+                if (!selection.collapsed || range == null && !isCommand(prefix)) {
+                    told = false
+                    return@collectLatest offers.show(null)
+                }
                 delay(120)
-                offers.show(
+                val menu =
                     try {
-                        val found =
-                            host.server.mentions(
-                                dir,
-                                text.substring(range.first + 1, range.last + 1),
+                        if (range != null) {
+                            val files = host.server.mentions(dir, prefix.substring(range.first + 1))
+                            Menu(text, range.first, end, files.take(50).map(::file))
+                        } else {
+                            val result = host.server.complete(dir, destination.session, prefix)
+                            if (!prefix.endsWith(result.typed))
+                                return@collectLatest offers.show(null)
+                            Menu(
+                                text,
+                                end - result.typed.length,
+                                end,
+                                result.offers.map {
+                                    Suggestion(
+                                        Solar.ChatRoundDotsBoldDuotone,
+                                        it.label,
+                                        it.desc.ifEmpty { null },
+                                        it.text,
+                                    )
+                                },
                             )
-                        found.takeIf { it.isNotEmpty() }?.let { Mentioned(text, range, it) }
+                        }
                     } catch (e: WellException) {
-                        if (told != range.first) well.toast(e.message)
-                        told = range.first
+                        if (!told) well.toast(e.message)
+                        told = true
                         null
                     }
-                )
+                offers.show(menu?.takeIf { it.items.isNotEmpty() })
             }
     }
     return offers

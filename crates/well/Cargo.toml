@@ -1,5 +1,6 @@
 [package]
 name = "well"
+default-run = "well"
 description = "A session is a file, an agent is a process."
 version.workspace = true
 edition.workspace = true

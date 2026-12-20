@@ -1,15 +1,12 @@
 #!/bin/sh
-# well-model MODEL [EFFORT|-] [CONTEXT] [EXTS]: switches $WELL_SESSION to MODEL from its next reply on.
-# - or no EFFORT leaves it to the endpoint; no CONTEXT takes the model's full context, if the endpoint says.
-# EXTS is a comma-separated list such as png,jpeg,wav; - clears it, no EXTS leaves it as it is.
-# well-model --complete WORD...: offers for the word after WORD..., for the completions file.
 context() {
   well-models | awk -F '\t' -v model="$1" '$1 == model && $2 > 0 { print $2 }'
 }
 compact='function compact(n) { return n % 1000000 == 0 ? n / 1000000 "m" : n % 1000 == 0 ? n / 1000 "k" : n }'
 
-if [ "$1" = --complete ]; then
-  shift
+mode=$1
+shift
+if [ "$mode" = complete ]; then
   case $# in
   0) well-models | awk -F '\t' "$compact"' { print $1 "\t" ($2 > 0 ? compact($2) " context" : "") }' ;;
   1) printf '%s\n' '-	endpoint default' minimal low medium high xhigh max ;;
@@ -24,25 +21,19 @@ if [ "$1" = --complete ]; then
 fi
 
 if [ $# -lt 1 ] || [ $# -gt 4 ]; then
-  echo 'usage: well-model MODEL [EFFORT|-] [CONTEXT] [EXTS]' >&2
+  echo 'usage: /model MODEL [EFFORT|-] [CONTEXT] [EXTS]' >&2
   exit 2
 fi
-effort=${2:--}
-[ "$effort" = - ] && effort=none
 if [ -n "$3" ]; then
   context=$(printf '%s\n' "$3" | awk '/^[0-9]+(\.[0-9]+)?[kKmM]?$/ {
     n = $0 + 0; if (/[kK]$/) n *= 1000; if (/[mM]$/) n *= 1000000; printf "%d\n", n; found = 1 } END { exit !found }') || {
-    echo "well-model: $3 is no token count, such as 128k or 1.5m" >&2
+    echo "/model: $3 is no token count, such as 128k or 1.5m" >&2
     exit 2
   }
 else
   context=$(context "$1")
 fi
-if [ -n "${4-}" ]; then
-  case $4 in
-  -) exts=none ;;
-  *) exts=$4 ;;
-  esac
-  exec well-set model "$1" effort "$effort" context "${context:-none}" exts "$exts"
-fi
-exec well-set model "$1" effort "$effort" context "${context:-none}"
+exec jq -nc --arg model "$1" --arg effort "${2:--}" --arg context "$context" --arg exts "$4" '
+  def optional: if . == "-" then null else . end;
+  {set: ({model: $model, effort: ($effort | optional), context: ($context | tonumber? // null)}
+          + if $exts == "" then {} else {exts: ($exts | optional)} end)}'

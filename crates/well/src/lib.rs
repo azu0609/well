@@ -1,6 +1,7 @@
 mod agent;
 mod attach;
 pub mod clock;
+pub mod command;
 mod follow;
 mod inbox;
 mod listing;
@@ -11,7 +12,6 @@ mod runner;
 pub mod session;
 mod tools;
 mod tree;
-mod watch;
 
 pub use attach::{Brought, Kind, brought};
 pub use follow::{Event, Follow};
@@ -19,7 +19,6 @@ pub use inbox::{Entry, Queued, line};
 pub use listing::{Listed, Listing};
 pub use model::{Model, models};
 pub use tree::{Node, ends, tree};
-pub use watch::Bell;
 
 use inbox::Inbox;
 use rustix::process::{Signal, set_parent_process_death_signal, setsid};
@@ -27,10 +26,14 @@ use serde::Serialize;
 use serde_json::Value;
 use session::State;
 use std::{
+    collections::BTreeMap,
     env,
     fs::{self, File},
     io::{self, Read, Write},
-    os::unix::{fs::MetadataExt, process::CommandExt},
+    os::unix::{
+        fs::{MetadataExt, PermissionsExt, symlink},
+        process::CommandExt,
+    },
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
 };
@@ -79,8 +82,30 @@ pub fn layers(name: &str) -> Vec<PathBuf> {
     [config(name)].into_iter().chain(data.split(':').map(|dir| Path::new(dir).join("well").join(name))).collect()
 }
 
+fn programs(layer: &str) -> BTreeMap<String, PathBuf> {
+    let mut found = BTreeMap::new();
+    for entry in layers(layer).into_iter().flat_map(fs::read_dir).flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with('.') {
+            found.entry(name).or_insert(entry.path());
+        }
+    }
+    found.retain(|_, path| {
+        fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+    });
+    found
+}
+
 pub fn state(tool: &str, session: &Path) -> PathBuf {
     under(xdg("XDG_STATE_HOME", ".local/state").join(tool), session)
+}
+
+fn links() -> PathBuf {
+    xdg("XDG_STATE_HOME", ".local/state").join("well/sessions")
+}
+
+fn key(session: &Path) -> String {
+    format!("{:016x}", session::fnv(session.as_os_str().as_encoded_bytes()))
 }
 
 pub(crate) fn cache(kind: &str, name: &str) -> io::Result<(PathBuf, File)> {
@@ -166,7 +191,7 @@ impl Session {
         };
         let session = Session::at(path);
         fs::OpenOptions::new().create(true).append(true).open(&session.path)?;
-        session.inbox.create()?;
+        session.link()?;
         Ok(session)
     }
 
@@ -197,7 +222,7 @@ impl Session {
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
                 file => {
                     let file = file?;
-                    session.inbox.create()?;
+                    session.link()?;
                     return Ok((session, file));
                 }
             }
@@ -205,9 +230,16 @@ impl Session {
         unreachable!()
     }
 
+    fn link(&self) -> io::Result<()> {
+        fs::create_dir_all(links())?;
+        match symlink(&self.path, links().join(key(&self.path))) {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+            result => result,
+        }
+    }
+
     pub fn existing(path: &Path) -> Option<Session> {
-        let session = Session::at(path.into());
-        (session.inbox.exists() && path.is_file()).then_some(session)
+        path.is_file().then(|| Session::at(path.into()))
     }
 
     pub fn dir(&self) -> &Path {
@@ -219,7 +251,7 @@ impl Session {
     }
 
     pub fn follow(&self, from: u64) -> io::Result<Follow> {
-        Follow::of(&self.path, from)
+        Follow::new(&self.path, from)
     }
 
     pub fn send(&self, entry: &Entry, tag: Option<&str>) -> io::Result<String> {
@@ -236,6 +268,10 @@ impl Session {
 
     pub fn stop(&self) -> io::Result<bool> {
         runner::stop(&self.path)
+    }
+
+    pub fn pending(&self) -> bool {
+        self.inbox.pending()
     }
 
     pub fn run(&self) -> Result<bool> {
@@ -278,10 +314,8 @@ pub struct Summary {
 }
 
 pub fn sessions() -> Vec<Summary> {
-    let root = state("well", Path::new("/"));
-    let mut found = vec![];
-    walk(&root, &root, &mut found);
-    recent(found)
+    let links = fs::read_dir(links()).into_iter().flatten().flatten();
+    recent(links.filter_map(|link| summary(fs::read_link(link.path()).ok()?)).collect())
 }
 
 pub fn sessions_in(dir: &Path) -> Vec<Summary> {
@@ -303,19 +337,6 @@ fn gather(dir: &Path, deep: bool, found: &mut Vec<Summary>) {
 fn recent(mut found: Vec<Summary>) -> Vec<Summary> {
     found.sort_by_key(|summary| std::cmp::Reverse(summary.mtime));
     found
-}
-
-fn walk(dir: &Path, root: &Path, found: &mut Vec<Summary>) {
-    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
-        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            continue;
-        }
-        let inbox = entry.path();
-        match summary(Path::new("/").join(inbox.strip_prefix(root).unwrap())) {
-            Some(summary) => found.push(summary),
-            None => walk(&inbox, root, found),
-        }
-    }
 }
 
 fn summary(path: PathBuf) -> Option<Summary> {

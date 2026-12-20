@@ -14,8 +14,6 @@ import dev.well.net.WellException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -28,6 +26,8 @@ sealed interface Destination {
     val dir: String
     val settings: Settings
     val running: Boolean
+
+    suspend fun send(text: String)
 
     fun use(change: Map<String, JsonElement>)
 }
@@ -77,10 +77,7 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
     private var streaming = emptyList<Live>()
     private var offset = 0L
     private var dirty = false
-    private var marked = -1L
-
-    // Serializes send and stop so a stop cannot catch a message sent mid-stop.
-    private val turn = Mutex()
+    private var seenQueued = false
 
     suspend fun run() = coroutineScope {
         while (true) {
@@ -113,7 +110,10 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
                 offset = event.end
             }
             is Event.Streaming -> streaming = event.live
-            is Event.Inbox -> queued = event.queued.filter { it.line?.kind != "well.seen" }
+            is Event.Inbox -> {
+                seenQueued = event.queued.any { it.line?.kind == "well.seen" }
+                queued = event.queued.filter { it.line?.kind != "well.seen" }
+            }
             is Event.Running -> running = event.running
         }
     }
@@ -125,18 +125,17 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
         state = transcript.state
         usage = transcript.usage
         settings = transcript.settings.let { it.copy(model = it.model ?: transcript.replied) }
-        if (transcript.unread && !running && state != State.Owed && marked != offset) {
-            marked = offset
+        if (transcript.unread && !running && state != State.Owed && !seenQueued) {
             well.launch { host.server.append(path, Seen) }
         }
     }
 
-    suspend fun send(text: String) = turn.withLock { host.server.send(path, text) }
+    override suspend fun send(text: String) = host.server.send(path, text)
 
     suspend fun stop() {
         stopping = true
         try {
-            turn.withLock { host.server.stop(path) }
+            host.server.stop(path)
         } finally {
             stopping = false
         }
@@ -176,11 +175,12 @@ class Draft(private val well: Well, host: Host, dir: String) : Destination {
         picked = well.draft(to)
     }
 
-    suspend fun begin(text: String): String {
-        val path = host.server.begin(dir, text)
-        if (picked.isNotEmpty()) host.server.append(path, set(picked))
-        host.server.send(path, text)
-        well.begun(host, dir)
-        return path
+    override suspend fun send(text: String) {
+        val (from, directory, settings) = Triple(host, dir, picked)
+        val path = from.server.begin(directory, text)
+        if (settings.isNotEmpty()) from.server.append(path, set(settings))
+        from.server.send(path, text)
+        well.begun(from, directory)
+        if (well.destination === this && host === from && dir == directory) well.open(from, path)
     }
 }

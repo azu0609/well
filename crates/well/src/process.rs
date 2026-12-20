@@ -1,8 +1,16 @@
-use crate::{Result, watch::Bell};
-use rustix::process::{Pid, Signal, kill_process, kill_process_group};
+use crate::Result;
+use rustix::{
+    event::{PollFd, PollFlags, Timespec, poll},
+    io::Errno,
+    pipe::{PipeFlags, pipe_with},
+    process::{Pid, Signal, kill_process, kill_process_group},
+};
 use std::{
-    io::{Read, Write},
-    os::unix::process::CommandExt,
+    io::{self, Read, Write},
+    os::{
+        fd::{AsFd, BorrowedFd, OwnedFd},
+        unix::process::CommandExt,
+    },
     process::{Child, Command, Stdio},
     sync::{
         OnceLock,
@@ -16,21 +24,43 @@ use std::{
 const GRACE: Duration = Duration::from_millis(250);
 
 pub static STOP: AtomicBool = AtomicBool::new(false);
-static BELL: OnceLock<Bell> = OnceLock::new();
+static BELL: OnceLock<(OwnedFd, OwnedFd)> = OnceLock::new();
+
+fn bell() -> io::Result<&'static (OwnedFd, OwnedFd)> {
+    if let Some(bell) = BELL.get() {
+        return Ok(bell);
+    }
+    let pipe = pipe_with(PipeFlags::NONBLOCK | PipeFlags::CLOEXEC)?;
+    Ok(BELL.get_or_init(|| pipe))
+}
+
+pub fn ring() {
+    if let Ok((_, ringer)) = bell() {
+        let _ = rustix::io::write(ringer, &[1]);
+    }
+}
+
+pub fn wait(timeout: Option<Duration>, fds: &[BorrowedFd]) -> io::Result<()> {
+    let (bell, _) = bell()?;
+    let timeout = timeout.map(|left| Timespec { tv_sec: left.as_secs() as _, tv_nsec: left.subsec_nanos() as _ });
+    let fds = [bell.as_fd()].into_iter().chain(fds.iter().copied());
+    match poll(&mut fds.map(|fd| PollFd::from_borrowed_fd(fd, PollFlags::IN)).collect::<Vec<_>>(), timeout.as_ref()) {
+        Ok(_) | Err(Errno::INTR) => {}
+        Err(error) => return Err(error.into()),
+    }
+    while rustix::io::read(bell, &mut [0; 64]).is_ok_and(|n| n > 0) {}
+    Ok(())
+}
 
 extern "C" fn rouse(_: libc::c_int) {
-    if let Some(bell) = BELL.get() {
-        bell.ring();
+    if let Some((_, ringer)) = BELL.get() {
+        let _ = rustix::io::write(ringer, &[1]);
     }
 }
 
 extern "C" fn flag(signal: libc::c_int) {
     STOP.store(true, Ordering::Relaxed);
     rouse(signal);
-}
-
-pub fn ring_on_signal(bell: &Bell) {
-    let _ = BELL.set(bell.clone());
 }
 
 pub fn trap() {

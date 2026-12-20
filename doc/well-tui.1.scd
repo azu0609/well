@@ -40,8 +40,8 @@ the new width.
 	Delivers what is typed and wakes the session.
 
 *Esc*
-	Stops the session's runner, whoever started it. Until the runner is gone,
-	the status line says so, and what you deliver waits for it.
+	Stops the session's runner, whoever started it, and waits until it is
+	gone. Queued messages then run.
 
 *Ctrl-C*
 	Clears what is typed; with nothing typed, stops the runner, and with no
@@ -72,7 +72,7 @@ the new width.
 	Suspend well, and draw the screen again.
 
 The interface is a client like any other. To wake a session, it starts *well*
-_session_ as its own child, so quitting stops the run it started and no
+_session_ as its own child, so quitting stops the runs it started and no
 other. Messages typed while the session runs steer it: they wait in the inbox
 until the runner takes them, between steps. Queued messages, whoever sent
 them, are shown below the session until then; queued settings are not
@@ -89,53 +89,30 @@ directory; anything else is matched loosely against the files under the
 session's directory, as rg --files lists them, up to the first 8 MiB of
 their list. Taking a file ends the mention
 with a space; taking a directory leaves it open. A path with whitespace, " or
-\\ in it is offered in quotes. While the message starts with / and the alias
-name is unfinished, it offers the aliases.
+\\ in it is offered in quotes. While the message starts with / and the command
+name is unfinished, it offers the commands.
 
 The arrow starts on the first offer and stays first as offers change, unless
 Up and Down move it, in which case it follows its offer. Tab takes the chosen
 offer, and so does Enter, which then, in a message starting with /, runs the
-alias, so offers work as a menu. Esc hides the offers until what is typed, or
+command, so offers work as a menu. Esc hides the offers until what is typed, or
 where, changes.
 
-Past an alias's name, the offers come from the command
-$XDG_CONFIG_HOME/well/completions gives for it. That file is like the aliases
-file. Its command runs with bash once each time a new word starts, with the
-words before it as its arguments, never as part of the command line, so
-nothing typed is run as shell. It runs in the session's directory, with
-WELL_SESSION set, for at most 10 seconds; Esc gives up on it, and so does
-leaving the word. Each line it prints
-is an offer, optionally followed by a tab and a description, and the offers
-are narrowed down to the word as it is typed, matched against the offer, or else
-its description, and otherwise kept in the order printed.
+Past a command's name, the offers come from the command, run as *complete*
+once each time a new word starts, with the words before it; see *COMMANDS* in
+well(5). Esc gives up on it, and so does leaving the word.
 
-# ALIASES
+# COMMANDS
 
-Each line of $XDG_CONFIG_HOME/well/aliases holds a name and a command; lines
-starting with # are ignored. Typing /_name_ followed by anything runs the
-command with that appended, with bash, in the session's directory, with
-WELL_SESSION set, well's own helpers, such as well-set, first on PATH, and the
-terminal handed over but for its stderr. Once it is done, it shows as typed,
-followed by its stderr, beside a bar that is green if it succeeded and red if it
-failed. The file is read again after each alias runs. A _name_ may be cut short to what only one alias starts
-with. A message starting with a /_name_ that is no alias is
-not sent, and stays in the prompt; one starting with a path such as /etc/hosts
-is.
+A message starting with /_name_ runs a command, while the interface waits for
+it; see well(5). Once it is done, it shows as typed, followed by its note or
+error, beside a bar that is green if it succeeded and red if it failed, and is
+cleared from the prompt unless it failed. The interface then does what the
+command asked: it switches to another session in place, keeping the runs it
+started, queues settings, fills the prompt, copies with wl-copy or xclip if
+there is a display for them, and otherwise asks the terminal to, or quits.
 
-An alias switches the interface to another session by writing its path, or
-nothing for a new one, to the file WELL_OPEN names. The interface then becomes
-*well-tui* run with it in the session's directory, keeping the runs it
-started. What an alias writes to the file WELL_INPUT names replaces what is
-typed, in that session or this one.
-
-Before the interface has a session, an alias has no WELL_SESSION, and queues
-settings for the session the first message will create by appending well.set
-lines to the file WELL_DRAFT names instead, as well-set does. The status line
-shows them, and they are delivered before that message.
-
-Lines also come from well/aliases under each of $XDG_DATA_DIRS,
-/usr/local/share:/usr/share unless set, and the first line naming an alias, in
-that order, is the one. These ship with well:
+These ship with well:
 
 */new* [_session_]
 	Switches to a new session, or to _session_.
@@ -169,7 +146,7 @@ that order, is the one. These ship with well:
 	Tab offers both.
 
 */quit*
-	Quits.
+	Quits the interface.
 
 # SEE ALSO
 

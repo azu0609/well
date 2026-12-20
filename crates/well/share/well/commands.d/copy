@@ -1,0 +1,18 @@
+#!/bin/sh
+if [ "$1" = complete ]; then
+  [ $# -eq 1 ] && printf '%s\n' 'agent	last agent message' 'user	last message you sent'
+  exit 0
+fi
+case $#:${2-} in
+1: | 2:agent) role=assistant ;;
+2:user) role=user ;;
+*) echo 'usage: /copy [agent|user]' >&2; exit 2 ;;
+esac
+[ -n "$WELL_SESSION" ] || { echo 'no session yet' >&2; exit 1; }
+copy=$(jq -Rcn --arg role "$role" '
+  [inputs | fromjson? | select(.role == $role)] | last // empty |
+  .content | if $role == "user" then .[0].text // empty
+    else map(select(.type == "output_text").text) | join("\n\n")
+    end | select(. != "") | {copy: .}' "$WELL_SESSION")
+[ -n "$copy" ] || { echo 'nothing to copy' >&2; exit 1; }
+printf '%s\n' "$copy"

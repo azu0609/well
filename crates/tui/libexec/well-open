@@ -1,7 +1,0 @@
-#!/bin/sh
-# well-open [SESSION]: opens SESSION, or a new session, in place of the interface that runs this alias.
-if [ -n "$WELL_OPEN" ]; then
-  printf '%s' "$1" >"$WELL_OPEN"
-else
-  exec well-tui "$@"
-fi

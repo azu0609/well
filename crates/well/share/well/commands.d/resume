@@ -1,0 +1,8 @@
+#!/bin/sh
+if [ "$1" = complete ]; then
+  [ $# -eq 1 ] && well-sessions
+  exit 0
+fi
+session=${2:-$(well-sessions | cut -f1 | head -n 1)}
+[ -n "$session" ] || { echo 'no other session yet' >&2; exit 1; }
+jq -nc --arg open "$session" '{open: $open}'

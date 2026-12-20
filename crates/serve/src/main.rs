@@ -12,7 +12,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use well::{Entry, Event, Listed, Listing, Session};
+use well::{Entry, Event, Listed, Listing, Session, command};
 
 const REMEMBERED: usize = 1000;
 const MENTIONS: usize = 100;
@@ -141,6 +141,36 @@ fn bring(request: &Request) -> io::Result<Reply> {
     Ok(ndjson(brought.iter().map(|brought| json!(brought))))
 }
 
+fn place(request: &Request) -> Option<(PathBuf, Option<PathBuf>)> {
+    let dir = directory(request)?;
+    match request.query.get("session") {
+        Some(path) => Some((dir, Some(session(path.trim_start_matches('/'), false)?.path))),
+        None => Some((dir, None)),
+    }
+}
+
+fn object(value: Value) -> Reply {
+    Reply { status: 200, kind: "application/json", body: value.to_string().into_bytes() }
+}
+
+fn complete(request: &Request) -> io::Result<Reply> {
+    let Some((dir, session)) = place(request) else { return Ok(Reply::text(400, "no such dir or session")) };
+    let text = request.query.get("q").map_or("", String::as_str);
+    let lines = |_, ask| Ok(command::output(ask)?.lines().map(String::from).collect::<Vec<_>>());
+    Ok(match command::complete(&dir, session.as_deref(), text, lines) {
+        Ok(found) => object(json!(found)),
+        Err(error) => Reply::text(400, error.to_string()),
+    })
+}
+
+fn invoke(request: &Request) -> io::Result<Reply> {
+    let Some((dir, session)) = place(request) else { return Ok(Reply::text(400, "no such dir or session")) };
+    Ok(match command::run(&dir, session.as_deref(), &String::from_utf8_lossy(&request.body)) {
+        Ok(effect) => object(json!(effect)),
+        Err(error) => Reply::text(400, error.to_string()),
+    })
+}
+
 fn upload(request: &Request) -> io::Result<Reply> {
     match request.query.get("name").filter(|name| plain(name)) {
         Some(name) => Ok(Reply::text(200, well::upload(name, &request.body)?.to_string_lossy())),
@@ -196,7 +226,7 @@ fn view(out: &mut TcpStream, session: &Session, request: &Request) -> io::Result
             }
         }
         out.flush()?;
-        follow.wait(Some(HEARTBEAT.saturating_sub(beat.elapsed())), &[])?;
+        well::process::wait(Some(HEARTBEAT.saturating_sub(beat.elapsed())), &follow.fds())?;
         if beat.elapsed() >= HEARTBEAT {
             out.write_all(b": still here\n\n")?;
             beat = Instant::now();
@@ -239,9 +269,11 @@ fn route(request: &Request, out: &mut TcpStream) -> io::Result<Option<Reply>> {
         ("POST", "/sessions") => begin(request)?,
         ("GET", "/mentions") => mentions(request)?,
         ("POST", "/mentions") => bring(request)?,
+        ("GET", "/commands") => complete(request)?,
+        ("POST", "/commands") => invoke(request)?,
         ("POST", "/files") => upload(request)?,
         ("GET", "/models") => models(),
-        (_, "/sessions" | "/mentions" | "/files" | "/models") => Reply::text(405, "method not allowed"),
+        (_, "/sessions" | "/mentions" | "/commands" | "/files" | "/models") => Reply::text(405, "method not allowed"),
         (_, path) => {
             let Some(rest) = path.strip_prefix("/session/") else { return Ok(Some(Reply::text(404, "not found"))) };
             let (rest, action) = split(rest);
@@ -256,7 +288,10 @@ fn route(request: &Request, out: &mut TcpStream) -> io::Result<Option<Reply>> {
                 ("GET", Action::Tree) => ndjson(well::tree(&session.path)?.iter().map(|node| json!(node))),
                 ("POST", Action::Fork) => fork(&session, request)?,
                 ("DELETE", Action::Recall(name)) => recall(&session, name)?,
-                ("POST", Action::Stop) if session.stop()? => Reply::done(),
+                ("POST", Action::Stop) if session.stop()? => match session.pending() {
+                    true => wake(&session),
+                    false => Reply::done(),
+                },
                 ("POST", Action::Stop) => Reply::text(409, "nobody is running it"),
                 _ => Reply::text(405, "method not allowed"),
             }

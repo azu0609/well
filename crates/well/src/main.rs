@@ -99,7 +99,6 @@ fn post(session: &Session, text: String, from: String) -> Result<ExitCode> {
 
 fn send(session: &Session, text: &str) -> Result<ExitCode> {
     let mut follow = session.follow(0)?;
-    process::ring_on_signal(&follow.bell());
     let mut seen = Seen::default();
     seen.apply(follow.poll()?);
     let start = seen.lines.len();
@@ -130,7 +129,7 @@ fn send(session: &Session, text: &str) -> Result<ExitCode> {
         if seen.runner.is_none() && runner.is_none() {
             runner = Some(session.start(Stdio::piped())?);
         }
-        follow.wait(None, &[])?;
+        process::wait(None, &follow.fds())?;
     }
     if let Some(mut child) = runner {
         child.wait()?;

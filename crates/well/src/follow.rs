@@ -2,20 +2,26 @@ use crate::{
     inbox::{Inbox, Queued},
     runner::{self, Note},
     session::{self, Change, Tail},
-    watch::{Bell, Watch},
 };
+use rustix::fs::inotify::{self, CreateFlags, WatchFlags};
 use serde_json::Value;
 use std::{
+    fs::DirBuilder,
     io::{self, Read},
     mem,
     os::{
-        fd::{AsFd, BorrowedFd},
-        unix::net::UnixStream,
+        fd::{AsFd, BorrowedFd, OwnedFd},
+        unix::{fs::DirBuilderExt, net::UnixStream},
     },
     path::{Path, PathBuf},
-    time::Duration,
 };
 use well_view::Live;
+
+const CHANGES: WatchFlags = WatchFlags::CREATE
+    .union(WatchFlags::MOVED_TO)
+    .union(WatchFlags::MOVED_FROM)
+    .union(WatchFlags::DELETE)
+    .union(WatchFlags::MODIFY);
 
 #[derive(Debug)]
 pub enum Event {
@@ -39,7 +45,8 @@ struct Shown {
     runner: Option<Option<i32>>,
 }
 
-struct Bound {
+pub struct Follow {
+    inotify: OwnedFd,
     path: PathBuf,
     tail: Tail,
     inbox: Inbox,
@@ -49,7 +56,32 @@ struct Bound {
     shown: Shown,
 }
 
-impl Bound {
+impl Follow {
+    pub fn new(path: &Path, from: u64) -> io::Result<Self> {
+        let inotify = inotify::init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC)?;
+        let inbox = Inbox::of(path);
+        let _ = inbox.create();
+        let runners = runner::dir();
+        let _ = DirBuilder::new().recursive(true).mode(0o700).create(&runners);
+        for dir in [path.parent().unwrap(), &inbox.dir.join("new"), &inbox.dir.join("cur"), &runners] {
+            let _ = inotify::add_watch(&inotify, dir, CHANGES);
+        }
+        Ok(Follow {
+            inotify,
+            path: path.into(),
+            tail: Tail::new(path, from),
+            inbox,
+            viewer: None,
+            live: vec![],
+            stepping: vec![],
+            shown: Shown::default(),
+        })
+    }
+
+    pub fn fds(&self) -> Vec<BorrowedFd<'_>> {
+        [self.inotify.as_fd()].into_iter().chain(self.viewer.as_ref().map(|viewer| viewer.stream.as_fd())).collect()
+    }
+
     fn connect(&mut self) {
         self.live.clear();
         self.viewer = runner::connect(&self.path)
@@ -79,93 +111,49 @@ impl Bound {
             self.connect();
         }
     }
-}
-
-pub struct Follow {
-    watch: Watch,
-    bound: Option<Bound>,
-}
-
-impl Follow {
-    pub fn new() -> io::Result<Self> {
-        Ok(Follow { watch: Watch::new()?, bound: None })
-    }
-
-    pub fn of(path: &Path, from: u64) -> io::Result<Self> {
-        let mut follow = Follow::new()?;
-        follow.bind(path, from);
-        Ok(follow)
-    }
-
-    pub fn bind(&mut self, path: &Path, from: u64) {
-        self.watch.watch(path);
-        let (tail, inbox) = (Tail::new(path, from), Inbox::of(path));
-        self.bound = Some(Bound {
-            path: path.into(),
-            tail,
-            inbox,
-            viewer: None,
-            live: vec![],
-            stepping: vec![],
-            shown: Shown::default(),
-        });
-    }
-
-    pub fn bell(&self) -> Bell {
-        self.watch.bell()
-    }
 
     pub fn poll(&mut self) -> io::Result<Vec<Event>> {
-        let Some(bound) = &mut self.bound else { return Ok(vec![]) };
-        let dirty = self.watch.take();
+        while rustix::io::read(&self.inotify, &mut [0; 4096]).is_ok_and(|n| n > 0) {}
         let mut events = vec![];
-        // A socket appears a moment before it accepts, and its runner then touches the session.
-        if bound.viewer.is_none() && dirty.any() {
-            bound.connect();
+        if self.viewer.is_none() {
+            self.connect();
         }
         // Before the file, so whatever the runner cleared or took from the inbox is already there to read.
-        bound.listen();
-        let queued = dirty.inbox.then(|| bound.inbox.queued());
-        let changes = if dirty.file { bound.tail.read()? } else { vec![] };
-        for change in changes {
+        self.listen();
+        let queued = self.inbox.queued();
+        for change in self.tail.read()? {
             match change {
                 Change::Reset => {
-                    bound.stepping.clear();
+                    self.stepping.clear();
                     events.push(Event::Reset);
                 }
                 Change::Line(end, line) => {
                     let Some(line) = session::parse(&line) else { continue };
                     match session::kind(&line) {
                         "well.step" => {
-                            let stepping = mem::take(&mut bound.stepping);
-                            bound.live.retain(|live| !stepping.contains(&live.id));
+                            let stepping = mem::take(&mut self.stepping);
+                            self.live.retain(|live| !stepping.contains(&live.id));
                         }
-                        _ => bound.stepping.extend(session::id(&line).map(Into::into)),
+                        _ => self.stepping.extend(session::id(&line).map(Into::into)),
                     }
                     events.push(Event::Line(end, line));
                 }
             }
         }
-        let runner = bound.viewer.as_ref().map(|viewer| viewer.pid);
-        let shown = &mut bound.shown;
+        let runner = self.viewer.as_ref().map(|viewer| viewer.pid);
+        let shown = &mut self.shown;
         if shown.runner != Some(runner) {
             shown.runner = Some(runner);
             events.push(Event::Runner(runner));
         }
-        if shown.live.as_ref() != Some(&bound.live) {
-            shown.live = Some(bound.live.clone());
-            events.push(Event::Live(bound.live.clone()));
+        if shown.live.as_ref() != Some(&self.live) {
+            shown.live = Some(self.live.clone());
+            events.push(Event::Live(self.live.clone()));
         }
-        if queued.is_some() && shown.queued != queued {
-            shown.queued = queued.clone();
-            events.extend(queued.map(Event::Inbox));
+        if shown.queued.as_ref() != Some(&queued) {
+            events.push(Event::Inbox(queued.clone()));
+            shown.queued = Some(queued);
         }
         Ok(events)
-    }
-
-    pub fn wait(&mut self, timeout: Option<Duration>, also: &[BorrowedFd]) -> io::Result<()> {
-        let viewer = self.bound.as_ref().and_then(|bound| bound.viewer.as_ref()).map(|viewer| viewer.stream.as_fd());
-        let fds: Vec<_> = also.iter().copied().chain(viewer).collect();
-        self.watch.wait(timeout, &fds)
     }
 }

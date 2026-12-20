@@ -56,6 +56,19 @@ that exists.
 	"head"; see *MENTIONS* in well(5). The viewable extensions are those of
 	the session at _path_, or else the environment's.
 
+*GET /commands?dir=*_dir_[*&session=*_path_]*&q=*_text_
+	What could complete _text_, a message starting with /, typed in the
+	session at _path_, or before there is one, in _dir_: a JSON object of
+	"typed", the end of _text_ the offers replace, and "offers", each with the
+	"text" to put there, a "label" and a "desc". See *COMMANDS* in well(5).
+
+*POST /commands?dir=*_dir_[*&session=*_path_]
+	Runs the command the body invokes, there, and answers with the JSON
+	object of what the client should do, as the command printed it but with
+	"open" made absolute and its session created, or fails with 400 and why.
+	The client does it: a "set" is for the session it switches to, if any,
+	or else this one, or the first message.
+
 *POST /files?name=*_name_
 	Stores the body in $XDG_CACHE_HOME/well/files/ under _name_, prefixed with
 	the time, and answers with its path, for a message to mention.
@@ -97,9 +110,8 @@ that exists.
 	Fails with 409 if one has.
 
 *POST /session/*_path_*/stop*
-	Stops the runner, and answers once it is gone, so a message sent after
-	the answer is never caught in the stop. Fails with 409 if there is no
-	runner.
+	Stops the runner, and answers once it is gone, waking the session again
+	if anything is still in its inbox. Fails with 409 if there is no runner.
 
 # EVENTS
 
@@ -184,7 +196,8 @@ curl -d 'how did it go?' \\
 
 # CAVEATS
 
-Anyone who reaches _address_ can drive every session you have. Keep it on a
+Anyone who reaches _address_ can drive every session you have, and run every
+command you have installed, with arguments of their choosing. Keep it on a
 network only you are on.
 
 A request repeated after a thousand other deliveries to the same session is

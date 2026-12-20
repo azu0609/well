@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -188,7 +187,7 @@ fun SessionPage(
     val go = { move: Move ->
         if (move.path != null) well.open(move.host, move.path)
         else well.newChat(move.host, move.dir)
-        if (move.text.isNotEmpty()) composer.field.setTextAndPlaceCursorAtEnd(move.text)
+        if (move.text.isNotEmpty()) composer.input(move.text)
     }
 
     Scaffold(
@@ -260,10 +259,6 @@ fun SessionPage(
                 well,
                 destination,
                 backdrop,
-                send = { message ->
-                    if (chat != null) chat.send(message)
-                    else if (draft != null) well.open(draft.host, draft.begin(message))
-                },
                 onStop = { chat?.let { well.launch { it.stop() } } },
                 stopping = chat?.stopping == true,
                 modifier =

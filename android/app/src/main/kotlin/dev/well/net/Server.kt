@@ -86,6 +86,20 @@ data class Queued(
     val line: JsonObject? = null,
 )
 
+@Serializable data class Completion(val typed: String, val offers: List<Offer>)
+
+@Serializable data class Offer(val text: String, val label: String, val desc: String)
+
+@Serializable
+data class Effect(
+    val open: String? = null,
+    val set: JsonObject? = null,
+    val input: String? = null,
+    val copy: String? = null,
+    val note: String? = null,
+    val quit: Boolean = false,
+)
+
 sealed interface Event {
     data object Reset : Event
 
@@ -135,6 +149,17 @@ class Server(address: String) {
         val of = session?.let { "&session=${query(it)}" }.orEmpty()
         return ndjson(call("POST", "/mentions?dir=${query(dir)}$of", text.encodeToByteArray()))
     }
+
+    private fun place(dir: String, session: String?): String =
+        "dir=${query(dir)}" + session?.let { "&session=${query(it)}" }.orEmpty()
+
+    suspend fun complete(dir: String, session: String?, text: String): Completion =
+        json.decodeFromString(call("GET", "/commands?${place(dir, session)}&q=${query(text)}"))
+
+    suspend fun command(dir: String, session: String?, text: String): Effect =
+        json.decodeFromString(
+            call("POST", "/commands?${place(dir, session)}", text.encodeToByteArray())
+        )
 
     suspend fun upload(name: String, data: ByteArray): String =
         call("POST", "/files?name=${query(name)}", data)

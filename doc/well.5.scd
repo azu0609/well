@@ -8,11 +8,15 @@ well - session files and the conventions around them
 
 _name_.well
 
-$XDG_STATE_HOME/well/_path_/{tmp,new,cur}/
+$XDG_STATE_HOME/well/inbox/_path_/{tmp,new,cur}/
+
+$XDG_STATE_HOME/well/sessions/_hash_
 
 $XDG_CACHE_HOME/well/{files,output}/
 
 $XDG_CONFIG_HOME/well/tools.d/_name_
+
+$XDG_CONFIG_HOME/well/commands.d/_name_
 
 $XDG_RUNTIME_DIR/well/_hash_
 
@@ -30,7 +34,7 @@ a timer, a shell script, a network gateway. There is no
 daemon, and no client is special.
 
 Below, _path_ stands for the session file's canonical path, so the inbox of
-/home/u/notes/a.well is $XDG_STATE_HOME/well/home/u/notes/a.well/.
+/home/u/notes/a.well is $XDG_STATE_HOME/well/inbox/home/u/notes/a.well/.
 
 # SESSION FILE
 
@@ -122,8 +126,8 @@ will. Otherwise, the session is *idle*. An empty session is idle.
 
 A session is *unread* when a well.step follows its last well.seen, or, having
 none, when it has any well.step. A client that shows a session to
-someone delivers a well.seen once nobody is running it and the session is not
-owed; one that merely sends, like well(1), does not.
+someone delivers a well.seen once nobody is running it, the session is not
+owed and no well.seen is queued; one that merely sends, like well(1), does not.
 
 A *turn* is the steps from a message to the first step after which the session
 is no longer owed. Nothing carries on a turn that was stopped or failed. To
@@ -151,11 +155,10 @@ than what it is named. Without them the model is shown no images or audio.
 # INBOX
 
 To send a message, write it into _inbox_/tmp/, then rename it into
-_inbox_/new/, where _inbox_ is $XDG_STATE_HOME/well/_path_. The rename is the
+_inbox_/new/, where _inbox_ is $XDG_STATE_HOME/well/inbox/_path_. The rename is the
 delivery, so a half-written message is never seen.
 
-Whoever creates a session file creates its inbox along with it. A sender that
-finds the inbox missing creates it.
+Whoever needs the inbox and finds it missing creates it.
 
 A message is a file holding its text; see *MENTIONS* for what else it can
 bring. An empty message is discarded.
@@ -224,8 +227,8 @@ A runner:
   by the runner whose model reply asked for it;
 . drains the inbox: moves each entry in new/, in name order, into cur/,
   appends what it carries, and deletes it. Entries already in cur/ were left
-  by a runner that died, and go first. A well.set or well.seen line alone
-  never begins a turn;
+  by a runner that died, and go first. A well.seen on a session already read
+  is discarded. A well.set or well.seen line alone never begins a turn;
 . while the session is owed, gets a model reply, or else runs every open
   function call at once, appending each answer as its own step the moment
   it is done, and then drains the inbox again. A step that fails is appended
@@ -244,9 +247,9 @@ stopped well.step, then releases the lock and exits. What is still in
 the inbox stays there, and can still be recalled, until the next wake.
 
 A stop is done only once the lock is released, which a client connected to
-the socket sees as the connection closing. A client that stops a session and
-then delivers to it waits for that; otherwise its wake may find the session
-still running, and its message wait for the next one.
+the socket sees as the connection closing. A client that stops a session waits
+for that, then wakes it if anything is in the inbox, so what was queued, even
+during the stop, runs next. One that merely quits does not.
 
 A runner belongs to whoever started it, and stops when that process dies.
 Closing a terminal stops the runner that terminal started, and no other. A runner started by a timer, a gateway,
@@ -348,16 +351,77 @@ Once timeoutMs is up, two minutes unless given, it kills the command. In it,
 description lists the session's viewable extensions, and *well*, which tells
 the model how to talk to other sessions with --help.
 
+# COMMANDS
+
+A command is for whoever uses a client, never the model. It is an executable
+in commands.d/, found as a tool is in tools.d/. well-tui(1) runs commands, and
+well-serve(8) runs them for its clients, always on the host.
+
+A message starting with /_name_ invokes the command of that name, or the only
+one it starts; another is an error, never sent. A first word with another /
+in it, such as /etc/hosts, is no command. The words after it are its
+arguments, split at whitespace; double quotes keep one together, with \\" and
+\\\\ inside them for " and \\. No shell sees them.
+
+It runs in the session's directory with WELL_SESSION set, or before there is a
+session, in the directory where it would be, without. Its standard input is
+empty, its first argument a mode, and it has 10 seconds:
+
+*complete* _word_...
+	Prints what could follow the words, one per line, each optionally
+	followed by a tab and a description. The client narrows them down to the
+	word being typed, matched against each, or else its description, keeps
+	them otherwise in the order printed, and quotes them. It must not do
+	anything.
+
+*run* _word_...
+	Does the command, then prints one JSON object of what the client should
+	do. On failure, it says why on standard error and exits non-zero.
+
+All of the object's fields are optional:
+
+*open*
+	A session to switch to, relative to the directory, or "" for a new one.
+
+*set*
+	Settings, as a well.set line without its type, for the session switched
+	to, if any, or else this one. Before there is a session, the client keeps
+	them for the first message.
+
+*input*
+	Text to put in the prompt, unsent.
+
+*copy*
+	Text for the client's clipboard.
+
+*note*
+	Text to show.
+
+*quit*
+	true to quit the client.
+
+well ships */new*, */resume*, */tree*, */model*, */copy* and */quit*; see
+well-tui(1). This one makes /effort _level_ set the effort:
+
+```
+#!/bin/sh
+case $1 in
+complete) [ $# -eq 1 ] && printf '%s\\n' low medium high ;;
+run) jq -nc --arg effort "$2" '{set: {effort: $effort}}' ;;
+esac
+```
+
 # SESSIONS
 
-Since every session has an inbox, the tree under $XDG_STATE_HOME/well/ is
-also the list of sessions: each directory there named \*.well stands for the
-session file at the path it mirrors. A session's recency is its file's mtime.
+Whoever creates or runs a session links it as
+$XDG_STATE_HOME/well/sessions/_hash_, with _hash_ as for its socket, so that
+directory is the list of sessions. A link whose session file is gone is
+skipped, and can be removed at any time. A session's recency is its file's
+mtime.
 
 An inbox holds nothing but what is queued, so it can be removed whenever the
 session is not running and nothing is queued, and a stale one, whose session
-file is gone, at any time. Removing it forgets the session until it next runs,
-since a runner creates its inbox, and discards whatever was still queued.
+file is gone, at any time. Removing it discards whatever was still queued.
 
 A session's _color_, for clients that tell sessions apart, is base16 color
 1 + _h_ mod 6, where _h_ is the 64-bit FNV-1a hash of _path_: one of red, green,
@@ -391,14 +455,14 @@ XDG_CONFIG_HOME, XDG_STATE_HOME and XDG_CACHE_HOME default to ~/.config,
 List sessions, newest first:
 
 ```
-find ~/.local/state/well -type d -name '?*.well' -printf '/%P\\n' |
+find ~/.local/state/well/sessions -type l -printf '%l\\n' |
   xargs -rd '\\n' ls -dt -- 2>/dev/null
 ```
 
 Send a message without the well command, then wake the session:
 
 ```
-inbox=~/.local/state/well$(realpath a.well)
+inbox=~/.local/state/well/inbox$(realpath a.well)
 mkdir -p "$inbox/tmp" "$inbox/new"
 name=$(date +%s%N).$$
 printf '%s' 'how did it go?' > "$inbox/tmp/$name"
@@ -448,11 +512,9 @@ systemd-run --user --on-active=2h well "$WELL_SESSION" 'check whether CI passed'
 # CAVEATS
 
 Renaming a session leaves its inbox behind, along with anything queued in it,
-and the renamed session is listed again once it next runs. Rename one that is
-neither running nor waiting for a message, and move its children along.
-
-A directory of your own named \*.well, other than .well itself, would show up
-as a session.
+and its link dangling; the renamed session is listed once it next runs. Rename
+one that is neither running nor waiting for a message, and move its children
+along.
 
 Delivery is at least once: a runner killed between appending a message and
 deleting it from cur/ appends it again next time.
@@ -461,7 +523,7 @@ A mentioned file is read when the runner takes the message, not when it was
 sent, so a message that waits sees the file as it is by then.
 
 The inbox is only drained between model replies, after every call of one
-has been answered, so a long reply or command delays a steering message. Stopping, then delivering, does not wait.
+has been answered, so a long reply or command delays a steering message. Stopping does not wait: what is queued runs next.
 
 A runner acts with your full authority, and anything it reads can steer it: a
 web page, a cloned repository's AGENTS.md, whatever a timer feeds it. Confining

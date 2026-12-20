@@ -186,6 +186,7 @@ dependencies = [
 name = "well-tui"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "pulldown-cmark",
  "rustix",
  "serde_json",

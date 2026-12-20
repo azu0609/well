@@ -6,12 +6,14 @@
     url = "github:numtide/treefmt-nix";
     inputs.nixpkgs.follows = "nixpkgs";
   };
+  inputs.crane.url = "github:ipetkov/crane";
 
   outputs =
     {
       self,
       nixpkgs,
       treefmt-nix,
+      crane,
     }:
     let
       systems = [
@@ -21,23 +23,15 @@
       each = nixpkgs.lib.genAttrs systems;
       pkgsFor = system: nixpkgs.legacyPackages.${system};
       treefmt = each (system: treefmt-nix.lib.evalModule (pkgsFor system) ./treefmt.nix);
-    in
-    {
-      formatter = each (system: treefmt.${system}.config.build.wrapper);
-      checks = each (system: {
-        formatting = treefmt.${system}.config.build.check self;
-      });
-
-      packages = each (
+      rust = each (
         system:
         let
           pkgs = pkgsFor system;
-          inherit (pkgs.lib) makeBinPath;
-        in
-        rec {
-          well = pkgs.rustPlatform.buildRustPackage {
+          craneLib = crane.mkLib pkgs;
+          common = {
             pname = "well";
             version = "0.1.0";
+            strictDeps = true;
             src = pkgs.lib.fileset.toSource {
               root = ./.;
               fileset = pkgs.lib.fileset.unions [
@@ -47,37 +41,79 @@
                 ./Cargo.lock
               ];
             };
-            cargoLock.lockFile = ./Cargo.lock;
-            env.WELL_COMMIT = self.shortRev or self.dirtyShortRev;
-            nativeBuildInputs = with pkgs; [
-              makeWrapper
-              scdoc
-              installShellFiles
-            ];
-            postInstall = ''
-              cp -r crates/tui/share crates/well/share $out/
-              for page in well.1 well-tui.1 well.5 well-serve.8; do
-                scdoc < doc/$page.scd > $page
-                installManPage $page
-              done
-              for program in well well-tui well-serve; do
-                wrapProgram $out/bin/$program --prefix XDG_DATA_DIRS : $out/share --prefix PATH : $out/bin:${
-                  makeBinPath [
-                    pkgs.bash
-                    pkgs.coreutils
-                    pkgs.curl
-                    pkgs.gawk
-                    pkgs.jq
-                    pkgs.ripgrep
-                  ]
-                }
-              done
-              for helper in well-models well-sessions well-tree; do
-                install -Dm755 -t $out/libexec/well $out/bin/$helper
-                rm $out/bin/$helper
-              done
-            '';
           };
+        in
+        {
+          inherit craneLib;
+          args = common // {
+            cargoArtifacts = craneLib.buildDepsOnly common;
+          };
+        }
+      );
+    in
+    {
+      formatter = each (system: treefmt.${system}.config.build.wrapper);
+      checks = each (
+        system:
+        let
+          inherit (rust.${system}) craneLib args;
+        in
+        {
+          inherit (self.packages.${system}) well;
+          formatting = treefmt.${system}.config.build.check self;
+          clippy = craneLib.cargoClippy (
+            args
+            // {
+              cargoClippyExtraArgs = "--all-targets -- --deny warnings";
+            }
+          );
+          test = craneLib.cargoTest args;
+        }
+      );
+
+      packages = each (
+        system:
+        let
+          pkgs = pkgsFor system;
+          inherit (pkgs.lib) makeBinPath;
+          inherit (rust.${system}) craneLib args;
+        in
+        rec {
+          well = craneLib.buildPackage (
+            args
+            // {
+              doCheck = false;
+              env.WELL_COMMIT = self.shortRev or self.dirtyShortRev;
+              nativeBuildInputs = with pkgs; [
+                makeWrapper
+                scdoc
+                installShellFiles
+              ];
+              postInstall = ''
+                cp -r crates/tui/share crates/well/share $out/
+                for page in well.1 well-tui.1 well.5 well-serve.8; do
+                  scdoc < doc/$page.scd > $page
+                  installManPage $page
+                done
+                for program in well well-tui well-serve; do
+                  wrapProgram $out/bin/$program --prefix XDG_DATA_DIRS : $out/share --prefix PATH : $out/bin:${
+                    makeBinPath [
+                      pkgs.bash
+                      pkgs.coreutils
+                      pkgs.curl
+                      pkgs.gawk
+                      pkgs.jq
+                      pkgs.ripgrep
+                    ]
+                  }
+                done
+                for helper in well-models well-sessions well-tree; do
+                  install -Dm755 -t $out/libexec/well $out/bin/$helper
+                  rm $out/bin/$helper
+                done
+              '';
+            }
+          );
           default = well;
         }
       );

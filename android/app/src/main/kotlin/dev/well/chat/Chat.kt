@@ -174,7 +174,7 @@ fun SessionPage(
         val progress = moving?.progress?.value?.coerceAtMost(1f) ?: return 0f
         return if (page == moving.to) progress - 1f else progress
     }
-    val newSession = { from: Chat, speed: Float ->
+    fun newSession(from: Chat, speed: Float) {
         well.newChat(from.host, from.dir)
         well.draft?.let { to ->
             val next = Arrival(from, to, feed)

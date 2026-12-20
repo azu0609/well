@@ -66,6 +66,11 @@ fn rows(kind: Kind, text: &str, width: usize, full: bool) -> Vec<Line> {
     let room = width.saturating_sub(first.width());
     let mut lines = match kind {
         Kind::Agent | Kind::Thought => markdown::render(text, style, room),
+        Kind::Call(_) => {
+            let split = text.find(char::is_whitespace).unwrap_or(text.len());
+            let call = Line::new(&text[..split], gray.bold()).and(&text[split..], style);
+            wrap(&call, room)
+        }
         _ => wrap(&Line::new(text, style), room),
     };
     if matches!(kind, Kind::Output(_)) && !full && lines.len() > PREVIEW {

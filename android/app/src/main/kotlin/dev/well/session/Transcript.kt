@@ -118,6 +118,10 @@ class Transcript {
                 commit(line, end)
             }
             "well.seen" -> unread = false
+            "well.compact" -> {
+                usage = usage?.copy(context = 0)
+                items += Notice("compact.$end", "Context compacted", false, null)
+            }
             "well.set" -> {
                 sets += line
                 describe(line)

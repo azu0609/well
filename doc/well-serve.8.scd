@@ -86,8 +86,8 @@ that exists.
 
 *POST /session/*_path_*/inbox?id=*_id_
 	Delivers the body to the session's inbox, then wakes it.
-	application/json is a well.set or well.seen line; anything else is a
-	message's text.
+	application/json is a well.set, well.seen or well.compact line; anything
+	else is a message's text.
 
 	_id_ is the client's own, of letters, digits, - and \_, and makes the
 	request safe to repeat: an _id_ already delivered to the session is
@@ -131,9 +131,9 @@ Every event's data is one JSON value.
 *inbox*
 	An array of {"name":_name_,"text":_text_} for a message, with "from":_path_
 	when another session sent it, and
-	{"name":_name_,"set":_line_} for settings: what is queued and not yet in the
-	session file, whenever that changes, entries in cur/ first, then those in
-	new/, each by name.
+	{"name":_name_,"line":_line_} for a well.set, well.seen or well.compact:
+	what is queued and not yet in the session file, whenever that changes,
+	entries in cur/ first, then those in new/, each by name.
 
 *running*
 	true or false, whenever that changes.

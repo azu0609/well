@@ -94,6 +94,7 @@ data class Queued(
 data class Effect(
     val open: String? = null,
     val set: JsonObject? = null,
+    val compact: Boolean = false,
     val input: String? = null,
     val copy: String? = null,
     val note: String? = null,

@@ -290,6 +290,9 @@ impl Tui {
                 }
             }
         }
+        if effect.compact {
+            self.send([Entry::Line { line: serde_json::json!({"type": "well.compact"}) }]);
+        }
         if let Some(input) = effect.input {
             self.editor.set(input);
         }
@@ -461,16 +464,17 @@ impl Tui {
         for c in self.tokens().unwrap_or_default().chars() {
             line.push(c.encode_utf8(&mut [0; 4]), colored(if c.is_ascii_digit() || c == '.' { ACCENT } else { GRAY }));
         }
-        let sets = self.queued.iter().filter_map(|queued| match &queued.entry {
+        let next = self.queued.iter().filter_map(|queued| match &queued.entry {
             Entry::Line { line } if session::kind(line) == "well.set" => Some(describe(line)),
+            Entry::Line { line } if session::kind(line) == "well.compact" => Some("compact".into()),
             _ => None,
         });
-        let sets: Vec<_> = sets.collect();
-        match (sets.is_empty(), line.spans.is_empty()) {
+        let next: Vec<_> = next.collect();
+        match (next.is_empty(), line.spans.is_empty()) {
             (true, _) => line,
             (false, empty) => line
                 .and(if empty { "" } else { " · " }, colored(GRAY))
-                .and(format!("next: {}", sets.join(", ")), colored(Color::Yellow)),
+                .and(format!("next: {}", next.join(", ")), colored(Color::Yellow)),
         }
     }
 

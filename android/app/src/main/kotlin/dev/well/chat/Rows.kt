@@ -95,6 +95,7 @@ import dev.well.session.Thought
 import dev.well.session.Work
 import dev.well.session.Working
 import dev.well.session.describe
+import dev.well.session.kind
 import dev.well.stem
 import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
@@ -173,8 +174,10 @@ private fun ReplyView(reply: Reply, tail: Boolean, actions: Actions) {
 @Composable
 private fun PendingView(pending: Pending, tail: Boolean, actions: Actions) {
     val entry = pending.entry
-    val set = entry.line
-    if (set != null) return Service("Next: ${describe(set)}", icon = Solar.ClockCircleLinear)
+    entry.line?.let {
+        val next = if (it.kind == "well.compact") "compact" else describe(it)
+        return Service("Next: $next", icon = Solar.ClockCircleLinear)
+    }
     val text = entry.text.orEmpty()
     val mine = entry.from == null
     val menu = buildList {

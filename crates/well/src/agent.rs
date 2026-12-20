@@ -113,7 +113,22 @@ impl Run {
         self.commit(vec![json!({"type": "function_call_output", "call_id": call_id, "output": output})], ran)
     }
 
+    fn compact_if_full(&mut self) -> Result<()> {
+        let reply = session::context(&self.lines)
+            .iter()
+            .rfind(|line| session::kind(line) == "well.step" && line.get("input_tokens").is_some());
+        if let Some(used) = reply.and_then(|line| line["input_tokens"].as_u64())
+            && let Some(window) = session::settings(&self.lines).ok().and_then(|settings| settings.context)
+            && window > 0
+            && used as u128 * 100 >= window as u128 * 95
+        {
+            self.write(vec![json!({"type": "well.compact"})])?;
+        }
+        Ok(())
+    }
+
     fn drain(&mut self) -> Result<()> {
+        self.compact_if_full()?;
         let mut names = self.inbox.entries("cur");
         for name in self.inbox.entries("new") {
             match fs::rename(self.inbox.dir.join("new").join(&name), self.inbox.dir.join("cur").join(&name)) {
@@ -130,9 +145,15 @@ impl Run {
 
     fn take(&mut self, name: &str) -> Result<()> {
         match self.inbox.read("cur", name) {
-            Some(Entry::Line { line }) if session::kind(&line) != "well.seen" || session::unread(&self.lines) => {
-                self.write(vec![line])?
-            }
+            Some(Entry::Line { line }) => match session::kind(&line) {
+                "well.seen" if !session::unread(&self.lines) => {}
+                "well.compact" if session::context(&self.lines).iter().all(session::is_well) => {}
+                "well.set" if line.get("context").is_some() => {
+                    self.write(vec![line])?;
+                    self.compact_if_full()?;
+                }
+                _ => self.write(vec![line])?,
+            },
             Some(Entry::Message { text, from }) if !text.trim().is_empty() => {
                 let exts = session::settings(&self.lines)?.exts;
                 let message = message(&text, &self.dir, exts.as_deref());
@@ -341,7 +362,7 @@ fn sender(from: &str) -> Value {
         "Sent by the session {from}. Your final answer will not reach the session directly. \
          Reply to the session by running `well {from} MESSAGE` (or `CMD | well {from}`)"
     );
-    json!({"type": "message", "role": "developer", "content": [{"type": "input_text", "text": note}]})
+    model::developer(&note)
 }
 
 pub fn run(path: &Path) -> Result<bool> {

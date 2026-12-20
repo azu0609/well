@@ -75,8 +75,8 @@ The interface is a client like any other. To wake a session, it starts *well*
 _session_ as its own child, so quitting stops the runs it started and no
 other. Messages typed while the session runs steer it: they wait in the inbox
 until the runner takes them, between steps. Queued messages, whoever sent
-them, are shown below the session until then; queued settings are not
-messages, and show on the status line instead.
+them, are shown below the session until then; queued settings and context
+resets show on the status line instead.
 
 Messages show as typed. What they brought along shows after them, briefly:
 a viewable file by its path, a text file by its path and length.
@@ -109,8 +109,9 @@ it; see well(5). Once it is done, it shows as typed, followed by its note or
 error, beside a bar that is green if it succeeded and red if it failed, and is
 cleared from the prompt unless it failed. The interface then does what the
 command asked: it switches to another session in place, keeping the runs it
-started, queues settings, fills the prompt, copies with wl-copy or xclip if
-there is a display for them, and otherwise asks the terminal to, or quits.
+started, queues settings or a context reset, fills the prompt, copies with
+wl-copy or xclip if there is a display for them, and otherwise asks the
+terminal to, or quits.
 
 These ship with well:
 
@@ -140,6 +141,13 @@ These ship with well:
 	a comma-separated list of the extensions the model can view, such as
 	png,jpeg,wav; - clears it, and without it it stays. Tab offers the
 	endpoint's models, then efforts, then context windows.
+
+*/compact*
+	Starts a fresh context without leaving the session. The transcript stays
+	put. From its next reply on, the model sees only what follows the mark
+	and a note to look back in its own session file. This does not ask for
+	a reply by itself. The runner does the same automatically at 95% of the
+	context window, if known.
 
 */copy* [agent|user]
 	Copies the last agent message, or with *user*, the last message you sent.

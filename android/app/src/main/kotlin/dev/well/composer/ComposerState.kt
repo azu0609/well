@@ -150,6 +150,7 @@ class ComposerState(private val well: Well, private val scope: CoroutineScope) {
         }
         val target = well.destination ?: return
         effect.set?.let { target.use(it) }
+        if (effect.compact) well.chat?.compact()
         if (target !== well.destination) return
         effect.input?.let(::input)
         effect.copy?.let(well.platform::copy)

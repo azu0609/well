@@ -85,7 +85,7 @@ fn deliver(session: &Session, request: &Request) -> io::Result<Reply> {
     let entry = match json {
         true => match well::line(&String::from_utf8_lossy(&request.body)) {
             Some(line) => Entry::Line { line },
-            None => return Ok(Reply::text(400, "application/json must be a well.set or well.seen line")),
+            None => return Ok(Reply::text(400, "application/json must be a well.set, well.seen or well.compact line")),
         },
         false => Entry::text(String::from_utf8_lossy(&request.body)),
     };

@@ -36,6 +36,7 @@ fun set(change: Map<String, JsonElement>) =
     JsonObject(mapOf("type" to JsonPrimitive("well.set")) + change)
 
 private val Seen = JsonObject(mapOf("type" to JsonPrimitive("well.seen")))
+private val Compact = JsonObject(mapOf("type" to JsonPrimitive("well.compact")))
 
 class Chat(private val well: Well, override val host: Host, val path: String) : Destination {
     override val session
@@ -131,6 +132,8 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
     }
 
     override suspend fun send(text: String) = host.server.send(path, text)
+
+    suspend fun compact() = host.server.append(path, Compact)
 
     suspend fun stop() {
         stopping = true

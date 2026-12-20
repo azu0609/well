@@ -39,6 +39,7 @@ fun Avatar(
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
     ring: Float? = null,
+    ringMark: Float? = null,
 ) {
     val color = hueColor(hue(session))
     if (ring == null) {
@@ -77,6 +78,15 @@ fun Avatar(
                         topLeft = at,
                         size = arc,
                         style = style,
+                    )
+                }
+            if (ringMark != null)
+                rotate(ringMark * 360f) {
+                    drawLine(
+                        colors.onSurface,
+                        Offset(center.x, 0f),
+                        Offset(center.x, width),
+                        strokeWidth = 1.5.dp.toPx(),
                     )
                 }
         },

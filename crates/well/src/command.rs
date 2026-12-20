@@ -19,6 +19,7 @@ pub const TIMEOUT: Duration = Duration::from_secs(10);
 pub struct Effect {
     pub open: Option<String>,
     pub set: Option<Map<String, Value>>,
+    pub compact: bool,
     pub input: Option<String>,
     pub copy: Option<String>,
     pub note: Option<String>,

@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -59,20 +60,14 @@ fun InfoSheet(
         }
         if (usage != null) {
             GlassCard(Modifier.fillMaxWidth()) {
-                val window = settings.context
+                val window = settings.context?.takeIf { it > 0 }
+                val limit =
+                    window?.let { "${compact(it)} · compacts at $CompactPercent%" }
+                        ?: "an unknown window"
                 BasicComponent(
                     title = "Context",
-                    summary =
-                        "${compact(usage.context)} of ${window?.let(::compact) ?: "an unknown window"}",
-                    bottomAction =
-                        window?.let {
-                            {
-                                LinearProgressIndicator(
-                                    progress = { (usage.context.toFloat() / it).coerceIn(0f, 1f) },
-                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                )
-                            }
-                        },
+                    summary = "${compact(usage.context)} of $limit",
+                    bottomAction = window?.let { { ContextBar(usage.context.toFloat() / it) } },
                 )
                 val cached = usage.cached
                 BasicComponent(
@@ -98,6 +93,21 @@ fun InfoSheet(
             )
         }
     }
+}
+
+@Composable
+private fun ContextBar(fullness: Float) {
+    val mark = MiuixTheme.colorScheme.onSurface
+    LinearProgressIndicator(
+        progress = { fullness.coerceIn(0f, 1f) },
+        modifier =
+            Modifier.fillMaxWidth().padding(top = 8.dp).drawWithContent {
+                drawContent()
+                val x = size.width * CompactAt
+                val extra = 2.dp.toPx()
+                drawLine(mark, Offset(x, -extra), Offset(x, size.height + extra), 1.5.dp.toPx())
+            },
+    )
 }
 
 @Composable

@@ -56,6 +56,12 @@ impl View {
         match kind(&line) {
             "well.set" => self.sets.push(line),
             "well.seen" => self.unread = false,
+            "well.compact" => {
+                if let Some(usage) = &mut self.usage {
+                    usage.context = 0;
+                }
+                return vec![(Kind::Note, "context compacted".into())];
+            }
             "well.step" => {
                 self.unread = true;
                 return self.commit(&line);

@@ -109,6 +109,9 @@ import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.MiuixOverscrollEffect
 
+internal const val CompactPercent = 95
+internal const val CompactAt = CompactPercent / 100f
+
 private val Greetings =
     listOf(
         "drop a message down the well",
@@ -216,6 +219,7 @@ fun SessionPage(
                                     chat.path,
                                     size = GlassTopAppBarDefaults.ButtonSize - 6.dp,
                                     ring = chat.fullness(),
+                                    ringMark = CompactAt,
                                 )
                             }
                     }

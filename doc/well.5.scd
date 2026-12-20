@@ -85,6 +85,12 @@ Each line is one of:
 *{"type":"well.seen"}*
 	Someone has read the session up to here; see *STATE*.
 
+*{"type":"well.compact"}*
+	Starts a fresh context in the same session. The model gets only the
+	items after the last well.compact, preceded by a developer message
+	pointing it to its own session file for what came before. Nothing is
+	summarised or removed. The session keeps its settings and its state.
+
 Lines whose type begins with "well." are never sent to the model.
 
 # STEPS
@@ -145,8 +151,12 @@ The runner reads the settings before every model reply. A session keeps them
 whoever wakes it, and a change reaches whichever runner the session has from
 its next reply on.
 
-The context window is never sent anywhere. It lets a client show how full a
-session is, against the input_tokens of its last model reply.
+The context window is never sent to the model. A client measures how full
+it is by the input_tokens of the latest model reply since the last
+well.compact, or zero if there has been none. At 95% or more, the runner
+appends a well.compact before taking new messages, once all calls have
+answers. It checks again when the window changes. Without a window, or with
+one of zero, only an explicit well.compact starts a fresh context.
 
 The viewable extensions are a comma-separated list of the file extensions the
 model can see, such as png,jpeg,wav, matched against what a file is rather
@@ -164,8 +174,9 @@ A message is a file holding its text; see *MENTIONS* for what else it can
 bring. An empty message is discarded.
 
 An entry whose name ends in .json holds one JSON object: a message as
-{"text":_text_,"from":_path_}, "from" being optional, or a single well.set or
-well.seen line, appended as it is. One holding anything else is discarded.
+{"text":_text_,"from":_path_}, "from" being optional, or a single well.set,
+well.seen or well.compact line, appended as it is. One holding anything else
+is discarded.
 
 Names in new/ sort in delivery order: the time in nanoseconds, a dot, then
 anything making it unique.
@@ -228,7 +239,8 @@ A runner:
 . drains the inbox: moves each entry in new/, in name order, into cur/,
   appends what it carries, and deletes it. Entries already in cur/ were left
   by a runner that died, and go first. A well.seen on a session already read
-  is discarded. A well.set or well.seen line alone never begins a turn;
+  is discarded, as is a well.compact on an empty context. A well.set,
+  well.seen or well.compact line alone never begins a turn;
 . while the session is owed, gets a model reply, or else runs every open
   function call at once, appending each answer as its own step the moment
   it is done, and then drains the inbox again. A step that fails is appended
@@ -388,6 +400,9 @@ All of the object's fields are optional:
 	to, if any, or else this one. Before there is a session, the client keeps
 	them for the first message.
 
+*compact*
+	true to queue a well.compact line for the session.
+
 *input*
 	Text to put in the prompt, unsent.
 
@@ -400,8 +415,8 @@ All of the object's fields are optional:
 *quit*
 	true to quit the client.
 
-well ships */new*, */resume*, */tree*, */model*, */copy* and */quit*; see
-well-tui(1). This one makes /effort _level_ set the effort:
+well ships */new*, */resume*, */tree*, */model*, */compact*, */copy* and
+*/quit*; see well-tui(1). This one makes /effort _level_ set the effort:
 
 ```
 #!/bin/sh

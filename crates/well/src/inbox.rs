@@ -50,7 +50,7 @@ fn unique() -> String {
 pub fn line(text: &str) -> Option<Value> {
     let line = crate::session::parse(text.trim())?;
     let kind = crate::session::kind(&line);
-    (matches!(kind, "well.set" | "well.seen") && !text.trim().contains('\n')).then_some(line)
+    (matches!(kind, "well.set" | "well.seen" | "well.compact") && !text.trim().contains('\n')).then_some(line)
 }
 
 fn envelope(text: &str) -> Option<Entry> {

@@ -15,18 +15,31 @@ pub struct Reply {
     pub usage: Value,
 }
 
-fn input(lines: &[Value]) -> Vec<&Value> {
+pub fn developer(note: &str) -> Value {
+    json!({"type": "message", "role": "developer", "content": [{"type": "input_text", "text": note}]})
+}
+
+fn input(lines: &[Value]) -> Vec<Value> {
     let (mut input, mut held, mut open) = (vec![], vec![], HashSet::new());
-    for line in lines.iter().filter(|line| !session::is_well(line)) {
+    for line in session::context(lines) {
         match session::kind(line) {
+            "well.compact" => {
+                input.push(developer(
+                    "Your context was reset, but this is the same session. Look back in your own session file \
+                     ($WELL_SESSION, JSON Lines) before the last well.compact to pick up where you left off. \
+                     Read only the parts you need.",
+                ));
+                continue;
+            }
+            _ if session::is_well(line) => continue,
             "function_call" => _ = open.insert(&line["call_id"]),
             "function_call_output" => _ = open.remove(&line["call_id"]),
             _ => {}
         }
         if session::kind(line) == "message" && !session::is_agent(line) && !open.is_empty() {
-            held.push(line);
+            held.push(line.clone());
         } else {
-            input.push(line);
+            input.push(line.clone());
         }
         if open.is_empty() {
             input.append(&mut held);
@@ -38,10 +51,11 @@ fn input(lines: &[Value]) -> Vec<&Value> {
 
 fn body(lines: &[Value], instructions: &str, tools: &[Value], model: &str, settings: &Settings) -> Value {
     let mut body = json!({
-        "model": model, "instructions": instructions, "input": input(lines),
+        "model": model, "instructions": instructions,
         "stream": true, "store": false, "include": ["reasoning.encrypted_content"],
         "reasoning": {"summary": "auto"}, "parallel_tool_calls": true, "tools": tools
     });
+    body["input"] = input(lines).into();
     if let Some(effort) = &settings.effort {
         body["reasoning"]["effort"] = effort.as_str().into();
     }

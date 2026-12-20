@@ -1,0 +1,5 @@
+#!/bin/sh
+[ "$1" = complete ] && exit 0
+[ $# -eq 1 ] || { echo 'usage: /compact' >&2; exit 2; }
+[ -n "$WELL_SESSION" ] || { echo 'no session yet' >&2; exit 1; }
+echo '{"compact":true}'

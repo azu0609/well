@@ -51,7 +51,13 @@ pub fn id(line: &Value) -> Option<&str> {
     line[key].as_str()
 }
 
+pub fn context(lines: &[Value]) -> &[Value] {
+    let start = lines.iter().rposition(|line| kind(line) == "well.compact").unwrap_or(0);
+    &lines[start..]
+}
+
 pub fn open_calls(lines: &[Value]) -> Vec<&Value> {
+    let lines = context(lines);
     let answered: HashSet<_> =
         lines.iter().filter(|line| kind(line) == "function_call_output").map(|line| &line["call_id"]).collect();
     lines.iter().filter(|line| kind(line) == "function_call" && !answered.contains(&line["call_id"])).collect()

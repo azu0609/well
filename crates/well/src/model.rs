@@ -111,7 +111,7 @@ pub fn reply(
     settings: &Settings,
     live: &Server,
 ) -> Result<Reply> {
-    let model = settings.model.as_deref().ok_or("the session has no model; set WELL_MODEL")?;
+    let model = settings.model.as_deref().ok_or("the session has no model; use /model or send a well.set")?;
     let mut curl = curl()?;
     let (mut pending, mut data, mut errors) = (vec![], String::new(), vec![]);
     let (mut done, mut completed) = (BTreeMap::new(), None);

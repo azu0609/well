@@ -1,7 +1,8 @@
 pub use well_view::line::*;
 
 use crate::var;
-use serde_json::Value;
+use serde::Serialize;
+use serde_json::{Value, json};
 use std::{
     fs::{self, File},
     io::{self, Read, Seek, SeekFrom},
@@ -9,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, Serialize)]
 pub struct Settings {
     pub model: Option<String>,
     pub effort: Option<String>,
@@ -35,10 +36,29 @@ fn normalize_exts(value: &str) -> String {
     exts.join(",")
 }
 
+fn setting<'a>(lines: &'a [Value], key: &str) -> Option<&'a Value> {
+    lines.iter().rev().filter(|line| kind(line) == "well.set").find_map(|line| line.get(key))
+}
+
+impl Settings {
+    pub(crate) fn defaults(&self, lines: &[Value]) -> Option<Value> {
+        if lines.iter().any(is_user) {
+            return None;
+        }
+        let mut line = json!(self);
+        let fields = line.as_object_mut().unwrap();
+        fields.retain(|key, _| setting(lines, key).is_none());
+        if fields.is_empty() {
+            return None;
+        }
+        line["type"] = "well.set".into();
+        Some(line)
+    }
+}
+
 pub fn settings(lines: &[Value]) -> crate::Result<Settings> {
     let pick = |key: &str, env: &str| -> crate::Result<Option<String>> {
-        let set = lines.iter().rev().filter(|line| kind(line) == "well.set").find_map(|line| line.get(key));
-        Ok(match set {
+        Ok(match setting(lines, key) {
             Some(Value::Null) => None,
             Some(Value::String(value)) => Some(value.clone()),
             Some(value) => Some(value.to_string()),

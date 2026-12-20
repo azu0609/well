@@ -142,10 +142,14 @@ retry or resume one, send another message.
 # SETTINGS
 
 A session's model, effort, context window and viewable extensions are each
-the latest value a well.set line gives it, or else WELL_MODEL, WELL_EFFORT,
-WELL_CONTEXT and WELL_EXTS. A well.set line may give any of the four; one it
-leaves out keeps its value, and one it gives as null leaves the session
-without it, whatever the environment says.
+the latest value a well.set line gives it. A well.set line may give any of
+the four; one it leaves out keeps its value, and one it gives as null leaves
+the session without it.
+
+When the runner takes the first message, it writes a well.set just before
+it for any settings no well.set has given yet. It takes these from WELL_MODEL,
+WELL_EFFORT, WELL_CONTEXT and WELL_EXTS, using null for each absent value.
+A setting already given, even as null, is left alone.
 
 The runner reads the settings before every model reply. A session keeps them
 whoever wakes it, and a change reaches whichever runner the session has from
@@ -445,7 +449,7 @@ yellow, blue, magenta and cyan, as the terminal or theme has them.
 # ENVIRONMENT
 
 *WELL_MODEL*, *WELL_EFFORT*, *WELL_CONTEXT*, *WELL_EXTS*
-	Settings for a session whose file gives none; see *SETTINGS*.
+	Defaults for the first message of a session; see *SETTINGS*.
 
 *WELL_BASE_URL*, *WELL_API_KEY*
 	Where the Responses API is, and the key to it. WELL_BASE_URL has no

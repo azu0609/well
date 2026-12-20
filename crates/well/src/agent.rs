@@ -155,12 +155,16 @@ impl Run {
                 _ => self.write(vec![line])?,
             },
             Some(Entry::Message { text, from }) if !text.trim().is_empty() => {
-                let exts = session::settings(&self.lines)?.exts;
-                let message = message(&text, &self.dir, exts.as_deref());
-                match from {
-                    Some(from) => self.commit(vec![sender(&from), message], json!({"from": from}))?,
-                    None => self.commit(vec![message], json!({}))?,
+                let settings = session::settings(&self.lines)?;
+                let mut items = vec![];
+                items.extend(settings.defaults(&self.lines));
+                let mut step = json!({});
+                if let Some(from) = from {
+                    items.push(sender(&from));
+                    step["from"] = from.into();
                 }
+                items.push(message(&text, &self.dir, settings.exts.as_deref()));
+                self.commit(items, step)?;
             }
             _ => {}
         }

@@ -388,10 +388,10 @@ private fun RoundAction(
 }
 
 private class Suggestion(
-    val icon: ImageVector,
     val title: String,
     val detail: String?,
     val replacement: String,
+    val icon: ImageVector? = null,
 )
 
 @Composable
@@ -422,15 +422,16 @@ private fun Suggestions(
                         .padding(horizontal = 16.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        item.icon,
-                        null,
-                        Modifier.size(22.dp),
-                        tint = MiuixTheme.colorScheme.primary,
-                    )
+                    item.icon?.let { icon ->
+                        Icon(
+                            icon,
+                            null,
+                            Modifier.padding(end = 10.dp).size(22.dp),
+                            tint = MiuixTheme.colorScheme.primary,
+                        )
+                    }
                     Text(
                         item.title,
-                        Modifier.padding(start = 10.dp),
                         style = MiuixTheme.textStyles.body1,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -511,10 +512,10 @@ private fun file(offer: String): Suggestion {
     val directory = offer.endsWith('/')
     val path = offer.trim('"').removeSuffix("/")
     return Suggestion(
-        if (directory) Solar.Folder2BoldDuotone else Solar.FileTextBoldDuotone,
         baseName(path) + if (directory) "/" else "",
         path.substringBeforeLast('/', "").ifEmpty { null },
         "@$offer" + if (directory) "" else " ",
+        if (directory) Solar.Folder2BoldDuotone else Solar.FileTextBoldDuotone,
     )
 }
 
@@ -554,12 +555,7 @@ private fun rememberOffers(
                                 end - result.typed.length,
                                 end,
                                 result.offers.map {
-                                    Suggestion(
-                                        Solar.ChatRoundDotsBoldDuotone,
-                                        it.label,
-                                        it.desc.ifEmpty { null },
-                                        it.text,
-                                    )
+                                    Suggestion(it.label, it.desc.ifEmpty { null }, it.text)
                                 },
                             )
                         }

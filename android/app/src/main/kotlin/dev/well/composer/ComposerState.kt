@@ -14,7 +14,6 @@ import androidx.compose.ui.text.TextRange
 import dev.well.Well
 import dev.well.net.WellException
 import dev.well.session.Destination
-import dev.well.session.describe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
@@ -149,13 +148,12 @@ class ComposerState(private val well: Well, private val scope: CoroutineScope) {
             if (path.isEmpty()) well.newChat(host, dir) else well.open(host, path)
         }
         val target = well.destination ?: return
-        effect.set?.let { target.use(it) }
-        if (effect.compact) well.chat?.compact()
+        for (entry in effect.inbox) target.deliver(entry)
         if (target !== well.destination) return
         effect.input?.let(::input)
-        effect.copy?.let(well.platform::copy)
-        val note = effect.note ?: effect.set?.let(::describe)
-        if (!note.isNullOrBlank()) {
+        effect.clipboard?.let(well.platform::copy)
+        val note = effect.output.trimEnd('\n')
+        if (note.isNotBlank()) {
             if ('\n' in note || note.length > 120) output = note else well.toast(note)
         }
         if (effect.quit) well.platform.quit()

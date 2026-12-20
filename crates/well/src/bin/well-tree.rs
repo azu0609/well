@@ -4,16 +4,9 @@ use std::{
     path::{Path, PathBuf},
     process::ExitCode,
 };
-use well::{Node, Result, Session};
+use well::{Node, Result};
 
-const USAGE: &str = "usage: /tree [NAME:STEP]
-
-Shows the steps of the session and of the sessions beside it that share its
-first message, as a tree: messages, replies, and the calls they make and
-answer. With NAME:STEP, opens the session as it was just before that message,
-with the message typed to send again or rewrite, or as it was right after any
-other step: the session that ends there, or else a new one copied from
-NAME.well up to there. See well-tui(1).";
+const USAGE: &str = "usage: well-tree [--tsv] SESSION [NAME:STEP]";
 
 fn id(node: &Node) -> String {
     let file = node.tips.first().unwrap_or(&node.files[0]);
@@ -57,38 +50,29 @@ fn find<'a>(nodes: &'a [Node], session: &Path, id: &str) -> Result<&'a Node> {
     Ok(node.ok_or_else(|| format!("no step {id} in this tree"))?)
 }
 
-fn reach(node: &Node) -> Result<PathBuf> {
-    match node.tips.first() {
-        Some(tip) => Ok(tip.clone()),
-        None => Ok(Session::fork(&node.files[0], node.end)?.path),
-    }
-}
-
 fn run() -> Result<()> {
-    let session = PathBuf::from(env::var_os("WELL_SESSION").ok_or("no session yet")?);
+    let mut args = env::args().skip(1).peekable();
+    let tsv = args.next_if_eq("--tsv").is_some();
+    let session = PathBuf::from(args.next().ok_or(USAGE)?).canonicalize()?;
     let nodes = well::tree(&session)?;
-    let args: Vec<_> = env::args().skip(1).collect();
-    match &args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["complete"] => rows(&nodes, &session).iter().for_each(|(id, desc)| println!("{id}\t{desc}")),
-        ["complete", ..] => {}
-        ["run"] => {
-            let rows = rows(&nodes, &session);
-            let pad = rows.iter().map(|(id, _)| id.chars().count()).max().unwrap_or(0);
-            let lines: Vec<_> = rows.iter().map(|(id, desc)| format!("{id:pad$}  {desc}")).collect();
-            println!("{}", json!({"note": lines.join("\n")}));
+    if let Some(id) = args.next() {
+        if tsv || args.next().is_some() {
+            return Err(USAGE.into());
         }
-        ["run", id] => {
-            let node = find(&nodes, &session, id)?;
-            let effect = match node.user {
-                true => {
-                    let before = node.parent.map(|parent| reach(&nodes[parent])).transpose()?;
-                    json!({"open": before.unwrap_or_default(), "input": node.text})
-                }
-                false => json!({"open": reach(node)?}),
-            };
-            println!("{effect}");
+        let node = find(&nodes, &session, &id)?;
+        let mut step = json!(node);
+        step["parent"] = json!(node.parent.map(|i| &nodes[i]));
+        println!("{step}");
+        return Ok(());
+    }
+    let rows = rows(&nodes, &session);
+    let pad = rows.iter().map(|(id, _)| id.chars().count()).max().unwrap_or(0);
+    for (id, desc) in rows {
+        if tsv {
+            println!("{id}\t{desc}");
+        } else {
+            println!("{id:pad$}  {desc}");
         }
-        _ => return Err(USAGE.into()),
     }
     Ok(())
 }

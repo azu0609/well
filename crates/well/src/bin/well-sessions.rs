@@ -6,9 +6,6 @@ use std::{
 use well::Summary;
 
 fn main() {
-    if env::args().len() > 1 {
-        return;
-    }
     let current = env::var_os("WELL_SESSION").map(PathBuf::from);
     let others = |found: Vec<Summary>| -> Vec<Summary> {
         found.into_iter().filter(|summary| current.as_ref() != Some(&summary.path)).collect()

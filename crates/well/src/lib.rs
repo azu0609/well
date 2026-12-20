@@ -15,7 +15,7 @@ mod tree;
 
 pub use attach::{Brought, Kind, brought};
 pub use follow::{Event, Follow};
-pub use inbox::{Entry, Queued, line};
+pub use inbox::{Entry, Queued};
 pub use listing::{Listed, Listing};
 pub use model::{Model, models};
 pub use tree::{Node, ends, tree};

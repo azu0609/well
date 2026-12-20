@@ -18,6 +18,8 @@ $XDG_CONFIG_HOME/well/tools.d/_name_
 
 $XDG_CONFIG_HOME/well/commands.d/_name_
 
+$XDG_CONFIG_HOME/well/completions.d/_name_
+
 $XDG_RUNTIME_DIR/well/_hash_
 
 # DESCRIPTION
@@ -381,53 +383,58 @@ arguments, split at whitespace; double quotes keep one together, with \\" and
 
 It runs in the session's directory with WELL_SESSION set, or before there is a
 session, in the directory where it would be, without. Its standard input is
-empty, its first argument a mode, and it has 10 seconds:
+empty. It has 10 seconds. Whatever it prints on standard output is shown to
+the user. A non-zero exit shows standard error instead and leaves the command
+in the prompt. No special output is required: a link to uptime(1) in
+commands.d/ makes /uptime work.
 
-*complete* _word_...
-	Prints what could follow the words, one per line, each optionally
-	followed by a tab and a description. The client narrows them down to the
-	word being typed, matched against each, or else its description, keeps
-	them otherwise in the order printed, and quotes them. It must not do
-	anything.
-
-*run* _word_...
-	Does the command, then prints one JSON object of what the client should
-	do. On failure, it says why on standard error and exits non-zero.
-
-All of the object's fields are optional:
+To ask something of the client, a command writes files in $WELL_CLIENT, a
+private, empty directory for this invocation. The client reads them only on
+success and removes the directory either way. The files are regular files of
+UTF-8 text. Output and files together are limited to 8 MiB.
 
 *open*
-	A session to switch to, relative to the directory, or "" for a new one.
+	Switch to this session, relative to the directory, or, with an empty
+	file, to a new one. A trailing newline is ignored.
 
-*set*
-	Settings, as a well.set line without its type, for the session switched
-	to, if any, or else this one. Before there is a session, the client keeps
-	them for the first message.
-
-*compact*
-	true to queue a well.compact line for the session.
+*inbox*
+	Deliver these entries, one JSON object per line as in *INBOX*, to the
+	session switched to, or else this one, in order. The client wakes it as
+	usual. Before there is a session, only well.set lines are accepted; the
+	client keeps them for the first message.
 
 *input*
-	Text to put in the prompt, unsent.
+	Put this text in the prompt, unsent.
 
-*copy*
-	Text for the client's clipboard.
-
-*note*
-	Text to show.
+*clipboard*
+	Copy this text on the client, even when the command ran elsewhere.
 
 *quit*
-	true to quit the client.
+	Quit the client. The file's presence is enough.
+
+An executable of the same name in completions.d/, found independently in
+just the same way, completes the command's arguments. It gets the words
+before the one being typed, in the same directory and environment but
+without WELL_CLIENT, and must have no side effects. It prints one offer per
+line, optionally followed by a tab and a description. The client matches the
+word against each offer or its description, keeps them otherwise in the order
+printed, and quotes them. With no such executable there are no offers. The
+command itself is never run for completion.
 
 well ships */new*, */resume*, */tree*, */model*, */compact*, */copy* and
-*/quit*; see well-tui(1). This one makes /effort _level_ set the effort:
+*/quit*; see well-tui(1). For example, commands.d/effort could be:
 
 ```
 #!/bin/sh
-case $1 in
-complete) [ $# -eq 1 ] && printf '%s\\n' low medium high ;;
-run) jq -nc --arg effort "$2" '{set: {effort: $effort}}' ;;
-esac
+jq -nc --arg effort "$1" '{type: "well.set", effort: $effort}' >>"$WELL_CLIENT/inbox"
+```
+
+And completions.d/effort:
+
+```
+#!/bin/sh
+[ $# -eq 0 ] || exit 0
+printf '%s\\n' low medium high
 ```
 
 # SESSIONS
@@ -456,7 +463,8 @@ yellow, blue, magenta and cyan, as the terminal or theme has them.
 	default; a reply without it, or without a model, fails.
 
 *WELL_SESSION*
-	Set to _path_ for tools and agents.d programs.
+	Set to _path_ for tools, agents.d programs, commands and completions
+	when there is a session.
 
 Each of these but WELL_SESSION falls back to its OPENAI\_ counterpart, and
 may be given instead as a file named by the variable with \_FILE appended.

@@ -93,11 +93,10 @@ data class Queued(
 @Serializable
 data class Effect(
     val open: String? = null,
-    val set: JsonObject? = null,
-    val compact: Boolean = false,
+    val inbox: List<JsonObject>,
     val input: String? = null,
-    val copy: String? = null,
-    val note: String? = null,
+    val clipboard: String? = null,
+    val output: String,
     val quit: Boolean = false,
 )
 

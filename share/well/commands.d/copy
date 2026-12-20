@@ -1,0 +1,13 @@
+#!/bin/sh
+case $#:${1-} in
+0: | 1:agent) role=assistant ;;
+1:user) role=user ;;
+*) echo 'usage: /copy [agent|user]' >&2; exit 2 ;;
+esac
+[ -n "$WELL_SESSION" ] || { echo 'no session yet' >&2; exit 1; }
+jq -Rnj --arg role "$role" '
+  [inputs | fromjson? | select(.role == $role)] | last // empty |
+  .content | if $role == "user" then .[0].text // empty
+    else map(select(.type == "output_text").text) | join("\n\n")
+    end' "$WELL_SESSION" >"${WELL_CLIENT:?}/clipboard" || exit 1
+[ -s "${WELL_CLIENT:?}/clipboard" ] || { echo 'nothing to copy' >&2; exit 1; }

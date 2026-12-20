@@ -63,11 +63,13 @@ that exists.
 	"text" to put there, a "label" and a "desc". See *COMMANDS* in well(5).
 
 *POST /commands?dir=*_dir_[*&session=*_path_]
-	Runs the command the body invokes, there, and answers with the JSON
-	object of what the client should do, as the command printed it but with
-	"open" made absolute and its session created, or fails with 400 and why.
-	The client does it: a "set" is for the session it switches to, if any,
-	or else this one, or the first message.
+	Runs the command the body invokes, there, or fails with 400 and why.
+	The answer is a JSON object of "output", the command's standard output,
+	and the files it left in WELL_CLIENT: "open", "input" and "clipboard"
+	as strings or null, "inbox" as an array of entries and "quit" as a
+	boolean. A nonempty "open" is made absolute and its session created.
+	The client switches sessions before delivering the entries to the
+	inbox, or keeps settings for the first message; see *COMMANDS* in well(5).
 
 *POST /files?name=*_name_
 	Stores the body in $XDG_CACHE_HOME/well/files/ under _name_, prefixed with
@@ -86,8 +88,8 @@ that exists.
 
 *POST /session/*_path_*/inbox?id=*_id_
 	Delivers the body to the session's inbox, then wakes it.
-	application/json is a well.set, well.seen or well.compact line; anything
-	else is a message's text.
+	application/json is one JSON inbox entry as in well(5); anything else
+	is a message's text.
 
 	_id_ is the client's own, of letters, digits, - and \_, and makes the
 	request safe to repeat: an _id_ already delivered to the session is

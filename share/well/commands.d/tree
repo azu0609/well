@@ -1,0 +1,24 @@
+#!/bin/sh
+set -e
+[ -n "$WELL_SESSION" ] || { echo 'no session yet' >&2; exit 1; }
+case $# in
+0) exec well-tree "$WELL_SESSION" ;;
+1) step=$(well-tree "$WELL_SESSION" "$1") ;;
+*) echo 'usage: /tree [NAME:STEP]' >&2; exit 2 ;;
+esac
+field() {
+  printf %s "$step" | jq "$@"
+}
+if field -e '.user' >/dev/null; then
+  field -j '.text' >"${WELL_CLIENT:?}/input"
+  step=$(field -c '.parent')
+fi
+if [ "$step" = null ]; then
+  : >"${WELL_CLIENT:?}/open"
+elif tip=$(field -er '.tips[0] // empty'); then
+  printf %s "$tip" >"${WELL_CLIENT:?}/open"
+else
+  file=$(field -r '.files[0]')
+  end=$(field -r '.end')
+  well-fork "$file" "$end" >"${WELL_CLIENT:?}/open"
+fi

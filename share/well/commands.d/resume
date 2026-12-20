@@ -1,0 +1,5 @@
+#!/bin/sh
+[ $# -le 1 ] || { echo 'usage: /resume [SESSION]' >&2; exit 2; }
+session=${1:-$(well-sessions | cut -f1 | head -n 1)}
+[ -n "$session" ] || { echo 'no other session yet' >&2; exit 1; }
+printf %s "$session" >"${WELL_CLIENT:?}/open"

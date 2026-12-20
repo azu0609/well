@@ -46,6 +46,38 @@ started, if any, on the same signals, and leaves anyone else's alone.
 *well --help* explains well to whoever runs it: with WELL_SESSION set, to the
 model of that session, as how to talk to other sessions.
 
+# SESSION UTILITIES
+
+These programs are also available to shell scripts and commands; see well(5).
+
+*well-send* [_session_]
+	Reads inbox entries from standard input, one JSON object per line,
+	delivers them to _session_ and wakes it without waiting. Without an
+	argument it uses WELL_SESSION, except inside a command, where it appends
+	them to $WELL_CLIENT/inbox for the client to deliver on success.
+
+*well-sessions*
+	Lists other sessions in this directory, newest first, or all other
+	sessions if none are here. Each line is the path and a preview of the
+	last message, separated by a tab. WELL_SESSION is left out.
+
+*well-models*
+	Lists the endpoint's models, one per line, each name followed by a tab
+	and the context window, or 0 if unknown.
+
+*well-tree* [*--tsv*] _session_
+	Prints the session's tree as */tree* in well-tui(1) does. With *--tsv*,
+	a tab separates each _name_:_step_ from its description.
+
+*well-tree* _session_ _name_:_step_
+	Prints that step as JSON, with its text, whether it is a user message,
+	its end byte offset, the files that contain it, the tips that end there,
+	and its parent step, if any.
+
+*well-fork* _session_ _end_
+	Copies the session through the step ending at byte offset _end_ to a
+	new session beside it and prints its path.
+
 # EXIT STATUS
 
 *0*

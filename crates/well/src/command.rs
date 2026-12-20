@@ -1,12 +1,13 @@
 use crate::{
-    Result, Session, mention,
+    Entry, Result, Session, mention,
     process::{self, Exit},
-    session::settings,
 };
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde::Serialize;
 use std::{
-    env, mem,
+    fs::{OpenOptions, Permissions},
+    io::{self, Read},
+    mem,
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     process::Command,
     time::Duration,
@@ -14,15 +15,12 @@ use std::{
 
 pub const TIMEOUT: Duration = Duration::from_secs(10);
 
-#[derive(Serialize, Deserialize, Default)]
-#[serde(default, deny_unknown_fields)]
 pub struct Effect {
     pub open: Option<String>,
-    pub set: Option<Map<String, Value>>,
-    pub compact: bool,
+    pub inbox: Vec<Entry>,
     pub input: Option<String>,
-    pub copy: Option<String>,
-    pub note: Option<String>,
+    pub clipboard: Option<String>,
+    pub output: String,
     pub quit: bool,
 }
 
@@ -45,14 +43,14 @@ pub fn split(text: &str) -> Option<(&str, &str)> {
     (!name.contains('/')).then_some((name, rest))
 }
 
-fn find(name: &str) -> Result<PathBuf> {
+fn find(name: &str) -> Result<(String, PathBuf)> {
     let mut programs = crate::programs("commands.d");
-    if let Some(program) = programs.remove(name) {
+    if let Some(program) = programs.remove_entry(name) {
         return Ok(program);
     }
     let mut started = programs.into_iter().filter(|(known, _)| known.starts_with(name));
     match (started.next(), started.next()) {
-        (Some((_, program)), None) => Ok(program),
+        (Some(program), None) => Ok(program),
         (Some(_), Some(_)) => Err(format!("/{name} is ambiguous").into()),
         (None, _) => Err(format!("no command /{name}").into()),
     }
@@ -80,21 +78,11 @@ fn words(rest: &str) -> (Vec<String>, &str, bool) {
     (words, &rest[start..], quoted)
 }
 
-fn helpers(command: &mut Command) -> &mut Command {
-    let Some(bin) = env::current_exe().ok().and_then(|exe| Some(exe.parent()?.to_owned())) else { return command };
-    let path = env::var_os("PATH").unwrap_or_default();
-    let dirs = [bin.join("../libexec/well"), bin].into_iter().chain(env::split_paths(&path));
-    if let Ok(path) = env::join_paths(dirs) {
-        command.env("PATH", path);
-    }
-    command
-}
-
-fn program(dir: &Path, session: Option<&Path>, name: &str, mode: &str, args: &[String]) -> Result<Command> {
-    let mut command = Command::new(find(name)?);
-    helpers(&mut command).arg(mode).args(args).current_dir(dir).env_remove("WELL_SESSION");
+fn program(path: &Path, dir: &Path, session: Option<&Path>, args: &[String]) -> Command {
+    let mut command = Command::new(path);
+    command.args(args).current_dir(dir).env_remove("WELL_SESSION").env_remove("WELL_CLIENT");
     command.envs(session.map(|session| ("WELL_SESSION", session)));
-    Ok(command)
+    command
 }
 
 pub fn output(mut command: Command) -> Result<String> {
@@ -117,6 +105,21 @@ pub fn output(mut command: Command) -> Result<String> {
     }
 }
 
+fn client_file(path: &Path, left: &mut u64) -> Result<Option<String>> {
+    let file = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path);
+    let file = match file {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        file => file?,
+    };
+    if !file.metadata()?.is_file() {
+        return Err(format!("{} is not a regular file", path.display()).into());
+    }
+    let mut text = String::new();
+    file.take(*left + 1).read_to_string(&mut text)?;
+    *left = left.checked_sub(text.len() as u64).ok_or("too much output")?;
+    Ok(Some(text))
+}
+
 pub fn run(dir: &Path, session: Option<&Path>, text: &str) -> Result<Effect> {
     let (name, rest) = split(text).ok_or("not a command")?;
     let (mut args, last, quoted) = words(rest);
@@ -126,16 +129,26 @@ pub fn run(dir: &Path, session: Option<&Path>, text: &str) -> Result<Effect> {
     if last.is_empty() {
         args.pop();
     }
-    let mut effect: Effect = serde_json::from_str(&output(program(dir, session, name, "run", &args)?)?)?;
-    if let Some(set) = &effect.set {
-        let mut line = set.clone();
-        line.insert("type".into(), "well.set".into());
-        settings(&[Value::Object(line)])?;
+    let (_, path) = find(name)?;
+    let client = tempfile::Builder::new().permissions(Permissions::from_mode(0o700)).tempdir()?;
+    let mut command = program(&path, dir, session, &args);
+    command.env("WELL_CLIENT", client.path());
+    let output = output(command)?;
+    let mut left = mention::INDEX - output.len() as u64;
+    let mut read = |name: &str| client_file(&client.path().join(name), &mut left);
+    let mut open = read("open")?.map(|path| path.trim_end_matches(['\r', '\n']).to_owned());
+    let inbox = Entry::parse_lines(&read("inbox")?.unwrap_or_default())?;
+    let input = read("input")?;
+    let clipboard = read("clipboard")?;
+    let quit = read("quit")?.is_some();
+    let draft = open.as_ref().map_or(session.is_none(), String::is_empty);
+    if draft && inbox.iter().any(|entry| entry.settings().is_none()) {
+        return Err("no session yet".into());
     }
-    if let Some(path) = effect.open.as_mut().filter(|path| !path.is_empty()) {
+    if let Some(path) = open.as_mut().filter(|path| !path.is_empty()) {
         *path = Session::create(&mention::resolve(path, dir))?.path.to_string_lossy().into();
     }
-    Ok(effect)
+    Ok(Effect { open, inbox, input, clipboard, output, quit })
 }
 
 pub fn complete<'a, L: AsRef<[String]>>(
@@ -153,7 +166,11 @@ pub fn complete<'a, L: AsRef<[String]>>(
     }
     let (mut args, typed, _) = words(rest);
     let query = args.pop().unwrap_or_default();
-    let lines = ask(format!("{name}\0{}", args.join("\0")), program(dir, session, name, "complete", &args)?)?;
+    let (name, _) = find(name)?;
+    let Some(path) = crate::programs("completions.d").remove(&name) else {
+        return Ok(Completion { typed, offers: vec![] });
+    };
+    let lines = ask(format!("{name}\0{}", args.join("\0")), program(&path, dir, session, &args))?;
     Ok(Completion { typed, offers: rank(&query, lines.as_ref()) })
 }
 

@@ -83,9 +83,9 @@ fn deliver(session: &Session, request: &Request) -> io::Result<Reply> {
     };
     let json = request.headers.get("content-type").is_some_and(|kind| kind.starts_with("application/json"));
     let entry = match json {
-        true => match well::line(&String::from_utf8_lossy(&request.body)) {
-            Some(line) => Entry::Line { line },
-            None => return Ok(Reply::text(400, "application/json must be a well.set, well.seen or well.compact line")),
+        true => match Entry::parse(&String::from_utf8_lossy(&request.body)) {
+            Some(entry) => entry,
+            None => return Ok(Reply::text(400, "expected a JSON inbox entry")),
         },
         false => Entry::text(String::from_utf8_lossy(&request.body)),
     };
@@ -166,7 +166,14 @@ fn complete(request: &Request) -> io::Result<Reply> {
 fn invoke(request: &Request) -> io::Result<Reply> {
     let Some((dir, session)) = place(request) else { return Ok(Reply::text(400, "no such dir or session")) };
     Ok(match command::run(&dir, session.as_deref(), &String::from_utf8_lossy(&request.body)) {
-        Ok(effect) => object(json!(effect)),
+        Ok(effect) => object(json!({
+            "open": effect.open,
+            "inbox": effect.inbox.into_iter().map(Entry::into_json).collect::<Vec<_>>(),
+            "input": effect.input,
+            "clipboard": effect.clipboard,
+            "output": effect.output,
+            "quit": effect.quit,
+        })),
         Err(error) => Reply::text(400, error.to_string()),
     })
 }

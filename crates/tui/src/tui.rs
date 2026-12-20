@@ -279,27 +279,19 @@ impl Tui {
             let session = Some(path).filter(|path| !path.is_empty()).map(|path| Session::create(Path::new(&path)));
             self.open(session.transpose()?);
         }
-        if let Some(mut set) = effect.set {
-            set.insert("type".into(), "well.set".into());
-            let line = Value::Object(set);
-            match self.session {
-                Some(_) => self.send([Entry::Line { line }]),
-                None => {
-                    self.draft.push(line);
-                    self.settings = session::settings(&self.draft).unwrap_or_default();
-                }
-            }
-        }
-        if effect.compact {
-            self.send([Entry::Line { line: serde_json::json!({"type": "well.compact"}) }]);
+        if self.session.is_none() {
+            self.draft.extend(effect.inbox.into_iter().map(Entry::into_json));
+            self.settings = session::settings(&self.draft).unwrap_or_default();
+        } else if !effect.inbox.is_empty() {
+            self.send(effect.inbox);
         }
         if let Some(input) = effect.input {
             self.editor.set(input);
         }
-        if let Some(note) = effect.note {
-            self.blocks.push((Kind::Said(Status::Passed), note));
+        if !effect.output.is_empty() {
+            self.blocks.push((Kind::Said(Status::Passed), effect.output.trim_end_matches('\n').to_owned()));
         }
-        if let Some(text) = effect.copy {
+        if let Some(text) = effect.clipboard {
             copy(&text)?;
         }
         self.quit |= effect.quit;

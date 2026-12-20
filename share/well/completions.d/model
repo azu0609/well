@@ -1,0 +1,15 @@
+#!/bin/sh
+context() {
+  well-models | awk -F '\t' -v model="$1" '$1 == model && $2 > 0 { print $2 }'
+}
+compact='function compact(n) { return n % 1000000 == 0 ? n / 1000000 "m" : n % 1000 == 0 ? n / 1000 "k" : n }'
+case $# in
+0) well-models | awk -F '\t' "$compact"' { print $1 "\t" ($2 > 0 ? compact($2) " context" : "") }' ;;
+1) printf '%s\n' '-	endpoint default' minimal low medium high xhigh max ;;
+2)
+  full=$(context "$1")
+  printf '%s\n' "$full" 1000000 400000 256000 200000 128000 |
+    awk -v full="${full:-0}" -v model="$1" "$compact"' $1 > 0 && (NR == 1 || full == 0 || $1 < full) {
+      print compact($1) (NR == 1 ? "\tfull context of " model : "") }'
+  ;;
+esac

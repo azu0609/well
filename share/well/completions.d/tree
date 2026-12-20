@@ -1,0 +1,3 @@
+#!/bin/sh
+[ $# -eq 0 ] && [ -n "$WELL_SESSION" ] || exit 0
+exec well-tree --tsv "$WELL_SESSION"

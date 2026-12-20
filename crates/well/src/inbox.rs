@@ -25,6 +25,45 @@ impl Entry {
     pub fn text(text: impl Into<String>) -> Entry {
         Entry::Message { text: text.into(), from: None }
     }
+
+    pub fn parse(text: &str) -> Option<Entry> {
+        let item = crate::session::parse(text)?;
+        if matches!(crate::session::kind(&item), "well.set" | "well.seen" | "well.compact") {
+            return (!text.trim().contains('\n')).then_some(Entry::Line { line: item });
+        }
+        let from = match &item["from"] {
+            Value::Null => None,
+            from => Some(from.as_str()?.into()),
+        };
+        Some(Entry::Message { text: item["text"].as_str()?.into(), from })
+    }
+
+    pub fn parse_lines(text: &str) -> crate::Result<Vec<Entry>> {
+        text.lines()
+            .enumerate()
+            .map(|(i, text)| {
+                let entry = Entry::parse(text).ok_or_else(|| format!("invalid inbox entry on line {}", i + 1))?;
+                if let Some(line) = entry.settings() {
+                    crate::session::settings(std::slice::from_ref(line))?;
+                }
+                Ok(entry)
+            })
+            .collect()
+    }
+
+    pub(crate) fn settings(&self) -> Option<&Value> {
+        match self {
+            Entry::Line { line } if crate::session::kind(line) == "well.set" => Some(line),
+            _ => None,
+        }
+    }
+
+    pub fn into_json(self) -> Value {
+        match self {
+            Entry::Line { line } => line,
+            message => serde_json::json!(message),
+        }
+    }
 }
 
 #[derive(Serialize, Clone, PartialEq, Debug)]
@@ -45,24 +84,6 @@ fn now() -> u128 {
 fn unique() -> String {
     static COUNT: AtomicUsize = AtomicUsize::new(0);
     format!("{}-{}", process::id(), COUNT.fetch_add(1, Ordering::Relaxed))
-}
-
-pub fn line(text: &str) -> Option<Value> {
-    let line = crate::session::parse(text.trim())?;
-    let kind = crate::session::kind(&line);
-    (matches!(kind, "well.set" | "well.seen" | "well.compact") && !text.trim().contains('\n')).then_some(line)
-}
-
-fn envelope(text: &str) -> Option<Entry> {
-    if let Some(line) = line(text) {
-        return Some(Entry::Line { line });
-    }
-    let line = crate::session::parse(text)?;
-    let from = match &line["from"] {
-        Value::Null => None,
-        from => Some(from.as_str()?.into()),
-    };
-    Some(Entry::Message { text: line["text"].as_str()?.into(), from })
 }
 
 impl Inbox {
@@ -101,7 +122,7 @@ impl Inbox {
     pub fn read(&self, sub: &str, name: &str) -> Option<Entry> {
         let text = String::from_utf8_lossy(&fs::read(self.dir.join(sub).join(name)).ok()?).into_owned();
         match name.ends_with(".json") {
-            true => envelope(&text),
+            true => Entry::parse(&text),
             false => Some(Entry::text(text)),
         }
     }

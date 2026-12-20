@@ -79,6 +79,10 @@
           inherit (rust.${system}) craneLib args;
         in
         rec {
+          commands = pkgs.runCommand "well-commands" { } ''
+            mkdir -p $out
+            cp -r ${./share} $out/share
+          '';
           well = craneLib.buildPackage (
             args
             // {
@@ -95,8 +99,9 @@
                   scdoc < doc/$page.scd > $page
                   installManPage $page
                 done
+                wrapProgram $out/bin/well-models --prefix PATH : ${makeBinPath [ pkgs.curl ]}
                 for program in well well-tui well-serve; do
-                  wrapProgram $out/bin/$program --prefix XDG_DATA_DIRS : $out/share --prefix PATH : $out/bin:${
+                  wrapProgram $out/bin/$program --prefix XDG_DATA_DIRS : $out/share --suffix XDG_DATA_DIRS : ${commands}/share --prefix PATH : $out/bin:${
                     makeBinPath [
                       pkgs.bash
                       pkgs.coreutils
@@ -106,10 +111,6 @@
                       pkgs.ripgrep
                     ]
                   }
-                done
-                for helper in well-models well-sessions well-tree; do
-                  install -Dm755 -t $out/libexec/well $out/bin/$helper
-                  rm $out/bin/$helper
                 done
               '';
             }
@@ -127,7 +128,7 @@
           default = pkgs.mkShell {
             shellHook = ''
               export PATH="$PWD/target/debug:$PATH"
-              export XDG_DATA_DIRS="$PWD/crates/well/share:$PWD/crates/tui/share:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+              export XDG_DATA_DIRS="$PWD/crates/well/share:$PWD/crates/tui/share:$PWD/share:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
             '';
             packages = with pkgs; [
               cargo

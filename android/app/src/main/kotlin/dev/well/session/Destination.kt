@@ -29,6 +29,8 @@ sealed interface Destination {
 
     suspend fun send(text: String)
 
+    suspend fun deliver(entry: JsonObject)
+
     fun use(change: Map<String, JsonElement>)
 }
 
@@ -36,7 +38,6 @@ fun set(change: Map<String, JsonElement>) =
     JsonObject(mapOf("type" to JsonPrimitive("well.set")) + change)
 
 private val Seen = JsonObject(mapOf("type" to JsonPrimitive("well.seen")))
-private val Compact = JsonObject(mapOf("type" to JsonPrimitive("well.compact")))
 
 class Chat(private val well: Well, override val host: Host, val path: String) : Destination {
     override val session
@@ -133,7 +134,7 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
 
     override suspend fun send(text: String) = host.server.send(path, text)
 
-    suspend fun compact() = host.server.append(path, Compact)
+    override suspend fun deliver(entry: JsonObject) = host.server.append(path, entry)
 
     suspend fun stop() {
         stopping = true
@@ -148,7 +149,7 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
         queued.text?.takeIf { host.server.recall(path, queued.name) }
 
     override fun use(change: Map<String, JsonElement>) = well.launch {
-        host.server.append(path, set(change))
+        deliver(set(change))
     }
 }
 
@@ -166,6 +167,8 @@ class Draft(private val well: Well, host: Host, dir: String) : Destination {
     override val running = false
 
     override val session: String? = null
+
+    override suspend fun deliver(entry: JsonObject) = use(entry - "type")
 
     override fun use(change: Map<String, JsonElement>) {
         picked = JsonObject(picked + change)

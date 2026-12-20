@@ -1,0 +1,2 @@
+#!/bin/sh
+: >"${WELL_CLIENT:?}/quit"

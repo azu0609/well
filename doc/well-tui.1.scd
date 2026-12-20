@@ -98,18 +98,18 @@ offer, and so does Enter, which then, in a message starting with /, runs the
 command, so offers work as a menu. Esc hides the offers until what is typed, or
 where, changes.
 
-Past a command's name, the offers come from the command, run as *complete*
-once each time a new word starts, with the words before it; see *COMMANDS* in
-well(5). Esc gives up on it, and so does leaving the word.
+Past a command's name, the offers come from its namesake in completions.d/,
+if any, run once each time a new word starts, with the words before it; see
+*COMMANDS* in well(5). Esc gives up on it, and so does leaving the word.
 
 # COMMANDS
 
 A message starting with /_name_ runs a command, while the interface waits for
-it; see well(5). Once it is done, it shows as typed, followed by its note or
+it; see well(5). Once it is done, it shows as typed, followed by its output or
 error, beside a bar that is green if it succeeded and red if it failed, and is
 cleared from the prompt unless it failed. The interface then does what the
 command asked: it switches to another session in place, keeping the runs it
-started, queues settings or a context reset, fills the prompt, copies with
+started, delivers inbox entries, fills the prompt, copies with
 wl-copy or xclip if there is a display for them, and otherwise asks the
 terminal to, or quits.
 

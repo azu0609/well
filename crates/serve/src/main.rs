@@ -1,7 +1,7 @@
 mod http;
 
 use http::{Reply, Request};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::{
     env, fs,
     io::{self, Write},
@@ -19,6 +19,7 @@ const MENTIONS: usize = 100;
 const HEARTBEAT: Duration = Duration::from_secs(15);
 
 static DELIVERIES: Mutex<()> = Mutex::new(());
+static HOST: Mutex<()> = Mutex::new(());
 
 enum Action<'a> {
     View,
@@ -192,6 +193,57 @@ fn models() -> Reply {
     }
 }
 
+fn stored() -> io::Result<Map<String, Value>> {
+    match fs::read(well::config("host.json")) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(io::Error::other),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Map::new()),
+        Err(e) => Err(e),
+    }
+}
+
+fn host() -> io::Result<Reply> {
+    let mut profile = stored()?;
+    let hostname = fs::read_to_string("/proc/sys/kernel/hostname")?.trim().to_owned();
+    if profile.get("name").and_then(Value::as_str).is_none_or(str::is_empty) {
+        profile.insert("name".into(), hostname.clone().into());
+    }
+    profile.insert("hostname".into(), hostname.into());
+    Ok(object(Value::Object(profile)))
+}
+
+fn valid(key: &str, value: &Value) -> bool {
+    let icon = |name: &str| {
+        !name.is_empty() && name.len() <= 64 && name.chars().all(|c| c.is_ascii_alphanumeric() || "-_:".contains(c))
+    };
+    match key {
+        "name" => value.as_str().is_some_and(|name| name.chars().count() <= 64 && !name.chars().any(char::is_control)),
+        "icon" => {
+            value.is_null()
+                || value["name"].as_str().is_some_and(icon)
+                    && (value["tint"].is_null() || value["tint"].as_u64().is_some_and(|tint| tint <= u32::MAX.into()))
+        }
+        _ => false,
+    }
+}
+
+fn set_host(request: &Request) -> io::Result<Reply> {
+    let changes = match serde_json::from_slice(&request.body) {
+        Ok(Value::Object(changes)) if changes.iter().all(|(key, value)| valid(key, value)) => changes,
+        _ => return Ok(Reply::text(400, "expected a name of up to 64 characters and an Iconify icon")),
+    };
+    let _guard = HOST.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut profile = stored()?;
+    profile.extend(changes);
+    let path = well::config("host.json");
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, Value::Object(profile).to_string())?;
+    fs::rename(tmp, path)?;
+    host()
+}
+
 fn fork(session: &Session, request: &Request) -> io::Result<Reply> {
     let end = request.query.get("end").and_then(|end| end.parse().ok());
     let ends = well::ends(&session.path)?;
@@ -280,7 +332,11 @@ fn route(request: &Request, out: &mut TcpStream) -> io::Result<Option<Reply>> {
         ("POST", "/commands") => invoke(request)?,
         ("POST", "/files") => upload(request)?,
         ("GET", "/models") => models(),
-        (_, "/sessions" | "/mentions" | "/commands" | "/files" | "/models") => Reply::text(405, "method not allowed"),
+        ("GET", "/host") => host()?,
+        ("PUT", "/host") => set_host(request)?,
+        (_, "/sessions" | "/mentions" | "/commands" | "/files" | "/models" | "/host") => {
+            Reply::text(405, "method not allowed")
+        }
         (_, path) => {
             let Some(rest) = path.strip_prefix("/session/") else { return Ok(Some(Reply::text(404, "not found"))) };
             let (rest, action) = split(rest);

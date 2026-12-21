@@ -74,8 +74,10 @@ import androidx.compose.ui.zIndex
 import dev.well.Host
 import dev.well.Well
 import dev.well.day
+import dev.well.design.AvatarGroup
 import dev.well.design.Fleeting
 import dev.well.design.Menu
+import dev.well.design.PictogramIcon
 import dev.well.design.Solar
 import dev.well.design.modal
 import dev.well.directoryOf
@@ -83,6 +85,7 @@ import dev.well.net.State
 import dev.well.net.Summary
 import dev.well.parentOf
 import dev.well.period
+import dev.well.settings.AddHostDialog
 import dev.well.stem
 import dev.well.tilde
 import java.time.LocalDate
@@ -576,13 +579,16 @@ private fun HostsButton(
     onSettings: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
     val shown = well.hosts.filter { it.id !in well.hidden }
+    val faces = shown.take(4)
     val label =
         when {
-            well.hosts.isEmpty() -> "Add a Host"
-            shown.size == 1 -> shown.single().name
+            well.hosts.isEmpty() -> "No Hosts"
             shown.isEmpty() -> "No Hosts Selected"
-            else -> "${shown.size} Hosts Selected"
+            shown.size == 1 -> shown.single().name
+            shown.size > faces.size -> "+${shown.size - faces.size}"
+            else -> null
         }
     val anchor = rememberGlassPopupAnchor()
     val button =
@@ -593,19 +599,27 @@ private fun HostsButton(
                 outSidePadding = PaddingValues(0.dp),
             ) {
                 Button(
-                    onClick = { if (well.hosts.isEmpty()) onSettings() else open = true },
+                    onClick = { open = true },
                     cornerRadius = 24.dp,
                     minHeight = 48.dp,
                     colors = ButtonDefaults.buttonColors(color = Color.Transparent),
                     insideMargin =
-                        PaddingValues(start = 18.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+                        PaddingValues(
+                            start = if (faces.isEmpty()) 18.dp else 10.dp,
+                            end = 16.dp,
+                            top = 10.dp,
+                            bottom = 10.dp,
+                        ),
                 ) {
-                    Text(
-                        label,
-                        style = MiuixTheme.textStyles.body1,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                    )
+                    if (faces.isNotEmpty()) AvatarGroup(faces.map { it.icon })
+                    if (label != null)
+                        Text(
+                            label,
+                            Modifier.padding(start = if (faces.isEmpty()) 0.dp else 8.dp),
+                            style = MiuixTheme.textStyles.body1,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                        )
                     Icon(
                         Solar.AltArrowDownLinear,
                         null,
@@ -627,30 +641,40 @@ private fun HostsButton(
             backdrop = menuBackdrop,
             horizontalAlignment = Alignment.Start,
             entries =
-                listOf(
-                    DropdownEntry(
-                        well.hosts.map { host ->
+                listOfNotNull(
+                    well.hosts
+                        .map { host ->
                             val shown = host.id !in well.hidden
                             DropdownItem(
                                 host.name,
                                 selected = shown,
                                 onClick = { well.show(host, !shown) },
+                                icon = { PictogramIcon(host.icon, it.size(24.dp)) },
                             )
                         }
-                    ),
+                        .takeIf { it.isNotEmpty() }
+                        ?.let(::DropdownEntry),
                     DropdownEntry(
                         listOf(
+                            DropdownItem(
+                                "Add a Host…",
+                                onClick = {
+                                    open = false
+                                    adding = true
+                                },
+                            ),
                             DropdownItem(
                                 "Settings",
                                 onClick = {
                                     open = false
                                     onSettings()
                                 },
-                            )
+                            ),
                         )
                     ),
                 ),
             collapseOnSelection = false,
         )
     }
+    AddHostDialog(adding, well) { adding = false }
 }

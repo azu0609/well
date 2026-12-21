@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -50,6 +51,7 @@ import dev.well.design.Mono
 import dev.well.design.Sheet
 import dev.well.design.SheetTitle
 import dev.well.design.Solar
+import dev.well.design.glassCardItems
 import dev.well.net.WellException
 import dev.well.parentOf
 import dev.well.tilde
@@ -59,7 +61,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.nav.core.NavKey
@@ -174,14 +175,14 @@ fun DirectoryPicker(
                     true
                 },
     ) { viewport ->
-        if (typed != null) Page(viewport) { Entries(offered, reachable, ::go) }
+        if (typed != null) ListPage(viewport, spacing = 0.dp) { entries(offered, reachable, ::go) }
         // Fresh key per stack: miuix-nav clears the window's focus when the stack top changes.
         else
             key(stack) {
                 Pages(stack, viewport) {
                     entry<Dir> { dir ->
-                        Page(active = dir == stack.last()) {
-                            Entries(listed[dir.path], reachable) { stack.add(Dir(it)) }
+                        ListPage(active = dir == stack.last(), spacing = 0.dp) {
+                            entries(listed[dir.path], reachable) { stack.add(Dir(it)) }
                         }
                     }
                 }
@@ -275,36 +276,41 @@ private fun down(dir: String) =
 
 private data class Dir(val path: String) : NavKey
 
-@Composable
-private fun Entries(inside: List<String>?, enabled: Boolean = true, onOpen: (String) -> Unit) {
+private fun LazyListScope.entries(
+    inside: List<String>?,
+    enabled: Boolean = true,
+    onOpen: (String) -> Unit,
+) {
     when {
         inside == null ->
-            Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) {
-                InfiniteProgressIndicator()
+            item {
+                Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) {
+                    InfiniteProgressIndicator()
+                }
             }
         inside.isEmpty() ->
-            Text(
-                "Nothing in here",
-                Modifier.padding(horizontal = 12.dp),
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
+            item {
+                Text(
+                    "Nothing in here",
+                    Modifier.padding(horizontal = 12.dp),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
         else ->
-            GlassCard(Modifier.fillMaxWidth()) {
-                inside.forEach { path ->
-                    if (path.endsWith('/')) {
-                        ArrowPreference(
-                            title = baseName(path),
-                            startAction = { EntryIcon(Solar.Folder2BoldDuotone) },
-                            onClick = { onOpen(path) },
-                            enabled = enabled,
-                        )
-                    } else {
-                        BasicComponent(
-                            title = baseName(path),
-                            startAction = { EntryIcon(Solar.FileTextBoldDuotone) },
-                        )
-                    }
+            glassCardItems(inside, key = { it }) { path ->
+                if (path.endsWith('/')) {
+                    ArrowPreference(
+                        title = baseName(path),
+                        startAction = { EntryIcon(Solar.Folder2BoldDuotone) },
+                        onClick = { onOpen(path) },
+                        enabled = enabled,
+                    )
+                } else {
+                    BasicComponent(
+                        title = baseName(path),
+                        startAction = { EntryIcon(Solar.FileTextBoldDuotone) },
+                    )
                 }
             }
     }

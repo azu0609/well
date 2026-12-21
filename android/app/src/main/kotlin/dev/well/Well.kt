@@ -3,8 +3,11 @@ package dev.well
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import dev.well.net.Listed
 import dev.well.net.Model
+import dev.well.net.Pictogram
+import dev.well.net.Profile
 import dev.well.net.Server
 import dev.well.net.Summary
 import dev.well.net.WellException
@@ -19,17 +22,29 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
 
-@Serializable private data class Saved(val id: String, val name: String, val address: String)
+@Serializable private data class Saved(val id: String, val address: String, val profile: Profile)
 
-class Host(val id: String, name: String, address: String) {
-    var name by mutableStateOf(name)
-        internal set
-
+class Host(val id: String, address: String, profile: Profile) {
     var address by mutableStateOf(address)
         internal set
+
+    var profile by mutableStateOf(profile)
+        private set
+
+    val name
+        get() = profile.name
+
+    val hostname
+        get() = profile.hostname
+
+    val icon
+        get() = profile.icon
 
     val server
         get() = Server(address)
@@ -43,9 +58,13 @@ class Host(val id: String, name: String, address: String) {
     var models by mutableStateOf(emptyList<Model>())
         private set
 
+    val online
+        get() = error == null && sessions != null
+
     suspend fun watch(): Nothing {
         while (true) {
             try {
+                profile = server.profile()
                 server.sessions().collect { listed ->
                     error = null
                     sessions =
@@ -71,6 +90,22 @@ class Host(val id: String, name: String, address: String) {
         } catch (_: WellException) {}
     }
 
+    suspend fun rename(name: String) {
+        profile = server.profile(buildJsonObject { put("name", name.trim()) })
+    }
+
+    suspend fun depict(icon: Pictogram?) {
+        val before = profile
+        profile = profile.copy(icon = icon)
+        try {
+            profile =
+                server.profile(buildJsonObject { put("icon", Json.encodeToJsonElement(icon)) })
+        } catch (e: WellException) {
+            profile = before
+            throw e
+        }
+    }
+
     internal fun forget() {
         sessions = null
         error = null
@@ -86,9 +121,16 @@ class Well(val platform: Platform, private val scope: CoroutineScope) {
             prefs[HOSTS]
                 ?.let { Json.decodeFromString<List<Saved>>(it) }
                 .orEmpty()
-                .map { Host(it.id, it.name, it.address) }
+                .map { Host(it.id, it.address, it.profile) }
         )
         private set
+
+    init {
+        scope.launch {
+            snapshotFlow { hosts.map { Saved(it.id, it.address, it.profile) } }
+                .collect { prefs[HOSTS] = Json.encodeToString(it) }
+        }
+    }
 
     var hidden by mutableStateOf(prefs[HIDDEN]?.lines()?.toSet().orEmpty())
         private set
@@ -125,30 +167,23 @@ class Well(val platform: Platform, private val scope: CoroutineScope) {
         draft = host?.let { Draft(this, it, dir ?: directory(it)) }
     }
 
-    fun add(name: String, address: String) {
-        hosts =
-            hosts +
-                Host(UUID.randomUUID().toString(), name.ifBlank { address }.trim(), address.trim())
-        save()
+    fun add(address: String) {
+        val at = address.trim()
+        hosts = hosts + Host(UUID.randomUUID().toString(), at, Profile(at))
         if (draft == null) draft = fresh(usual)
     }
 
-    fun edit(host: Host, name: String, address: String) {
-        if (host.address != address.trim()) host.forget()
-        host.name = name.ifBlank { address }.trim()
-        host.address = address.trim()
-        save()
+    fun move(host: Host, address: String) {
+        val at = address.trim()
+        if (host.address == at) return
+        host.forget()
+        host.address = at
     }
 
     fun remove(host: Host) {
         hosts = hosts - host
-        save()
         if (chat?.host == host) chat = null
         if (draft?.host == host) draft = fresh(usual)
-    }
-
-    private fun save() {
-        prefs[HOSTS] = Json.encodeToString(hosts.map { Saved(it.id, it.name, it.address) })
     }
 
     fun directory(host: Host): String = prefs[DIRECTORY + host.id] ?: "~"

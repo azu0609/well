@@ -56,6 +56,11 @@ data class Brought(
 
 @Serializable data class Model(val model: String, val context: Long? = null)
 
+@Serializable data class Pictogram(val name: String, val tint: UInt? = null)
+
+@Serializable
+data class Profile(val name: String, val hostname: String = "", val icon: Pictogram? = null)
+
 @Serializable
 data class Node(
     val parent: Int? = null,
@@ -165,6 +170,13 @@ class Server(address: String) {
         call("POST", "/files?name=${query(name)}", data)
 
     suspend fun models(): List<Model> = ndjson(call("GET", "/models"))
+
+    suspend fun profile(): Profile = json.decodeFromString(call("GET", "/host"))
+
+    suspend fun profile(change: JsonObject): Profile =
+        json.decodeFromString(
+            call("PUT", "/host", change.toString().encodeToByteArray(), "application/json")
+        )
 
     suspend fun send(session: String, text: String) =
         deliver(session, text, "text/plain; charset=utf-8")

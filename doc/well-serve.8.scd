@@ -81,6 +81,17 @@ that exists.
 	its name as "model", and as "context" the input tokens it takes, if the
 	endpoint says. Fails with 502 if the endpoint cannot be asked.
 
+*GET /host*
+	Who this host is, as a JSON object: its "hostname", its "name", which
+	falls back to the hostname, and its "icon", an Iconify "name" such as
+	solar:server-2-bold-duotone with an ARGB "tint", either of which may be
+	absent or null, for clients to show the same host the same way.
+
+*PUT /host*
+	Changes the keys the body's JSON object holds, leaving the rest, and
+	answers as *GET /host* does. A "name" is a line of up to 64 characters,
+	empty to go back to the hostname; an "icon" is null or as above.
+
 *GET /session/*_path_
 	The session as server-sent events; see *EVENTS*. A client resuming sends
 	the last event id it saw in Last-Event-ID, or as ?from=; otherwise the
@@ -171,6 +182,9 @@ serve- and the client's _id_, by which a client finds its own entries.
 well-serve remembers the last thousand ids it delivered to each session.
 
 # FILES
+
+$XDG_CONFIG_HOME/well/host.json
+	What *PUT /host* stored.
 
 $XDG_STATE_HOME/well-serve/_path_/delivered
 	The ids well-serve has delivered to a session, one per line, newest last.

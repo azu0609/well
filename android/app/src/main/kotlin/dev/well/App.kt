@@ -18,6 +18,8 @@ import dev.well.design.WellTheme
 import dev.well.home.Home
 import dev.well.platform.Platform
 import dev.well.settings.CatalogPage
+import dev.well.settings.HostPage
+import dev.well.settings.HostsPage
 import dev.well.settings.ModelsPage
 import dev.well.settings.SettingsPage
 import kotlinx.coroutines.launch
@@ -34,6 +36,10 @@ sealed interface Route : NavKey {
     @Serializable data object Home : Route
 
     @Serializable data object Settings : Route
+
+    @Serializable data object Hosts : Route
+
+    @Serializable data class Host(val id: String) : Route
 
     @Serializable data object Models : Route
 
@@ -56,6 +62,10 @@ fun App(platform: Platform) {
             }
         }
         val stack = rememberNavBackStack<Route>(Route.Home)
+        val back: () -> Unit = { stack.removeLastOrNull() }
+        fun go(from: Route, to: Route) {
+            if (stack.last() == from) stack.add(to)
+        }
         Scaffold(
             contentWindowInsets = WindowInsets(0),
             snackbarHost = {
@@ -70,31 +80,36 @@ fun App(platform: Platform) {
                     entry<Route.Home> {
                         Home(
                             well,
-                            onSettings = {
-                                if (stack.last() != Route.Settings) stack.add(Route.Settings)
-                            },
+                            onSettings = { go(Route.Home, Route.Settings) },
                         )
                     }
                     entry<Route.Settings>(swipeDismiss = NavSwipeDirection.LeftToRight) {
                         SettingsPage(
                             well,
-                            onBack = { stack.removeLastOrNull() },
-                            onModels = {
-                                if (stack.last() == Route.Settings) stack.add(Route.Models)
-                            },
+                            onBack = back,
+                            onHosts = { go(Route.Settings, Route.Hosts) },
+                            onModels = { go(Route.Settings, Route.Models) },
                         )
+                    }
+                    entry<Route.Hosts>(swipeDismiss = NavSwipeDirection.LeftToRight) {
+                        HostsPage(
+                            well,
+                            onBack = back,
+                            onHost = { go(Route.Hosts, Route.Host(it.id)) },
+                        )
+                    }
+                    entry<Route.Host>(swipeDismiss = NavSwipeDirection.LeftToRight) { route ->
+                        well.host(route.id)?.let { HostPage(well, it, onBack = back) }
                     }
                     entry<Route.Models>(swipeDismiss = NavSwipeDirection.LeftToRight) {
                         ModelsPage(
                             platform.models,
-                            onBack = { stack.removeLastOrNull() },
-                            onBrowse = {
-                                if (stack.last() == Route.Models) stack.add(Route.Catalog)
-                            },
+                            onBack = back,
+                            onBrowse = { go(Route.Models, Route.Catalog) },
                         )
                     }
                     entry<Route.Catalog>(swipeDismiss = NavSwipeDirection.LeftToRight) {
-                        CatalogPage(platform.models, onBack = { stack.removeLastOrNull() })
+                        CatalogPage(platform.models, onBack = back)
                     }
                 }
             }

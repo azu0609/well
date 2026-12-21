@@ -83,7 +83,6 @@ fun Home(well: Well, onSettings: () -> Unit) {
                 well,
                 composer,
                 onMenu = drawer::toggle,
-                onSettings = onSettings,
             )
         }
         DictationOverlay(composer, well.platform.dictation)

@@ -72,7 +72,9 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 }
 
-// Solar, from the Iconify package the flake pins: the icons solar.txt names, as Kotlin.
+// Solar, from the Iconify package the flake pins: the icons solar.txt names as Kotlin for the UI,
+// and every bold duotone one as a resource for hosts to pick from: an index of names to search,
+// and each icon's paths on its own, read only once it's shown.
 abstract class SolarIcons : DefaultTask() {
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.NONE)
@@ -81,6 +83,8 @@ abstract class SolarIcons : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val names: RegularFileProperty
 
     @get:OutputDirectory abstract val code: DirectoryProperty
+
+    @get:OutputDirectory abstract val resources: DirectoryProperty
 
     private data class Style(
         val fill: Boolean = true,
@@ -98,6 +102,9 @@ abstract class SolarIcons : DefaultTask() {
     fun generate() {
         val set = JsonSlurper().parse(iconify.file("icons.json").get().asFile) as Map<*, *>
         @Suppress("UNCHECKED_CAST") val icons = set["icons"] as Map<String, Map<String, Any>>
+        val metadata = JsonSlurper().parse(iconify.file("metadata.json").get().asFile) as Map<*, *>
+        @Suppress("UNCHECKED_CAST")
+        val categories = metadata["categories"] as Map<String, List<String>>
         fun shapes(name: String): List<Shape> {
             val icon = icons[name] ?: error("Solar has no $name")
             val body = "<svg>${icon["body"]}</svg>"
@@ -114,6 +121,28 @@ abstract class SolarIcons : DefaultTask() {
             parentFile.mkdirs()
             writeText(solarKt(glyphs.associateWith(::shapes)))
         }
+
+        resources.get().asFile.deleteRecursively()
+        val pictograms = resources.get().dir("pictograms").asFile
+        val index = categories.flatMap { (category, names) ->
+            names
+                .filter { it.endsWith("-bold-duotone") && icons[it]?.get("hidden") != true }
+                .map { name ->
+                    val paths =
+                        shapes(name).map { shape ->
+                            val style = shape.style
+                            check(!style.stroke) { "$name strokes, which pictograms don't" }
+                            val rule = if (style.evenOdd) "evenodd" else "nonzero"
+                            "${style.alpha.toPlainString()} $rule ${shape.path}"
+                        }
+                    pictograms.resolve("solar/$name").apply {
+                        parentFile.mkdirs()
+                        writeText(paths.joinToString("\n", postfix = "\n"))
+                    }
+                    "$category\tsolar:$name"
+                }
+        }
+        pictograms.resolve("index.tsv").writeText(index.joinToString("\n", postfix = "\n"))
     }
 
     private fun MutableList<Shape>.draw(icon: String, element: Element, inherited: Style) {
@@ -265,7 +294,9 @@ androidComponents {
                 iconify.fileProvider(providers.environmentVariable("SOLAR_ICONS").map(::File))
                 names = layout.projectDirectory.file("solar.txt")
                 code = layout.buildDirectory.dir("generated/solar/${variant.name}/kotlin")
+                resources = layout.buildDirectory.dir("generated/solar/${variant.name}/resources")
             }
         variant.sources.kotlin?.addGeneratedSourceDirectory(solar, SolarIcons::code)
+        variant.sources.resources?.addGeneratedSourceDirectory(solar, SolarIcons::resources)
     }
 }

@@ -74,6 +74,7 @@ import dev.well.design.Avatar
 import dev.well.design.Heading
 import dev.well.design.Menu
 import dev.well.design.Mono
+import dev.well.design.PictogramIcon
 import dev.well.design.Readable
 import dev.well.design.Solar
 import dev.well.design.TopBar
@@ -88,6 +89,7 @@ import dev.well.session.Chat
 import dev.well.session.Destination
 import dev.well.session.Draft
 import dev.well.session.Pending
+import dev.well.settings.AddHostDialog
 import dev.well.stem
 import dev.well.tilde
 import kotlinx.coroutines.launch
@@ -154,8 +156,8 @@ fun SessionPage(
     well: Well,
     composer: ComposerState,
     onMenu: () -> Unit,
-    onSettings: () -> Unit,
 ) {
+    var adding by remember { mutableStateOf(false) }
     val chat = well.chat
     val draft = well.draft
     val backdrop = rememberLayerBackdrop()
@@ -301,7 +303,7 @@ fun SessionPage(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(colors.surface)) {
-            if (pages.isEmpty()) Hostless(onSettings)
+            if (pages.isEmpty()) Hostless { adding = true }
             for (page in pages) {
                 key(page) {
                     Box(
@@ -328,7 +330,7 @@ fun SessionPage(
                                     page,
                                     opener,
                                     onPick = { sheet = "directory" },
-                                    onSettings = onSettings,
+                                    onAddHost = { adding = true },
                                 )
                         }
                     }
@@ -336,6 +338,7 @@ fun SessionPage(
             }
         }
     }
+    AddHostDialog(adding, well) { adding = false }
     if (chat != null) {
         InfoSheet(
             sheet == "info",
@@ -394,7 +397,7 @@ private fun Welcome(
     draft: Draft,
     picker: FocusRequester,
     onPick: () -> Unit,
-    onSettings: () -> Unit,
+    onAddHost: () -> Unit,
 ) {
     val greeting = remember { Greetings.random() }
     var hosts by remember { mutableStateOf(false) }
@@ -435,11 +438,22 @@ private fun Welcome(
                                         it.name,
                                         selected = it == draft.host,
                                         onClick = { draft.move(it) },
+                                        icon = { modifier ->
+                                            PictogramIcon(it.icon, modifier.size(24.dp))
+                                        },
                                     )
                                 }
                             ),
                             DropdownEntry(
-                                listOf(DropdownItem("Add a Host…", onClick = onSettings))
+                                listOf(
+                                    DropdownItem(
+                                        "Add a Host…",
+                                        onClick = {
+                                            hosts = false
+                                            onAddHost()
+                                        },
+                                    )
+                                )
                             ),
                         ),
                 )
@@ -480,7 +494,7 @@ private fun Chip(
 }
 
 @Composable
-private fun Hostless(onSettings: () -> Unit) {
+private fun Hostless(onAddHost: () -> Unit) {
     Column(
         Modifier.readable().fillMaxHeight().padding(horizontal = 28.dp),
         verticalArrangement = Arrangement.Center,
@@ -492,7 +506,7 @@ private fun Hostless(onSettings: () -> Unit) {
             style = MiuixTheme.textStyles.body1,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
-        TextButton("Add a Host", onClick = onSettings, modifier = Modifier.padding(top = 16.dp))
+        TextButton("Add a Host", onClick = onAddHost, modifier = Modifier.padding(top = 16.dp))
     }
 }
 

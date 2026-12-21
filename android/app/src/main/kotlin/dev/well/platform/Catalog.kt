@@ -13,6 +13,9 @@ import kotlinx.serialization.json.Json
 
 private val metadataJson = Json { ignoreUnknownKeys = true }
 
+// Models to recommend by variant, each with the quant of it to recommend, if any.
+internal val Recommended: Map<String, String?> = mapOf("cohere-transcribe-2.0-nano" to "Q8_0")
+
 internal data class Download(
     val variant: String,
     val name: String,
@@ -24,9 +27,6 @@ internal data class Download(
     val streaming: Boolean,
     val license: String,
 ) {
-    val recommended
-        get() = variant == "cohere-transcribe-2.0-nano" && quant == "Q8_0"
-
     fun <T> fetch(write: (InputStream, String) -> T): T {
         val metadata =
             request("https://huggingface.co/api/models/$repo?blobs=true") { it.smallText() }
@@ -57,7 +57,7 @@ private const val LIMIT = 8 * 1024 * 1024
 internal fun catalog(context: Context, refresh: Boolean): List<Download> {
     val file = File(context.filesDir, "catalog.db")
     if (!refresh && file.exists()) return readCatalog(file)
-    val part = File.createTempFile("catalog", ".db", context.cacheDir)
+    val part = File(context.filesDir, "catalog.db.part")
     try {
         if (refresh) {
             val checksum = request("$CATALOG.sha256") { it.smallText().substringBefore(' ') }

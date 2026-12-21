@@ -18,9 +18,9 @@ import dev.well.design.WellTheme
 import dev.well.home.Home
 import dev.well.platform.Platform
 import dev.well.settings.CatalogPage
+import dev.well.settings.DictationPage
 import dev.well.settings.HostPage
 import dev.well.settings.HostsPage
-import dev.well.settings.ModelsPage
 import dev.well.settings.SettingsPage
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -41,7 +41,7 @@ sealed interface Route : NavKey {
 
     @Serializable data class Host(val id: String) : Route
 
-    @Serializable data object Models : Route
+    @Serializable data object Dictation : Route
 
     @Serializable data object Catalog : Route
 }
@@ -61,6 +61,7 @@ fun App(platform: Platform) {
                 }
             }
         }
+        LaunchedEffect(well) { platform.models.errors.collect { well.toast(it) } }
         val stack = rememberNavBackStack<Route>(Route.Home)
         val back: () -> Unit = { stack.removeLastOrNull() }
         fun go(from: Route, to: Route) {
@@ -88,7 +89,7 @@ fun App(platform: Platform) {
                             well,
                             onBack = back,
                             onHosts = { go(Route.Settings, Route.Hosts) },
-                            onModels = { go(Route.Settings, Route.Models) },
+                            onDictation = { go(Route.Settings, Route.Dictation) },
                         )
                     }
                     entry<Route.Hosts>(swipeDismiss = NavSwipeDirection.LeftToRight) {
@@ -101,11 +102,11 @@ fun App(platform: Platform) {
                     entry<Route.Host>(swipeDismiss = NavSwipeDirection.LeftToRight) { route ->
                         well.host(route.id)?.let { HostPage(well, it, onBack = back) }
                     }
-                    entry<Route.Models>(swipeDismiss = NavSwipeDirection.LeftToRight) {
-                        ModelsPage(
+                    entry<Route.Dictation>(swipeDismiss = NavSwipeDirection.LeftToRight) {
+                        DictationPage(
                             platform.models,
                             onBack = back,
-                            onBrowse = { go(Route.Models, Route.Catalog) },
+                            onBrowse = { go(Route.Dictation, Route.Catalog) },
                         )
                     }
                     entry<Route.Catalog>(swipeDismiss = NavSwipeDirection.LeftToRight) {

@@ -26,16 +26,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.well.Host
 import dev.well.Well
+import dev.well.design.Empty
 import dev.well.design.Mono
 import dev.well.design.PictogramBadge
 import dev.well.design.Solar
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -47,7 +46,13 @@ fun HostsPage(well: Well, onBack: () -> Unit, onHost: (Host) -> Unit) {
         onBack,
         actions = { BarButton(Solar.AddLinear, "Add a Host") { adding = true } },
     ) {
-        if (well.hosts.isEmpty()) Empty { adding = true }
+        if (well.hosts.isEmpty())
+            Empty(
+                Solar.Server2BoldDuotone,
+                "No hosts yet",
+                "Run well-serve on a machine you can reach, then add its address.",
+                Modifier.padding(vertical = 48.dp),
+            )
         else
             Section() {
                 well.hosts.forEach { host ->
@@ -82,35 +87,6 @@ fun AddHostDialog(show: Boolean, well: Well, onDismiss: () -> Unit) {
         confirm = "Add",
         address = true,
     )
-}
-
-@Composable
-private fun Empty(onAdd: () -> Unit) {
-    val colors = MiuixTheme.colorScheme
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 48.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(Solar.Server2BoldDuotone, null, Modifier.size(48.dp), tint = colors.primary)
-        Text(
-            "No hosts yet",
-            Modifier.padding(top = 12.dp),
-            style = MiuixTheme.textStyles.headline1,
-        )
-        Text(
-            "Run well-serve on a machine you can reach, then add its address.",
-            Modifier.padding(top = 4.dp),
-            style = MiuixTheme.textStyles.body2,
-            color = colors.onSurfaceVariantSummary,
-            textAlign = TextAlign.Center,
-        )
-        TextButton(
-            "Add a Host",
-            onClick = onAdd,
-            modifier = Modifier.padding(top = 20.dp),
-            colors = ButtonDefaults.textButtonColorsPrimary(),
-        )
-    }
 }
 
 @Composable

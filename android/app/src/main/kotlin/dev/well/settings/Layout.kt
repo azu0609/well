@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.well.design.Heading
 import dev.well.design.Solar
@@ -107,10 +108,10 @@ internal fun Section(
 }
 
 @Composable
-internal fun Footnote(text: String) {
+internal fun Footnote(text: String, inset: Dp = 28.dp) {
     Text(
         text,
-        Modifier.padding(horizontal = 28.dp, vertical = 8.dp),
+        Modifier.padding(horizontal = inset, vertical = 8.dp),
         style = MiuixTheme.textStyles.footnote1,
         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
     )

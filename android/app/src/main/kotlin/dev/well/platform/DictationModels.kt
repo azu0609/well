@@ -14,7 +14,9 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -33,7 +35,16 @@ data class VoiceModel(
     val quant: String? = null,
 )
 
-internal data class Transfer(val name: String, val filename: String?, val percent: Int? = null)
+internal class Transfer(val name: String, val quant: String?, val filename: String?) {
+    var percent by mutableStateOf<Int?>(null)
+        internal set
+
+    internal var job: Job? = null
+
+    fun cancel() {
+        job?.cancel()
+    }
+}
 
 class DictationModels(
     private val context: Context,
@@ -41,7 +52,6 @@ class DictationModels(
     private val scope: CoroutineScope,
 ) {
     private val directory = File(context.filesDir, "dictation")
-    private var transferJob: Job? = null
 
     var installed by
         mutableStateOf(
@@ -61,14 +71,14 @@ class DictationModels(
     internal var downloads by mutableStateOf(emptyList<Download>())
         private set
 
-    internal var transfer by mutableStateOf<Transfer?>(null)
+    internal var transfers by mutableStateOf(emptyList<Transfer>())
         private set
 
     var loading by mutableStateOf(false)
         private set
 
-    var error by mutableStateOf<String?>(null)
-        private set
+    private val failures = Channel<String>(Channel.UNLIMITED)
+    val errors = failures.receiveAsFlow()
 
     fun file(model: VoiceModel) = File(directory, "${model.id}.gguf")
 
@@ -90,7 +100,7 @@ class DictationModels(
 
     fun remove(model: VoiceModel) {
         if (file(model).exists() && !file(model).delete()) {
-            error = "Could not remove ${model.name}"
+            failures.trySend("Could not remove ${model.name}")
             return
         }
         if (selected == model) select(null)
@@ -102,15 +112,23 @@ class DictationModels(
         prefs[INSTALLED] = Json.encodeToString(models)
     }
 
-    fun loadCatalog(refresh: Boolean = false) {
-        if (loading || (!refresh && downloads.isNotEmpty())) return
+    init {
+        // Downloads cut short by the process dying leave these behind.
+        directory.listFiles { file -> file.extension == "part" }?.forEach(File::delete)
+        loadCatalog(refresh = false)
+    }
+
+    fun refreshCatalog() = loadCatalog(refresh = true)
+
+    private fun loadCatalog(refresh: Boolean) {
+        if (loading) return
         loading = true
         scope.launch {
             try {
                 downloads = withContext(Dispatchers.IO) { catalog(context, refresh) }
             } catch (e: Exception) {
                 ensureActive()
-                error = "Could not load model catalog: ${e.message}"
+                failures.trySend("Could not load model catalog: ${e.message}")
             } finally {
                 loading = false
             }
@@ -118,9 +136,9 @@ class DictationModels(
     }
 
     internal fun download(item: Download) =
-        install(Transfer(item.name, item.filename)) { part ->
+        install(Transfer(item.name, item.quant, item.filename)) { transfer, part ->
             val id = item.fetch { input, checksum ->
-                val digest = copy(input, part, item.size)
+                val digest = copy(input, part, item.size, transfer)
                 if (digest != checksum) throw IOException("Model verification failed")
                 digest
             }
@@ -128,7 +146,7 @@ class DictationModels(
         }
 
     fun importFile(uri: Uri) =
-        install(Transfer("Importing model", null)) { part ->
+        install(Transfer("Importing model", null, null)) { transfer, part ->
             val resolver = context.contentResolver
             val columns = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
             var name = "Imported model"
@@ -140,7 +158,7 @@ class DictationModels(
                 }
             }
             val id =
-                resolver.openInputStream(uri)?.use { copy(it, part, size) }
+                resolver.openInputStream(uri)?.use { copy(it, part, size, transfer) }
                     ?: throw IOException("Cannot open model")
             VoiceModel(id, name, part.length(), languages(part))
         }
@@ -153,7 +171,12 @@ class DictationModels(
             throw IOException("Unsupported model. Choose a transcribe.cpp GGUF file.")
         }
 
-    private fun CoroutineScope.copy(input: InputStream, file: File, total: Long?): String {
+    private fun CoroutineScope.copy(
+        input: InputStream,
+        file: File,
+        total: Long?,
+        transfer: Transfer,
+    ): String {
         if (total != null && total > directory.usableSpace)
             throw IOException("Not enough space for this model")
         val hash = MessageDigest.getInstance("SHA-256")
@@ -168,10 +191,7 @@ class DictationModels(
                 if (total != null && bytes > total) throw IOException("Unexpected model size")
                 output.write(buffer, 0, count)
                 hash.update(buffer, 0, count)
-                if (total != null) {
-                    val percent = (bytes * 100 / total).toInt()
-                    if (transfer?.percent != percent) transfer = transfer?.copy(percent = percent)
-                }
+                if (total != null) transfer.percent = (bytes * 100 / total).toInt()
             }
         }
         ensureActive()
@@ -180,40 +200,31 @@ class DictationModels(
         return hash.digest().toHexString()
     }
 
-    private fun install(pending: Transfer, load: CoroutineScope.(File) -> VoiceModel) {
-        if (transfer != null) return
-        transfer = pending
-        error = null
-        transferJob = scope.launch {
-            val part = File(context.cacheDir, "${UUID.randomUUID()}.gguf")
+    private fun install(transfer: Transfer, load: CoroutineScope.(Transfer, File) -> VoiceModel) {
+        if (transfer.filename != null && transfers.any { it.filename == transfer.filename }) return
+        transfers += transfer
+        transfer.job = scope.launch {
+            val part = File(directory, "${UUID.randomUUID()}.part")
             try {
                 val model =
                     withContext(Dispatchers.IO) {
                         directory.mkdirs()
-                        load(part)
+                        load(transfer, part)
                     }
                 if (installed.any { it.id == model.id })
                     throw IOException("Model already installed")
                 if (!part.renameTo(file(model))) throw IOException("Unable to save model")
                 save(installed + model)
-                select(model)
             } catch (_: LinkageError) {
-                error = "On-device dictation is unavailable on this device"
+                failures.trySend("On-device dictation is unavailable on this device")
             } catch (e: Exception) {
                 ensureActive()
-                error = e.message ?: "Could not install model"
+                val label = listOfNotNull(transfer.name, transfer.quant).joinToString(" ")
+                failures.trySend("$label: ${e.message ?: "Could not install model"}")
             } finally {
                 part.delete()
-                transfer = null
+                transfers -= transfer
             }
         }
-    }
-
-    fun cancel() {
-        transferJob?.cancel()
-    }
-
-    fun dismissError() {
-        error = null
     }
 }

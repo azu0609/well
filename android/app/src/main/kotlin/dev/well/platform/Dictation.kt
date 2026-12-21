@@ -38,7 +38,7 @@ class Dictation(
     private suspend fun androidSpeech(released: Deferred<*>): String {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             throw WellException(
-                "No speech recognizer. Download a dictation model in Settings → Models."
+                "No speech recognizer. Download a dictation model in Settings → Dictation."
             )
         }
         val heard = CompletableDeferred<String>()

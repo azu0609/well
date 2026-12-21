@@ -14,7 +14,6 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,7 +34,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -75,6 +73,7 @@ import dev.well.Host
 import dev.well.Well
 import dev.well.day
 import dev.well.design.AvatarGroup
+import dev.well.design.Empty
 import dev.well.design.Fleeting
 import dev.well.design.Menu
 import dev.well.design.PictogramIcon
@@ -196,6 +195,7 @@ fun Sidebar(
                                     Solar.Server2BoldDuotone,
                                     "No hosts yet",
                                     "Add one to see its sessions here.",
+                                    Modifier.fillParentMaxHeight(0.6f),
                                 )
                             }
                         hosts.isEmpty() ->
@@ -204,6 +204,7 @@ fun Sidebar(
                                     Solar.Server2BoldDuotone,
                                     "No hosts selected",
                                     "Pick some from the menu below.",
+                                    Modifier.fillParentMaxHeight(0.6f),
                                 )
                             }
                         sections.isEmpty() && hosts.any { it.sessions != null } ->
@@ -213,12 +214,14 @@ fun Sidebar(
                                         Solar.CupHotBoldDuotone,
                                         "All caught up",
                                         "Nothing's waiting on you.",
+                                        Modifier.fillParentMaxHeight(0.6f),
                                     )
                                 else
                                     Empty(
                                         Solar.ChatRoundDotsBoldDuotone,
                                         "No sessions yet",
                                         "Tap + to start one.",
+                                        Modifier.fillParentMaxHeight(0.6f),
                                     )
                             }
                     }
@@ -515,35 +518,6 @@ private fun SessionRow(
 }
 
 private val Whitespace = Regex("\\s+")
-
-@Composable
-private fun LazyItemScope.Empty(icon: ImageVector, title: String, text: String) {
-    Column(
-        Modifier.fillParentMaxHeight(0.6f).fillMaxWidth().padding(horizontal = 32.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(
-            icon,
-            null,
-            Modifier.size(72.dp),
-            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
-        Text(
-            title,
-            Modifier.padding(top = 16.dp),
-            style = MiuixTheme.textStyles.title4,
-            fontWeight = FontWeight.Medium,
-        )
-        Text(
-            text,
-            Modifier.padding(top = 6.dp),
-            style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
 
 @Composable
 private fun Trouble(host: String, error: String, modifier: Modifier = Modifier) {

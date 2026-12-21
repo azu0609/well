@@ -555,7 +555,12 @@ private fun rememberOffers(
                                 end - result.typed.length,
                                 end,
                                 result.offers.map {
-                                    Suggestion(it.label, it.desc.ifEmpty { null }, it.text)
+                                    Suggestion(
+                                        it.label,
+                                        it.desc.ifEmpty { null },
+                                        it.text,
+                                        Solar.FileTerminalBoldDuotone,
+                                    )
                                 },
                             )
                         }

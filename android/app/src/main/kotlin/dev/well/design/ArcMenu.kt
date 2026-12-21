@@ -328,6 +328,7 @@ fun ArcMenu(
     inner: List<Slice>,
     outer: List<Slice>,
     onPick: (inner: Int, outer: Int?) -> Unit,
+    enabled: Boolean = true,
     trigger: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -341,27 +342,37 @@ fun ArcMenu(
     val interaction = remember { MutableInteractionSource() }
     Box(
         Modifier.size(36.dp)
-            .clip(CircleShape)
-            .indication(interaction, LocalIndication.current)
-            .hoverable(interaction)
-            .onGloballyPositioned { state.hubInWindow = it.boundsInWindow().center }
-            .pointerInput(state) {
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    state.open()
-                    haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                    trackGesture(state, down, size.center.toOffset(), haptics, sticky = false)
-                }
-            }
-            .onKeyEvent { it.type == KeyEventType.KeyDown && state.key(it.key) }
-            .focusable(interactionSource = interaction)
-            .semantics(mergeDescendants = true) {
-                role = Role.Button
-                onClick {
-                    state.open()
-                    true
-                }
-            },
+            .then(
+                if (enabled)
+                    Modifier.clip(CircleShape)
+                        .indication(interaction, LocalIndication.current)
+                        .hoverable(interaction)
+                        .onGloballyPositioned { state.hubInWindow = it.boundsInWindow().center }
+                        .pointerInput(state) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown()
+                                state.open()
+                                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                                trackGesture(
+                                    state,
+                                    down,
+                                    size.center.toOffset(),
+                                    haptics,
+                                    sticky = false,
+                                )
+                            }
+                        }
+                        .onKeyEvent { it.type == KeyEventType.KeyDown && state.key(it.key) }
+                        .focusable(interactionSource = interaction)
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Button
+                            onClick {
+                                state.open()
+                                true
+                            }
+                        }
+                else Modifier
+            ),
         Alignment.Center,
     ) {
         trigger()

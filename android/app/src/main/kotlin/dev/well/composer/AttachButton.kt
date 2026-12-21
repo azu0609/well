@@ -64,7 +64,13 @@ internal fun AttachButton(state: ComposerState, well: Well, host: Host) {
     val anchor = rememberGlassPopupAnchor()
     val opener = remember { FocusRequester() }
     Box(Modifier.glassPopupAnchor(anchor, cornerRadius = 18.dp).focusRequester(opener)) {
-        ToolButton(Solar.AddCircleBoldDuotone, "Attach") { open = true }
+        ToolButton(
+            Solar.AddCircleBoldDuotone,
+            "Attach",
+            enabled = host.error == null,
+        ) {
+            open = true
+        }
     }
     Menu { backdrop ->
         val choose = { action: () -> Unit ->

@@ -77,6 +77,7 @@ import dev.well.design.Mono
 import dev.well.design.Readable
 import dev.well.design.Solar
 import dev.well.design.TopBar
+import dev.well.design.ifEnabled
 import dev.well.design.modal
 import dev.well.design.readable
 import dev.well.home.DirectoryPicker
@@ -447,6 +448,7 @@ private fun Welcome(
                 baseName(tilde(draft.dir)),
                 Solar.AltArrowRightLinear,
                 Modifier.focusRequester(picker),
+                enabled = draft.host.error == null,
                 onClick = onPick,
             )
         }
@@ -458,12 +460,14 @@ private fun Chip(
     text: String,
     icon: ImageVector,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.ifEnabled(enabled)
     FloatingToolbar(modifier, cornerRadius = 20.dp, outSidePadding = PaddingValues(0.dp)) {
         Button(
             onClick = onClick,
+            enabled = enabled,
             cornerRadius = 20.dp,
             minHeight = 36.dp,
             colors = ButtonDefaults.buttonColors(color = Color.Transparent),

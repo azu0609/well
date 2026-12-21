@@ -36,3 +36,5 @@ private val Hues =
     )
 
 fun hueColor(hue: Int): Color = Hues[(hue - 1).mod(Hues.size)]
+
+fun Color.ifEnabled(enabled: Boolean): Color = if (enabled) this else copy(alpha = 0.4f)

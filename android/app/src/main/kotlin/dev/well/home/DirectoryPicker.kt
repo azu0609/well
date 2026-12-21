@@ -78,6 +78,7 @@ fun DirectoryPicker(
     onDismiss: () -> Unit,
 ) {
     var closed by remember { mutableIntStateOf(0) }
+    val reachable = host.error == null
     var stack by remember(closed, start) { mutableStateOf(down(start)) }
     val at = (stack.last() as Dir).path
     val listed = remember(closed, host) { mutableStateMapOf<String, List<String>>() }
@@ -98,12 +99,14 @@ fun DirectoryPicker(
     val typing = remember { FocusRequester() }
     val offered = rememberOffered(host, typed, at)
     fun use(dir: String) = well.launch {
+        if (!reachable) return@launch
         val picked = dir.trimEnd('/').ifEmpty { "/" }
         host.server.mentions(picked, "./")
         onPick(picked)
         onDismiss()
     }
     fun go(dir: String) = well.launch {
+        if (!reachable) return@launch
         val into = dir.trimEnd('/') + "/"
         host.server.mentions(into, "./")
         stack = down(into)
@@ -142,6 +145,7 @@ fun DirectoryPicker(
             GlassDialogButton(
                 onClick = { use(typed?.let { rooted(it.text.toString(), at) } ?: at) },
                 Modifier.fillMaxWidth(),
+                enabled = reachable,
                 role = GlassDialogButtonRole.Primary,
             ) {
                 Text("Use", style = MiuixTheme.textStyles.button)
@@ -170,14 +174,14 @@ fun DirectoryPicker(
                     true
                 },
     ) { viewport ->
-        if (typed != null) Page(viewport) { Entries(offered, ::go) }
+        if (typed != null) Page(viewport) { Entries(offered, reachable, ::go) }
         // Fresh key per stack: miuix-nav clears the window's focus when the stack top changes.
         else
             key(stack) {
                 Pages(stack, viewport) {
                     entry<Dir> { dir ->
                         Page(active = dir == stack.last()) {
-                            Entries(listed[dir.path]) { stack.add(Dir(it)) }
+                            Entries(listed[dir.path], reachable) { stack.add(Dir(it)) }
                         }
                     }
                 }
@@ -272,7 +276,7 @@ private fun down(dir: String) =
 private data class Dir(val path: String) : NavKey
 
 @Composable
-private fun Entries(inside: List<String>?, onOpen: (String) -> Unit) {
+private fun Entries(inside: List<String>?, enabled: Boolean = true, onOpen: (String) -> Unit) {
     when {
         inside == null ->
             Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) {
@@ -293,6 +297,7 @@ private fun Entries(inside: List<String>?, onOpen: (String) -> Unit) {
                             title = baseName(path),
                             startAction = { EntryIcon(Solar.Folder2BoldDuotone) },
                             onClick = { onOpen(path) },
+                            enabled = enabled,
                         )
                     } else {
                         BasicComponent(

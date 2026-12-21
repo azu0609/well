@@ -74,6 +74,7 @@ import dev.well.design.Glyphs
 import dev.well.design.Mono
 import dev.well.design.Sheet
 import dev.well.design.Solar
+import dev.well.design.ifEnabled
 import dev.well.net.Brought
 import dev.well.net.WellException
 import dev.well.session.Destination
@@ -105,7 +106,10 @@ fun Composer(
     Sheet(state.output != null, "Command output", null, { state.output = null }) {
         Text(state.output.orEmpty(), fontFamily = Mono)
     }
-    val submit = remember(state, destination) { { state.submit(destination) } }
+    val submit =
+        remember(state, destination) {
+            { if (destination.host.error == null) state.submit(destination) }
+        }
     val offers = rememberOffers(state, well, destination, submit)
     val brought = rememberBrought(state, destination)
     val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
@@ -220,7 +224,7 @@ private fun Prompt(
                             } else {
                                 RoundAction(
                                     "Send",
-                                    enabled = !empty,
+                                    enabled = !empty && destination.host.error == null,
                                     busy = busy,
                                     onClick = onSubmit,
                                 ) {
@@ -357,10 +361,7 @@ internal fun ToolButton(
             icon,
             contentDescription,
             modifier.size(24.dp),
-            tint =
-                MiuixTheme.colorScheme.onSurfaceVariantSummary.let {
-                    if (enabled) it else it.copy(alpha = 0.4f)
-                },
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.ifEnabled(enabled),
         )
     }
 }

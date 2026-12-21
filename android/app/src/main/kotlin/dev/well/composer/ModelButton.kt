@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import dev.well.design.ArcMenu
 import dev.well.design.Glyphs
 import dev.well.design.Slice
+import dev.well.design.ifEnabled
 import dev.well.session.Destination
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -20,6 +21,7 @@ private val Efforts = listOf(null, "minimal", "low", "medium", "high", "xhigh", 
 internal fun ModelButton(destination: Destination) {
     val settings = destination.settings
     val models = destination.host.models
+    val enabled = destination.host.error == null
     val setting = Efforts.indexOf(settings.effort).coerceAtLeast(0)
     val speedometer = remember(setting) { Glyphs.speedometer(setting, Efforts.size) }
     ArcMenu(
@@ -41,12 +43,13 @@ internal fun ModelButton(destination: Destination) {
                 }
             )
         },
+        enabled = enabled,
     ) {
         Icon(
             speedometer,
             "Model and effort",
             Modifier.size(24.dp),
-            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.ifEnabled(enabled),
         )
     }
 }

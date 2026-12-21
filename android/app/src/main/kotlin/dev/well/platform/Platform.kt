@@ -1,10 +1,10 @@
 package dev.well.platform
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
@@ -16,7 +16,6 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import dev.well.net.WellException
@@ -48,15 +47,11 @@ class Platform(activity: ComponentActivity) {
 
     private val permission = Asking(activity, ActivityResultContracts.RequestPermission())
 
-    val dictation = Dictation(context) { ask(Manifest.permission.RECORD_AUDIO) }
+    val dictation = Dictation(context) { permission.ask(Manifest.permission.RECORD_AUDIO) }
 
     private val camera = Asking(activity, ActivityResultContracts.TakePicture())
     private val images = Asking(activity, ActivityResultContracts.PickMultipleVisualMedia(8))
     private val documents = Asking(activity, ActivityResultContracts.OpenMultipleDocuments())
-
-    private suspend fun ask(permission: String): Boolean =
-        ContextCompat.checkSelfPermission(context, permission) ==
-            PackageManager.PERMISSION_GRANTED || this.permission.ask(permission)
 
     fun copy(text: String) {
         context
@@ -64,12 +59,14 @@ class Platform(activity: ComponentActivity) {
             .setPrimaryClip(ClipData.newPlainText("well", text))
     }
 
-    // Declaring CAMERA also makes the camera app require the permission.
     suspend fun takePhoto(): Attachment? {
-        if (!ask(Manifest.permission.CAMERA)) throw WellException("Taking a photo needs the camera")
         val file = File(File(context.cacheDir, "photos").apply { mkdirs() }, "photo.jpg")
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-        if (!camera.ask(uri)) return null
+        try {
+            if (!camera.ask(uri)) return null
+        } catch (_: ActivityNotFoundException) {
+            throw WellException("No camera app available")
+        }
         return withContext(Dispatchers.IO) { read(uri, "photo.jpg").also { file.delete() } }
     }
 

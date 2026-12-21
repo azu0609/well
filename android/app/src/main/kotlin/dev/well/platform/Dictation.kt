@@ -8,59 +8,61 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import dev.well.net.WellException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withTimeoutOrNull
 
-class Dictation(private val context: Context, private val permit: suspend () -> Boolean) {
+class Dictation(
+    private val context: Context,
+    private val models: DictationModels,
+    scope: CoroutineScope,
+    private val permit: suspend () -> Boolean,
+) {
+    private val transcriber = Transcriber(scope)
     val level = MutableStateFlow(0f)
     val partial = MutableStateFlow("")
 
-    private var recognizer: SpeechRecognizer? = null
-    private var result: CompletableDeferred<String>? = null
-
-    suspend fun start(): Boolean {
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            throw WellException("This device has no speech recognition to dictate with")
-        }
-        if (!permit()) return false
-        reset()
-        val heard = CompletableDeferred<String>().also { result = it }
-        recognizer =
-            SpeechRecognizer.createSpeechRecognizer(context).apply {
-                setRecognitionListener(Listener(heard))
-                startListening(
-                    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                        .putExtra(
-                            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-                        )
-                        .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                )
-            }
-        return true
-    }
-
-    suspend fun finish(): String {
-        val recognizer = recognizer ?: return ""
-        recognizer.stopListening()
-        return try {
-            withTimeoutOrNull(4_000) { result?.await() } ?: partial.value
+    suspend fun listen(released: Deferred<*>): String {
+        if (!permit() || released.isCompleted) return ""
+        try {
+            val model = models.selected
+            if (model == null) return androidSpeech(released)
+            return transcriber.listen(models.file(model), models.language, released, this)
         } finally {
-            reset()
+            level.value = 0f
+            partial.value = ""
         }
     }
 
-    fun cancel() {
-        recognizer?.cancel()
-        reset()
-    }
-
-    private fun reset() {
-        recognizer?.destroy()
-        recognizer = null
-        result = null
-        level.value = 0f
-        partial.value = ""
+    private suspend fun androidSpeech(released: Deferred<*>): String {
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            throw WellException(
+                "No speech recognizer. Download a dictation model in Settings → Models."
+            )
+        }
+        val heard = CompletableDeferred<String>()
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+        try {
+            recognizer.setRecognitionListener(Listener(heard))
+            recognizer.startListening(
+                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(
+                        RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                    )
+                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                    .apply {
+                        if (models.language.isNotEmpty())
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, models.language)
+                    }
+            )
+            released.await()
+            recognizer.stopListening()
+            return withTimeoutOrNull(4_000) { heard.await() } ?: partial.value
+        } finally {
+            recognizer.destroy()
+        }
     }
 
     private inner class Listener(private val heard: CompletableDeferred<String>) :

@@ -45,10 +45,9 @@ import top.yukonga.miuix.kmp.window.WindowDialog
 private class Editing(val host: Host?)
 
 @Composable
-fun SettingsPage(well: Well, onBack: () -> Unit) {
+internal fun SettingsLayout(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
     val backdrop = rememberLayerBackdrop()
     val colors = MiuixTheme.colorScheme
-    var editing by remember { mutableStateOf<Editing?>(null) }
     val scroll = rememberScrollState()
     Scaffold(
         topBar = {
@@ -66,7 +65,7 @@ fun SettingsPage(well: Well, onBack: () -> Unit) {
                     }
                 },
             ) {
-                Heading("Settings")
+                Heading(title)
             }
         }
     ) { padding ->
@@ -78,34 +77,44 @@ fun SettingsPage(well: Well, onBack: () -> Unit) {
                 .padding(padding)
                 .readable()
         ) {
-            SmallTitle("Hosts")
-            Card(Modifier.padding(horizontal = 12.dp)) {
-                well.hosts.forEach { host ->
-                    ArrowPreference(
-                        title = host.name,
-                        summary =
-                            host.error
-                                ?: listOfNotNull(
-                                        host.address,
-                                        host.sessions?.let { "${it.size} sessions" },
-                                    )
-                                    .joinToString(" · "),
-                        summaryColor =
-                            if (host.error != null)
-                                BasicComponentDefaults.summaryColor(color = colors.error)
-                            else BasicComponentDefaults.summaryColor(),
-                        onClick = { editing = Editing(host) },
-                    )
-                }
-                ArrowPreference(title = "Add a Host", onClick = { editing = Editing(null) })
-            }
-            Text(
-                "well-serve neither authenticates nor encrypts, so give each host an address only you can reach, such as one on your tailnet.",
-                Modifier.padding(horizontal = 28.dp, vertical = 12.dp),
-                style = MiuixTheme.textStyles.footnote1,
-                color = colors.onSurfaceVariantSummary,
-            )
+            content()
         }
+    }
+}
+
+@Composable
+fun SettingsPage(well: Well, onBack: () -> Unit, onModels: () -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    var editing by remember { mutableStateOf<Editing?>(null) }
+    SettingsLayout("Settings", onBack) {
+        SmallTitle("Hosts")
+        Card(Modifier.padding(horizontal = 12.dp)) {
+            well.hosts.forEach { host ->
+                ArrowPreference(
+                    title = host.name,
+                    summary =
+                        host.error
+                            ?: listOfNotNull(
+                                    host.address,
+                                    host.sessions?.let { "${it.size} sessions" },
+                                )
+                                .joinToString(" · "),
+                    summaryColor =
+                        if (host.error != null)
+                            BasicComponentDefaults.summaryColor(color = colors.error)
+                        else BasicComponentDefaults.summaryColor(),
+                    onClick = { editing = Editing(host) },
+                )
+            }
+            ArrowPreference(title = "Add a Host", onClick = { editing = Editing(null) })
+        }
+        Text(
+            "well-serve neither authenticates nor encrypts, so give each host an address only you can reach, such as one on your tailnet.",
+            Modifier.padding(horizontal = 28.dp, vertical = 12.dp),
+            style = MiuixTheme.textStyles.footnote1,
+            color = colors.onSurfaceVariantSummary,
+        )
+        DictationSettings(well.platform.models, onModels)
     }
     HostDialog(well, editing, onDismiss = { editing = null })
 }

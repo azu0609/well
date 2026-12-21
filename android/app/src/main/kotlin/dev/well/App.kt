@@ -17,6 +17,8 @@ import dev.well.design.Stage
 import dev.well.design.WellTheme
 import dev.well.home.Home
 import dev.well.platform.Platform
+import dev.well.settings.CatalogPage
+import dev.well.settings.ModelsPage
 import dev.well.settings.SettingsPage
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -32,6 +34,10 @@ sealed interface Route : NavKey {
     @Serializable data object Home : Route
 
     @Serializable data object Settings : Route
+
+    @Serializable data object Models : Route
+
+    @Serializable data object Catalog : Route
 }
 
 @Composable
@@ -70,7 +76,25 @@ fun App(platform: Platform) {
                         )
                     }
                     entry<Route.Settings>(swipeDismiss = NavSwipeDirection.LeftToRight) {
-                        SettingsPage(well, onBack = { stack.removeLastOrNull() })
+                        SettingsPage(
+                            well,
+                            onBack = { stack.removeLastOrNull() },
+                            onModels = {
+                                if (stack.last() == Route.Settings) stack.add(Route.Models)
+                            },
+                        )
+                    }
+                    entry<Route.Models>(swipeDismiss = NavSwipeDirection.LeftToRight) {
+                        ModelsPage(
+                            platform.models,
+                            onBack = { stack.removeLastOrNull() },
+                            onBrowse = {
+                                if (stack.last() == Route.Models) stack.add(Route.Catalog)
+                            },
+                        )
+                    }
+                    entry<Route.Catalog>(swipeDismiss = NavSwipeDirection.LeftToRight) {
+                        CatalogPage(platform.models, onBack = { stack.removeLastOrNull() })
                     }
                 }
             }

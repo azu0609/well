@@ -165,7 +165,7 @@ private fun Prompt(
     val text = state.field.text.toString()
     val selection = state.field.selection
     val empty = text.isBlank() && state.uploading == 0
-    val busy = state.busy || state.uploading > 0
+    val busy = state.busy || state.transcribing || state.uploading > 0
     val open = focused || text.isNotEmpty() || state.uploading > 0
     val progress = animateFloatAsState(if (open) 1f else 0f, spring(0.85f, 500f))
     val previews = state.previews.toMap()
@@ -184,7 +184,12 @@ private fun Prompt(
             field = {
                 Input(
                     state.field,
-                    placeholder = if (destination.running) "Steer…" else "Awaiting a human…",
+                    placeholder =
+                        when {
+                            state.transcribing -> "Transcribing…"
+                            destination.running -> "Steer…"
+                            else -> "Awaiting a human…"
+                        },
                     modifier =
                         Modifier.focusRequester(focus)
                             .onFocusChanged { focused = it.isFocused }

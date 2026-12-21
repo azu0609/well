@@ -160,19 +160,24 @@ internal fun Modifier.holdToDictate(
                     if (ended == true) tapped()
                     if (ended != null) return@awaitEachGesture
                 }
+                if (state.transcribing || state.dictating) return@awaitEachGesture
                 val coordinates = placed ?: return@awaitEachGesture
                 fun PointerInputChange.inRoot() = coordinates.localToRoot(position)
                 val held = currentEvent.changes.firstOrNull { it.id == down.id } ?: down
                 val root = coordinates.findRootCoordinates().size
                 val arcs = Arcs(root.width.toFloat(), root.height.toFloat(), held.inRoot(), this)
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                state.dictate(arcs)
+                val finish = state.dictate(arcs, send)
+                var release = Aim.Cancel
                 try {
                     while (true) {
                         val change =
                             awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         change.consume()
-                        if (!change.pressed) break
+                        if (!change.pressed) {
+                            release = state.aim
+                            break
+                        }
                         val aim = arcs.aim(change.inRoot(), state.aim)
                         if (aim != state.aim) {
                             haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
@@ -180,7 +185,7 @@ internal fun Modifier.holdToDictate(
                         state.aim = aim
                     }
                 } finally {
-                    state.dictated(send)
+                    finish(release)
                 }
             }
         }

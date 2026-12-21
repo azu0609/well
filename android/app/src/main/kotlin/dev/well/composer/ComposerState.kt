@@ -14,10 +14,9 @@ import androidx.compose.ui.text.TextRange
 import dev.well.Well
 import dev.well.net.WellException
 import dev.well.session.Destination
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
 class ComposerState(private val well: Well, private val scope: CoroutineScope) {
@@ -49,47 +48,38 @@ class ComposerState(private val well: Well, private val scope: CoroutineScope) {
 
     var aim by mutableStateOf(Aim.Insert)
 
-    private var listening: Deferred<Boolean>? = null
-    private var finishing: Job? = null
+    var transcribing by mutableStateOf(false)
+        private set
 
-    fun dictate(arcs: Arcs) {
-        finishing?.cancel()
-        finishing = null
+    fun dictate(arcs: Arcs, onSend: () -> Unit): (Aim) -> Unit {
+        val destination = well.destination
+        val original = field.text.toString()
+        val release = CompletableDeferred<Aim>()
         this.arcs = arcs
         aim = Aim.Insert
         dictating = true
-        listening = scope.async {
-            val started =
+        val listening =
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 try {
-                    dictation.start()
+                    val heard = dictation.listen(release).trim()
+                    if (heard.isEmpty() || destination !== well.destination) return@launch
+                    val send = release.await() == Aim.Send && field.text.contentEquals(original)
+                    insert(heard, open = true)
+                    if (send) onSend()
                 } catch (e: WellException) {
                     well.toast(e.message)
-                    false
+                } finally {
+                    dictating = false
+                    transcribing = false
                 }
-            if (!started) dictating = false
-            started
-        }
-    }
-
-    fun dictated(onSend: () -> Unit) {
-        val release = aim
-        dictating = false
-        val started = listening ?: return
-        listening = null
-        finishing = scope.launch {
-            if (release == Aim.Cancel || !started.await()) {
-                dictation.cancel()
-                return@launch
             }
-            val heard =
-                try {
-                    dictation.finish().trim()
-                } catch (e: WellException) {
-                    well.toast(e.message)
-                    return@launch
-                }
-            if (heard.isNotEmpty()) insert(heard, open = true)
-            if (release == Aim.Send) onSend()
+        return { action ->
+            if (action == Aim.Cancel) listening.cancel()
+            else if (listening.isActive) {
+                dictating = false
+                transcribing = true
+                release.complete(action)
+            }
         }
     }
 

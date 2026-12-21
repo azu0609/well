@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
+import androidx.lifecycle.lifecycleScope
 import dev.well.net.WellException
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -47,7 +48,11 @@ class Platform(activity: ComponentActivity) {
 
     private val permission = Asking(activity, ActivityResultContracts.RequestPermission())
 
-    val dictation = Dictation(context) { permission.ask(Manifest.permission.RECORD_AUDIO) }
+    val models = DictationModels(context, prefs, activity.lifecycleScope)
+    val dictation =
+        Dictation(context, models, activity.lifecycleScope) {
+            permission.ask(Manifest.permission.RECORD_AUDIO)
+        }
 
     private val camera = Asking(activity, ActivityResultContracts.TakePicture())
     private val images = Asking(activity, ActivityResultContracts.PickMultipleVisualMedia(8))

@@ -20,6 +20,8 @@ file-terminal-bold-duotone
 folder-2-bold-duotone
 history-bold-duotone
 inbox-bold-duotone
+mention-circle-bold-duotone
 panel-left-linear
 server-2-bold-duotone
+slash-circle-bold-duotone
 wi-fi-high-line-duotone

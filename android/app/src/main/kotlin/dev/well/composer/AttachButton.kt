@@ -1,15 +1,17 @@
 package dev.well.composer
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,21 +21,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.well.Host
 import dev.well.Well
 import dev.well.design.Menu
 import dev.well.design.Solar
+import dev.well.design.ifEnabled
 import dev.well.design.modal
 import dev.well.platform.Attachment
 import dev.well.session.mention
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.glass.GlassCard
+import top.yukonga.miuix.kmp.glass.GlassCardDefaults
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.edgeStroke
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -42,6 +53,7 @@ internal fun AttachButton(state: ComposerState, well: Well, host: Host) {
     val size = with(LocalDensity.current) { TileSize.roundToPx() }
 
     fun pick(source: suspend () -> List<Attachment>) {
+        open = false
         well.launch {
             val picked = source()
             if (picked.isEmpty()) return@launch
@@ -73,10 +85,6 @@ internal fun AttachButton(state: ComposerState, well: Well, host: Host) {
         }
     }
     Menu { backdrop ->
-        val choose = { action: () -> Unit ->
-            open = false
-            action()
-        }
         GlassTransformPopup(
             show = open,
             onDismissRequest = { open = false },
@@ -101,21 +109,30 @@ internal fun AttachButton(state: ComposerState, well: Well, host: Host) {
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AttachTile(Solar.CameraMinimalisticBoldDuotone, "Camera") {
-                        choose { pick { listOfNotNull(well.platform.takePhoto()) } }
+                        pick { listOfNotNull(well.platform.takePhoto()) }
                     }
                     AttachTile(Solar.AlbumBoldDuotone, "Photos") {
-                        choose { pick { well.platform.pickImages() } }
+                        pick { well.platform.pickImages() }
                     }
                     AttachTile(Solar.FileStackBoldDuotone, "Files") {
-                        choose { pick { well.platform.pickFiles() } }
+                        pick { well.platform.pickFiles() }
                     }
                 }
-                Row {
-                    AttachTile(Solar.Server2BoldDuotone, "On the host") {
-                        choose {
-                            state.focusRequested = true
-                            state.insert("@", open = true)
-                        }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AttachTile(Solar.MentionCircleBoldDuotone, "Mention a host file") {
+                        open = false
+                        state.focusRequested = true
+                        state.insert("@", open = true)
+                    }
+                    val text = state.field.text.toString()
+                    AttachTile(
+                        Solar.SlashCircleBoldDuotone,
+                        "Slash commands",
+                        enabled = text.isBlank() || isCommand(text),
+                    ) {
+                        open = false
+                        if (state.field.text.isBlank()) state.field.setTextAndPlaceCursorAtEnd("/")
+                        state.focusRequested = true
                     }
                 }
             }
@@ -124,10 +141,41 @@ internal fun AttachButton(state: ComposerState, well: Well, host: Host) {
 }
 
 @Composable
-private fun RowScope.AttachTile(icon: ImageVector, label: String, onClick: () -> Unit) {
-    GlassCard(modifier = Modifier.weight(1f), onClick = onClick) {
-        Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
-            Icon(icon, label, Modifier.size(30.dp), tint = MiuixTheme.colorScheme.primary)
-        }
+private fun RowScope.AttachTile(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier.weight(1f)
+            .height(56.dp)
+            .tileSurface()
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            label,
+            Modifier.size(30.dp),
+            tint = MiuixTheme.colorScheme.primary.ifEnabled(enabled),
+        )
     }
+}
+
+@Composable
+private fun Modifier.tileSurface(): Modifier {
+    val colors = MiuixTheme.colorScheme
+    val radius = GlassCardDefaults.CornerRadius
+    if (colors.background.luminance() < 0.5f)
+        return squircleSurface(GlassCardDefaults.color(), radius)
+
+    val tint = colors.primary
+    val wash =
+        remember(tint) {
+            Brush.verticalGradient(listOf(tint.copy(alpha = 0.07f), tint.copy(alpha = 0.14f)))
+        }
+    return squircleClip(radius)
+        .edgeStroke(remember { GlassShape(radius) }, GlassEdgeStrokes.SmallLight)
+        .background(wash)
 }

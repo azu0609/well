@@ -1,17 +1,29 @@
-{ pkgs, formatter }:
+{
+  pkgs,
+  formatter,
+  version,
+}:
 let
-  buildTools = "37.0.0";
+  jdk = pkgs.jdk21;
+  versions = {
+    well = version;
+    api = "37";
+    minorApi = "2";
+    buildTools = "37.0.0";
+    ndk = "30.0.16248370";
+    cmake = "4.1.2";
+    java = pkgs.lib.versions.major jdk.version;
+  };
   android = pkgs.androidenv.composeAndroidPackages {
-    platformVersions = [ "37.2" ];
-    buildToolsVersions = [ buildTools ];
+    platformVersions = [ "${versions.api}.${versions.minorApi}" ];
+    buildToolsVersions = [ versions.buildTools ];
     includeNDK = true;
-    ndkVersions = [ "30.0.16248370" ];
-    cmakeVersions = [ "4.1.2" ];
+    ndkVersions = [ versions.ndk ];
+    cmakeVersions = [ versions.cmake ];
     includeEmulator = false;
     includeSystemImages = false;
   };
   sdk = "${android.androidsdk}/libexec/android-sdk";
-  jdk = pkgs.jdk21;
 in
 pkgs.mkShell {
   packages = [
@@ -23,6 +35,7 @@ pkgs.mkShell {
   ANDROID_HOME = sdk;
   ANDROID_SDK_ROOT = sdk;
   JAVA_HOME = jdk.home;
+  NIX_VERSIONS = (pkgs.formats.toml { }).generate "nix.versions.toml" { inherit versions; };
   TRANSCRIBE_CPP = pkgs.fetchFromGitHub {
     owner = "handy-computer";
     repo = "transcribe.cpp";
@@ -44,5 +57,5 @@ pkgs.mkShell {
       hash = "sha256-w+wA3tIk66qmczc5Ybq8LXnzCBkUiX8zJct5J6diNME=";
     };
   };
-  GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${sdk}/build-tools/${buildTools}/aapt2";
+  GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${sdk}/build-tools/${versions.buildTools}/aapt2";
 }

@@ -7,30 +7,27 @@ plugins {
     alias(libs.plugins.aboutlibraries)
 }
 
-val transcribe =
-    providers.environmentVariable("TRANSCRIBE_CPP").orNull
-        ?: error("Enter the Android dev shell (nix develop .#android) or reload direnv")
+val transcribeCpp = providers.environmentVariable("TRANSCRIBE_CPP")
+val api = nix.versions.api.get().toInt()
 
 android {
     namespace = "computer.bake.well"
-    compileSdk { version = release(37) { minorApiLevel = 2 } }
-    // What the flake's dev shell provides; AGP cannot install into the Nix store.
-    buildToolsVersion = "37.0.0"
-
-    ndkVersion = "30.0.16248370"
+    compileSdk { version = release(api) { minorApiLevel = nix.versions.minorApi.get().toInt() } }
+    buildToolsVersion = nix.versions.buildTools.get()
+    ndkVersion = nix.versions.ndk.get()
     externalNativeBuild.cmake {
         path = file("src/main/cpp/CMakeLists.txt")
-        version = "4.1.2"
+        version = nix.versions.cmake.get()
     }
 
     defaultConfig {
         ndk.abiFilters += "arm64-v8a"
-        externalNativeBuild.cmake.arguments += "-DTRANSCRIBE_CPP=$transcribe"
+        externalNativeBuild.cmake.arguments += "-DTRANSCRIBE_CPP=${transcribeCpp.get()}"
         applicationId = "computer.bake.well"
         minSdk = 33
-        targetSdk = 37
+        targetSdk = api
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = nix.versions.well.get()
     }
 
     buildTypes {
@@ -42,8 +39,9 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
+        val java = JavaVersion.toVersion(nix.versions.java.get())
+        sourceCompatibility = java
+        targetCompatibility = java
     }
 
     buildFeatures {
@@ -74,7 +72,7 @@ val knownLicenses = setOf("Apache-2.0", "CC-BY-4.0")
 
 val attributions =
     tasks.register<Attributions>("attributions") {
-        transcribe.fileProvider(providers.environmentVariable("TRANSCRIBE_CPP").map(::File))
+        transcribe.fileProvider(transcribeCpp.map(::File))
         iconify.fileProvider(providers.environmentVariable("SOLAR_ICONS").map(::File))
         spdx.fileProvider(providers.environmentVariable("SPDX_LICENSES").map(::File))
         notices.fileProvider(providers.environmentVariable("NOTICES").map(::File))

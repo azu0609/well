@@ -23,6 +23,7 @@
       each = nixpkgs.lib.genAttrs systems;
       pkgsFor = system: nixpkgs.legacyPackages.${system};
       treefmt = each (system: treefmt-nix.lib.evalModule (pkgsFor system) ./treefmt.nix);
+      version = (nixpkgs.lib.importTOML ./Cargo.toml).workspace.package.version;
       rust = each (
         system:
         let
@@ -30,7 +31,7 @@
           craneLib = crane.mkLib pkgs;
           common = {
             pname = "well";
-            version = "0.1.0";
+            inherit version;
             strictDeps = true;
             src = pkgs.lib.fileset.toSource {
               root = ./.;
@@ -146,6 +147,7 @@
         }
         // nixpkgs.lib.optionalAttrs (system == "x86_64-linux") {
           android = import ./android/shell.nix {
+            inherit version;
             pkgs = import nixpkgs {
               inherit system;
               config = {

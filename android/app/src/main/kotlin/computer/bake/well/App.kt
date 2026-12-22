@@ -23,6 +23,7 @@ import computer.bake.well.settings.CatalogPage
 import computer.bake.well.settings.DictationPage
 import computer.bake.well.settings.HostPage
 import computer.bake.well.settings.HostsPage
+import computer.bake.well.settings.LibrariesPage
 import computer.bake.well.settings.SettingsPage
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -46,6 +47,8 @@ sealed interface Route : NavKey {
     @Serializable data object Dictation : Route
 
     @Serializable data object Catalog : Route
+
+    @Serializable data object Libraries : Route
 }
 
 @Composable
@@ -92,6 +95,7 @@ fun App(platform: Platform, dictation: Dictation) {
                             onBack = back,
                             onHosts = { go(Route.Settings, Route.Hosts) },
                             onDictation = { go(Route.Settings, Route.Dictation) },
+                            onLibraries = { go(Route.Settings, Route.Libraries) },
                         )
                     }
                     entry<Route.Hosts>(swipeDismiss = NavSwipeDirection.LeftToRight) {
@@ -113,6 +117,9 @@ fun App(platform: Platform, dictation: Dictation) {
                     }
                     entry<Route.Catalog>(swipeDismiss = NavSwipeDirection.LeftToRight) {
                         CatalogPage(dictation.models, onBack = back)
+                    }
+                    entry<Route.Libraries>(swipeDismiss = NavSwipeDirection.LeftToRight) {
+                        LibrariesPage(onBack = back)
                     }
                 }
             }

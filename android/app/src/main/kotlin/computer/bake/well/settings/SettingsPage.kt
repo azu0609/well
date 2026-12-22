@@ -7,7 +7,13 @@ import computer.bake.well.model.Well
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 
 @Composable
-fun SettingsPage(well: Well, onBack: () -> Unit, onHosts: () -> Unit, onDictation: () -> Unit) {
+fun SettingsPage(
+    well: Well,
+    onBack: () -> Unit,
+    onHosts: () -> Unit,
+    onDictation: () -> Unit,
+    onLibraries: () -> Unit,
+) {
     SettingsLayout(stringResource(R.string.settings), onBack) {
         Section {
             ArrowPreference(
@@ -23,6 +29,12 @@ fun SettingsPage(well: Well, onBack: () -> Unit, onHosts: () -> Unit, onDictatio
                 summary =
                     well.dictation.models.selected?.name ?: stringResource(R.string.system_speech),
                 onClick = onDictation,
+            )
+        }
+        Section {
+            ArrowPreference(
+                title = stringResource(R.string.open_source_libraries),
+                onClick = onLibraries,
             )
         }
     }

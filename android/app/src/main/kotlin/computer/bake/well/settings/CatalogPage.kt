@@ -21,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import computer.bake.well.R
@@ -160,23 +159,14 @@ private fun ModelSheet(
     onDismiss: () -> Unit,
 ) {
     val item = files.firstOrNull()
-    val browser = LocalUriHandler.current
     val colors = MiuixTheme.colorScheme
     Sheet(show, item?.name.orEmpty(), null, onDismiss) {
         if (item == null) return@Sheet
         GlassCard {
-            BasicComponent(
-                title = stringResource(R.string.hugging_face),
-                summary = item.repo,
-                endActions = {
-                    Icon(
-                        Solar.ArrowRightUpLinear,
-                        stringResource(R.string.open_in_browser),
-                        Modifier.size(20.dp),
-                        tint = colors.onSurfaceVariantActions,
-                    )
-                },
-                onClick = { browser.openUri("https://huggingface.co/${item.repo}") },
+            LinkRow(
+                stringResource(R.string.hugging_face),
+                item.repo,
+                "https://huggingface.co/${item.repo}",
             )
             BasicComponent(
                 title = stringResource(R.string.license),

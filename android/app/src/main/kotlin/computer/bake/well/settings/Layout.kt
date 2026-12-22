@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -27,6 +28,7 @@ import computer.bake.well.design.Heading
 import computer.bake.well.design.Solar
 import computer.bake.well.design.TopBar
 import computer.bake.well.design.readable
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -124,6 +126,24 @@ internal fun Footnote(text: String, inset: Dp = 28.dp) {
         Modifier.padding(horizontal = inset, vertical = 8.dp),
         style = MiuixTheme.textStyles.footnote1,
         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+    )
+}
+
+@Composable
+internal fun LinkRow(title: String, summary: String, url: String) {
+    val browser = LocalUriHandler.current
+    BasicComponent(
+        title = title,
+        summary = summary,
+        endActions = {
+            Icon(
+                Solar.ArrowRightUpLinear,
+                stringResource(R.string.open_in_browser),
+                Modifier.size(20.dp),
+                tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+            )
+        },
+        onClick = { browser.openUri(url) },
     )
 }
 

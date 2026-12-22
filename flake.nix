@@ -191,6 +191,7 @@
                 url = "https://registry.npmjs.org/@iconify-json/solar/-/solar-1.2.17.tgz";
                 hash = "sha256-gGhymGsI0P6QXeBfaQasVbLN4Y8DNTUsF4WIA/KAkc4=";
               };
+              SPDX_LICENSES = "${pkgs.spdx-license-list-data.text}/text";
               GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${sdk}/build-tools/${buildTools}/aapt2";
             };
         }

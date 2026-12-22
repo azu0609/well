@@ -1,7 +1,10 @@
+import com.mikepenz.aboutlibraries.plugin.StrictMode
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.aboutlibraries)
 }
 
 val transcribe =
@@ -59,9 +62,38 @@ dependencies {
     implementation(libs.miuix.preference)
     implementation(libs.adaptive)
     implementation(libs.markdown.renderer)
+    implementation(libs.aboutlibraries.core)
     implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+}
+
+val knownLicenses = setOf("Apache-2.0", "CC-BY-4.0", "MIT")
+
+val attributions =
+    tasks.register<Attributions>("attributions") {
+        transcribe.fileProvider(providers.environmentVariable("TRANSCRIBE_CPP").map(::File))
+        iconify.fileProvider(providers.environmentVariable("SOLAR_ICONS").map(::File))
+        spdx.fileProvider(providers.environmentVariable("SPDX_LICENSES").map(::File))
+        licenses = knownLicenses
+        config = layout.buildDirectory.dir("generated/attributions")
+    }
+
+aboutLibraries {
+    offlineMode = true
+    collect {
+        configPath = attributions.flatMap { it.config }
+        includePlatform = false
+    }
+    library {
+        requireLicense = true
+        // Empty on Android, where they only depend on the androidx originals.
+        exclusionPatterns.add("""org\.jetbrains\.(compose|androidx)\..*""".toPattern())
+    }
+    license {
+        strictMode = StrictMode.FAIL
+        allowedLicenses = knownLicenses
+    }
 }
 
 abstract class SpeechAssets : Sync() {
@@ -74,7 +106,6 @@ androidComponents {
             tasks.register<SpeechAssets>(
                 "generateSpeechAssets${variant.name.replaceFirstChar(Char::uppercase)}"
             ) {
-                from(transcribe) { include("LICENSE", "THIRD-PARTY-LICENSES.md") }
                 from(providers.environmentVariable("TRANSCRIBE_CATALOG")) {
                     rename { "catalog.db" }
                 }

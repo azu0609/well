@@ -18,9 +18,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import computer.bake.well.R
 import computer.bake.well.design.Menu
 import computer.bake.well.design.Mono
 import computer.bake.well.design.PictogramIcon
@@ -45,16 +48,6 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val Greetings =
-    listOf(
-        "drop a message down the well",
-        "the well is listening",
-        "what shall we fish up today?",
-        "echo… echo… echo…",
-        "well, well, well",
-        "deep breath, then ask",
-    )
-
 @Composable
 internal fun Welcome(
     well: Well,
@@ -63,16 +56,21 @@ internal fun Welcome(
     onPick: () -> Unit,
     onAddHost: () -> Unit,
 ) {
-    val greeting = remember { Greetings.random() }
+    val greetings = stringArrayResource(R.array.greetings)
+    val greeting = remember { greetings.indices.random() }
     var hosts by remember { mutableStateOf(false) }
     val hostsOpener = remember { FocusRequester() }
     Column(
         Modifier.readable().fillMaxHeight().padding(horizontal = 28.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("well", style = MiuixTheme.textStyles.title1, fontWeight = FontWeight.Bold)
         Text(
-            greeting,
+            stringResource(R.string.app_name),
+            style = MiuixTheme.textStyles.title1,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            greetings[greeting],
             style = MiuixTheme.textStyles.title1,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
@@ -111,7 +109,7 @@ internal fun Welcome(
                             DropdownEntry(
                                 listOf(
                                     DropdownItem(
-                                        "Add a Host…",
+                                        stringResource(R.string.add_host_ellipsis),
                                         onClick = {
                                             hosts = false
                                             onAddHost()
@@ -163,13 +161,21 @@ internal fun Hostless(onAddHost: () -> Unit) {
         Modifier.readable().fillMaxHeight().padding(horizontal = 28.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("well", style = MiuixTheme.textStyles.title1, fontWeight = FontWeight.Bold)
         Text(
-            "Run well-serve on an address only you can reach, such as your machine's on Tailscale, and add it as a host.",
+            stringResource(R.string.app_name),
+            style = MiuixTheme.textStyles.title1,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            stringResource(R.string.hostless),
             Modifier.padding(top = 8.dp),
             style = MiuixTheme.textStyles.body1,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
-        TextButton("Add a Host", onClick = onAddHost, modifier = Modifier.padding(top = 16.dp))
+        TextButton(
+            stringResource(R.string.add_host),
+            onClick = onAddHost,
+            modifier = Modifier.padding(top = 16.dp),
+        )
     }
 }

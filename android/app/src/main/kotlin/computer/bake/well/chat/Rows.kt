@@ -44,6 +44,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import computer.bake.well.R
 import computer.bake.well.design.BubbleShape
 import computer.bake.well.design.Markdown
 import computer.bake.well.design.Menu
@@ -108,8 +110,8 @@ fun RowView(row: Row, tail: Boolean, actions: Actions) {
         is Thought -> ThoughtView(row, actions)
         is Call -> CallView(row, actions)
         is Work -> WorkView(row, actions)
-        is Notice -> Service(row.text, error = row.error)
-        is Day -> Service(heading(row.time))
+        is Notice -> Service(row.text.read(), error = row.error)
+        is Day -> Service(heading(row.time).read())
         is Pending -> PendingView(row, tail, actions)
         Working -> WorkingView()
     }
@@ -120,9 +122,18 @@ private fun SaidView(said: Said, tail: Boolean, actions: Actions) {
     val from = said.from
     val menu = buildList {
         if (said.text.isNotBlank())
-            add(DropdownItem("Copy", onClick = { actions.onCopy(said.text) }))
-        if (from == null) add(DropdownItem("Edit", onClick = { actions.onEdit(said) }))
-        else add(DropdownItem("Open ${stem(from)}", onClick = { actions.onOpen(from) }))
+            add(
+                DropdownItem(stringResource(R.string.copy), onClick = { actions.onCopy(said.text) })
+            )
+        if (from == null)
+            add(DropdownItem(stringResource(R.string.edit), onClick = { actions.onEdit(said) }))
+        else
+            add(
+                DropdownItem(
+                    stringResource(R.string.open_session, stem(from)),
+                    onClick = { actions.onOpen(from) },
+                )
+            )
     }
     Bubble(speaker = from, tail = tail, menu = menu) {
         if (from != null) Sender(from, actions.onOpen)
@@ -134,9 +145,14 @@ private fun SaidView(said: Said, tail: Boolean, actions: Actions) {
 @Composable
 internal fun ReplyView(reply: Reply, tail: Boolean, actions: Actions) {
     val menu = buildList {
-        add(DropdownItem("Copy", onClick = { actions.onCopy(reply.text) }))
+        add(DropdownItem(stringResource(R.string.copy), onClick = { actions.onCopy(reply.text) }))
         if (reply.end != null)
-            add(DropdownItem("Branch from here", onClick = { actions.onBranch(reply) }))
+            add(
+                DropdownItem(
+                    stringResource(R.string.branch_from_here),
+                    onClick = { actions.onBranch(reply) },
+                )
+            )
     }
     Bubble(speaker = actions.session, tail = tail, menu = menu) {
         Markdown(reply.text)
@@ -148,14 +164,22 @@ internal fun ReplyView(reply: Reply, tail: Boolean, actions: Actions) {
 private fun PendingView(pending: Pending, tail: Boolean, actions: Actions) {
     val entry = pending.entry
     entry.line?.let {
-        val next = if (it.kind == "well.compact") "compact" else describe(it)
-        return Service("Next: $next", icon = Solar.ClockCircleLinear)
+        val next =
+            if (it.kind == "well.compact") stringResource(R.string.next_compact)
+            else describe(it)?.read().orEmpty()
+        return Service(stringResource(R.string.next, next), icon = Solar.ClockCircleLinear)
     }
     val text = entry.text.orEmpty()
     val mine = entry.from == null
     val menu = buildList {
-        add(DropdownItem("Copy", onClick = { actions.onCopy(text) }))
-        if (mine) add(DropdownItem("Back to the composer", onClick = { actions.onRecall(pending) }))
+        add(DropdownItem(stringResource(R.string.copy), onClick = { actions.onCopy(text) }))
+        if (mine)
+            add(
+                DropdownItem(
+                    stringResource(R.string.back_to_composer),
+                    onClick = { actions.onRecall(pending) },
+                )
+            )
     }
     Bubble(speaker = entry.from, tail = tail, menu = menu, faded = true) {
         entry.from?.let { Sender(it, actions.onOpen) }
@@ -325,7 +349,7 @@ private fun WorkingView() {
         rememberInfiniteTransition()
             .animateFloat(-0.5f, 1.5f, infiniteRepeatable(tween(1600, easing = LinearEasing)))
     Text(
-        "Thinking…",
+        stringResource(R.string.working),
         Modifier.padding(start = RowIndent + 4.dp)
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {

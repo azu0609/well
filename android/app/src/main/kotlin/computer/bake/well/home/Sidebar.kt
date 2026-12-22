@@ -49,9 +49,11 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import computer.bake.well.R
 import computer.bake.well.design.Empty
 import computer.bake.well.design.Fleeting
 import computer.bake.well.design.Solar
@@ -59,6 +61,8 @@ import computer.bake.well.design.Trouble
 import computer.bake.well.model.Host
 import computer.bake.well.model.Well
 import computer.bake.well.net.Summary
+import computer.bake.well.text.Phrase
+import computer.bake.well.text.count
 import computer.bake.well.text.day
 import computer.bake.well.text.directoryOf
 import computer.bake.well.text.parentOf
@@ -145,7 +149,7 @@ fun Sidebar(
                     hosts.forEach { host ->
                         val error = host.error ?: return@forEach
                         item(key = "error.${host.id}") {
-                            Trouble(host.name, error, sides.padding(bottom = 8.dp))
+                            Trouble(host.name, error.read(), sides.padding(bottom = 8.dp))
                         }
                     }
                     when {
@@ -153,8 +157,8 @@ fun Sidebar(
                             item(key = "empty") {
                                 Empty(
                                     Solar.Server2BoldDuotone,
-                                    "No hosts yet",
-                                    "Add one to see its sessions here.",
+                                    stringResource(R.string.empty_hosts),
+                                    stringResource(R.string.empty_hosts_sidebar_hint),
                                     Modifier.fillParentMaxHeight(0.6f),
                                 )
                             }
@@ -162,8 +166,8 @@ fun Sidebar(
                             item(key = "empty") {
                                 Empty(
                                     Solar.Server2BoldDuotone,
-                                    "No hosts selected",
-                                    "Pick some from the menu below.",
+                                    stringResource(R.string.empty_selection),
+                                    stringResource(R.string.empty_selection_hint),
                                     Modifier.fillParentMaxHeight(0.6f),
                                 )
                             }
@@ -172,15 +176,15 @@ fun Sidebar(
                                 if (page == Page.Unread)
                                     Empty(
                                         Solar.CupHotBoldDuotone,
-                                        "All caught up",
-                                        "Nothing's waiting on you.",
+                                        stringResource(R.string.empty_unread),
+                                        stringResource(R.string.empty_unread_hint),
                                         Modifier.fillParentMaxHeight(0.6f),
                                     )
                                 else
                                     Empty(
                                         Solar.ChatRoundDotsBoldDuotone,
-                                        "No sessions yet",
-                                        "Tap + to start one.",
+                                        stringResource(R.string.empty_sessions),
+                                        stringResource(R.string.empty_sessions_hint),
                                         Modifier.fillParentMaxHeight(0.6f),
                                     )
                             }
@@ -263,7 +267,7 @@ fun Sidebar(
             GlassIconButton(onClick = onNew, backdrop = backdrop, size = 48.dp) {
                 Icon(
                     Solar.AddLinear,
-                    "New session",
+                    stringResource(R.string.new_session),
                     Modifier.size(24.dp),
                     tint = MiuixTheme.colorScheme.onSurface,
                 )
@@ -275,7 +279,7 @@ fun Sidebar(
 private fun LazyListState.raised(head: Int) =
     if (firstVisibleItemIndex > 0) head.toFloat() else firstVisibleItemScrollOffset.toFloat()
 
-private class Section(val period: String, val lines: List<Line>) {
+private class Section(val period: Phrase, val lines: List<Line>) {
     val recent = day(lines.newest).isAfter(LocalDate.now().minusDays(2))
 }
 
@@ -298,18 +302,22 @@ private fun SectionHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            section.period,
+            section.period.read(),
             Modifier.weight(1f),
             style = MiuixTheme.textStyles.subtitle,
             color = color,
             maxLines = 1,
         )
         Fleeting(!open) {
-            Text("${section.lines.size}", style = MiuixTheme.textStyles.footnote1, color = color)
+            Text(
+                count(section.lines.size).read(),
+                style = MiuixTheme.textStyles.footnote1,
+                color = color,
+            )
         }
         Icon(
             Solar.AltArrowRightLinear,
-            if (open) "Fold" else "Unfold",
+            stringResource(if (open) R.string.fold else R.string.unfold),
             Modifier.padding(start = 6.dp).size(16.dp).graphicsLayer { rotationZ = turn },
             tint = color,
         )

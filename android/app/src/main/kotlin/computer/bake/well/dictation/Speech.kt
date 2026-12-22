@@ -5,7 +5,9 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
+import computer.bake.well.R
 import computer.bake.well.net.WellException
+import computer.bake.well.net.reason
 import java.io.File
 import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
@@ -112,9 +114,9 @@ internal class Transcriber(private val scope: CoroutineScope) {
                 } catch (e: IllegalStateException) {
                     close()
                     currentCoroutineContext().ensureActive()
-                    throw WellException("Dictation failed: ${e.message}")
+                    throw WellException(R.string.dictation_failed, e.reason)
                 } catch (_: LinkageError) {
-                    throw WellException("On-device dictation is unavailable on this device")
+                    throw WellException(R.string.dictation_unavailable)
                 } finally {
                     expiry =
                         scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -238,21 +240,20 @@ private suspend fun Dictation.record(released: Deferred<*>, frames: Channel<Floa
                 .setBufferSizeInBytes(RATE * Float.SIZE_BYTES / 4)
                 .build()
         } catch (_: RuntimeException) {
-            throw WellException("Microphone unavailable")
+            throw WellException(R.string.microphone_unavailable)
         }
     try {
         mic.startRecording()
         if (mic.recordingState != AudioRecord.RECORDSTATE_RECORDING)
-            throw WellException("Microphone unavailable")
+            throw WellException(R.string.microphone_unavailable)
         while (!released.isCompleted) {
             currentCoroutineContext().ensureActive()
             val frame = FloatArray(FRAME)
             val count = mic.read(frame, 0, FRAME, AudioRecord.READ_BLOCKING)
-            if (count <= 0) throw WellException("Microphone stopped recording")
+            if (count <= 0) throw WellException(R.string.microphone_stopped)
             val samples = if (count == FRAME) frame else frame.copyOf(count)
             level.value = (samples.rms() * 10f).coerceAtMost(1f)
-            if (!frames.trySend(samples).isSuccess)
-                throw WellException("This model can't keep up. Try a smaller one.")
+            if (!frames.trySend(samples).isSuccess) throw WellException(R.string.model_too_slow)
         }
     } finally {
         mic.release()

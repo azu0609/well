@@ -2,6 +2,7 @@ package computer.bake.well.model
 
 import androidx.compose.runtime.Immutable
 import computer.bake.well.net.Queued
+import computer.bake.well.text.Phrase
 
 @Immutable
 sealed interface Row {
@@ -43,7 +44,7 @@ data class Call(
 
 data class Notice(
     override val key: String,
-    val text: String,
+    val text: Phrase,
     val error: Boolean,
     override val time: Long?,
 ) : Item

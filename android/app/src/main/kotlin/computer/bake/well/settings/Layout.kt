@@ -19,8 +19,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import computer.bake.well.R
 import computer.bake.well.design.Heading
 import computer.bake.well.design.Solar
 import computer.bake.well.design.TopBar
@@ -49,7 +51,13 @@ internal fun SettingsScaffold(
             TopBar(
                 backdrop,
                 scrolled,
-                navigation = { BarButton(Solar.AltArrowLeftLinear, "Back", onClick = onBack) },
+                navigation = {
+                    BarButton(
+                        Solar.AltArrowLeftLinear,
+                        stringResource(R.string.back),
+                        onClick = onBack,
+                    )
+                },
                 actions = actions,
             ) {
                 Heading(title)
@@ -124,7 +132,7 @@ internal fun Check(checked: Boolean) {
     if (checked)
         Icon(
             Solar.CheckCircleLineDuotone,
-            "Selected",
+            stringResource(R.string.checked),
             Modifier.size(24.dp),
             tint = MiuixTheme.colorScheme.primary,
         )

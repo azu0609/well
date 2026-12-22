@@ -10,13 +10,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import computer.bake.well.R
 import computer.bake.well.design.Solar
 import computer.bake.well.dictation.DictationModels
 import computer.bake.well.dictation.VoiceModel
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-
-internal const val SystemSpeech = "Android speech recognition"
 
 @Composable
 fun DictationPage(models: DictationModels, onBack: () -> Unit, onBrowse: () -> Unit) {
@@ -30,26 +30,26 @@ fun DictationPage(models: DictationModels, onBack: () -> Unit, onBrowse: () -> U
             uri?.let(models::importFile)
         }
     SettingsLayout(
-        "Dictation",
+        stringResource(R.string.dictation),
         onBack,
         actions = {
-            BarButton(Solar.UploadMinimalisticBoldDuotone, "Import a model") {
+            BarButton(Solar.UploadMinimalisticBoldDuotone, stringResource(R.string.import_model)) {
                 picker.launch(arrayOf("*/*"))
             }
         },
     ) {
         Section {
             ArrowPreference(
-                title = "Language",
-                summary = Language(models.language).name,
+                title = stringResource(R.string.language),
+                summary = Language(models.language, stringResource(R.string.automatic)).name,
                 enabled = model == null || model.languages.size > 1,
                 onClick = { choosing = true },
             )
         }
-        Section("Model") {
+        Section(stringResource(R.string.model)) {
             BasicComponent(
-                title = SystemSpeech,
-                summary = "System service · May use the network",
+                title = stringResource(R.string.system_speech),
+                summary = stringResource(R.string.system_speech_summary),
                 endActions = { Check(model == null) },
                 onClick = { models.select(null) },
             )
@@ -66,7 +66,7 @@ fun DictationPage(models: DictationModels, onBack: () -> Unit, onBrowse: () -> U
                     modifier =
                         Modifier.combinedClickable(
                             onClick = { models.select(installed) },
-                            onLongClickLabel = "Remove model",
+                            onLongClickLabel = stringResource(R.string.remove_model),
                             onLongClick = {
                                 removal = installed
                                 inUse = installed == model
@@ -77,19 +77,26 @@ fun DictationPage(models: DictationModels, onBack: () -> Unit, onBrowse: () -> U
             }
             models.transfers.forEach { Progress(it) }
         }
-        Section { ArrowPreference(title = "Browse all models", onClick = onBrowse) }
+        Section {
+            ArrowPreference(title = stringResource(R.string.browse_all_models), onClick = onBrowse)
+        }
     }
     LanguageSheet(choosing, models) { choosing = false }
     removal?.let { removed ->
         ConfirmDialog(
             removing,
-            "Remove “${removed.name}”?",
-            "Remove",
+            stringResource(R.string.remove_named, removed.name),
+            stringResource(R.string.remove),
             onDismiss = { removing = false },
             onConfirm = { models.remove(removed) },
             summary =
-                "Frees ${size(removed.size)}." +
-                    if (inUse) " Dictation switches to $SystemSpeech." else "",
+                if (inUse)
+                    stringResource(
+                        R.string.remove_active_model_summary,
+                        size(removed.size),
+                        stringResource(R.string.system_speech),
+                    )
+                else stringResource(R.string.remove_model_summary, size(removed.size)),
         )
     }
 }

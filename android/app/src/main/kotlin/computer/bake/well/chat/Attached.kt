@@ -26,10 +26,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import computer.bake.well.R
 import computer.bake.well.design.Solar
 import computer.bake.well.model.Attached
 import computer.bake.well.model.Row
@@ -49,7 +51,7 @@ internal fun Brought(attached: Attached) {
             File(
                 Solar.FileTextBoldDuotone,
                 baseName(attached.path),
-                "${attached.lines} line${if (attached.lines == 1) "" else "s"}",
+                pluralStringResource(R.plurals.lines, attached.lines, attached.lines),
             )
     }
 }

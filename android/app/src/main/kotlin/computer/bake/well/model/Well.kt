@@ -8,6 +8,7 @@ import computer.bake.well.dictation.Dictation
 import computer.bake.well.net.Profile
 import computer.bake.well.net.WellException
 import computer.bake.well.platform.Platform
+import computer.bake.well.text.Phrase
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -111,8 +112,8 @@ class Well(
         prefs[DIRECTORY + host.id] = dir
     }
 
-    fun toast(message: String?) {
-        scope.launch { snackbar.showSnackbar(message ?: "Something went wrong") }
+    fun toast(phrase: Phrase) {
+        scope.launch { snackbar.showSnackbar(phrase.read(platform.resources)) }
     }
 
     fun launch(action: suspend () -> Unit) {
@@ -120,7 +121,7 @@ class Well(
             try {
                 action()
             } catch (e: WellException) {
-                toast(e.message)
+                toast(e.phrase)
             }
         }
     }

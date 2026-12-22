@@ -34,8 +34,10 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import computer.bake.well.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -192,7 +194,7 @@ fun PullIndicator(pull: PullToNew, modifier: Modifier = Modifier) {
                 }
         )
         Text(
-            "New session",
+            stringResource(R.string.new_session),
             Modifier.padding(top = 8.dp),
             style = MiuixTheme.textStyles.footnote1,
             color = if (pull.armed) colors.onSurface else colors.onSurfaceVariantSummary,

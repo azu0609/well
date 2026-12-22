@@ -40,10 +40,12 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import computer.bake.well.R
 import computer.bake.well.design.Mono
 import computer.bake.well.design.Sheet
 import computer.bake.well.design.SheetTitle
@@ -91,7 +93,7 @@ fun DirectoryPicker(
                 try {
                     host.server.mentions("/", dir).map(::unquoted)
                 } catch (e: WellException) {
-                    if (dir == at) well.toast(e.message)
+                    if (dir == at) well.toast(e.phrase)
                     emptyList()
                 }
         }
@@ -149,7 +151,7 @@ fun DirectoryPicker(
                 enabled = reachable,
                 role = GlassDialogButtonRole.Primary,
             ) {
-                Text("Use", style = MiuixTheme.textStyles.button)
+                Text(stringResource(R.string.use), style = MiuixTheme.textStyles.button)
             }
         },
         onDismissFinished = { closed++ },
@@ -291,7 +293,7 @@ private fun LazyListScope.entries(
         inside.isEmpty() ->
             item {
                 Text(
-                    "Nothing in here",
+                    stringResource(R.string.empty_directory),
                     Modifier.padding(horizontal = 12.dp),
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,

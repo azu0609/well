@@ -25,10 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import computer.bake.well.R
 import computer.bake.well.design.Markdown
 import computer.bake.well.design.Mono
 import computer.bake.well.design.Solar
@@ -154,7 +156,7 @@ internal fun CallView(call: Call, actions: Actions) {
                     Status.Passed ->
                         Icon(
                             Solar.CheckCircleLineDuotone,
-                            "Done",
+                            stringResource(R.string.done),
                             Modifier.size(16.dp),
                             tint = colors.primary,
                         )
@@ -187,12 +189,15 @@ internal fun WorkView(work: Work, actions: Actions) {
             .groupingBy { it.name }
             .eachCount()
     val ran =
-        calls.entries.joinToString(", ") { (name, count) ->
-            if (count == 1) name else "$name ×$count"
-        }
+        calls.entries
+            .map { (name, count) ->
+                if (count == 1) name else stringResource(R.string.call_repeated, name, count)
+            }
+            .joinToString(", ")
     val summary =
         listOfNotNull(
-                work.seconds?.let { "Worked for ${duration(it)}" } ?: "Worked",
+                work.seconds?.let { stringResource(R.string.worked_for, duration(it).read()) }
+                    ?: stringResource(R.string.worked),
                 ran.takeIf { it.isNotEmpty() },
             )
             .joinToString(" · ")
@@ -230,7 +235,7 @@ private fun Step(step: Item, actions: Actions) {
         is Thought -> ThoughtView(step, actions)
         is Call -> CallView(step, actions)
         is Reply -> ReplyView(step, tail = true, actions)
-        is Notice -> Service(step.text, error = step.error)
+        is Notice -> Service(step.text.read(), error = step.error)
         is Said -> Unit
     }
 }

@@ -1,5 +1,10 @@
 package computer.bake.well.net
 
+import androidx.annotation.StringRes
+import computer.bake.well.R
+import computer.bake.well.text.Phrase
+import computer.bake.well.text.Verbatim
+import computer.bake.well.text.phrase
 import java.io.BufferedReader
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -18,7 +23,16 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 
-class WellException(message: String, val status: Int = 0) : Exception(message)
+class WellException(val phrase: Phrase, val status: Int = 0) : Exception(phrase.toString()) {
+    constructor(@StringRes id: Int, vararg args: Any) : this(phrase(id, *args))
+}
+
+val Throwable.reason: Phrase
+    get() =
+        when (this) {
+            is WellException -> phrase
+            else -> message?.let(::Verbatim) ?: phrase(R.string.something_went_wrong)
+        }
 
 private val json = Json { ignoreUnknownKeys = true }
 
@@ -117,7 +131,7 @@ class Server(address: String) {
                     connection.inputStream.bufferedReader().use {
                         it.events(parse) { event -> trySendBlocking(event) }
                     }
-                    close(WellException("well-serve ended the stream"))
+                    close(WellException(R.string.stream_ended))
                 } catch (e: IOException) {
                     close(unreachable(e))
                 } catch (e: WellException) {
@@ -177,11 +191,14 @@ class Server(address: String) {
         val status = connection.responseCode
         if (status < 400) return
         val said = connection.errorStream?.use { it.readBytes().decodeToString().trim() }
-        throw WellException(said?.ifEmpty { null } ?: "well-serve answered $status", status)
+        throw WellException(
+            said?.ifEmpty { null }?.let(::Verbatim) ?: phrase(R.string.server_answered, status),
+            status,
+        )
     }
 
     private fun unreachable(e: IOException) =
-        WellException("Cannot reach well-serve at $base: ${e.message}")
+        WellException(R.string.server_unreachable, base, e.reason)
 }
 
 private fun <T : Any> BufferedReader.events(

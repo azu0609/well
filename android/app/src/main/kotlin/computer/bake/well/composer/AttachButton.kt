@@ -25,8 +25,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import computer.bake.well.R
 import computer.bake.well.design.Menu
 import computer.bake.well.design.Solar
 import computer.bake.well.design.ifEnabled
@@ -77,7 +79,7 @@ internal fun AttachButton(state: ComposerState, well: Well, host: Host) {
     Box(Modifier.glassPopupAnchor(anchor, cornerRadius = 18.dp).focusRequester(opener)) {
         ToolButton(
             Solar.AddCircleBoldDuotone,
-            "Attach",
+            stringResource(R.string.attach),
             enabled = host.error == null,
         ) {
             open = true
@@ -107,18 +109,24 @@ internal fun AttachButton(state: ComposerState, well: Well, host: Host) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AttachTile(Solar.CameraMinimalisticBoldDuotone, "Camera") {
+                    AttachTile(
+                        Solar.CameraMinimalisticBoldDuotone,
+                        stringResource(R.string.camera),
+                    ) {
                         pick { listOfNotNull(well.platform.takePhoto()) }
                     }
-                    AttachTile(Solar.AlbumBoldDuotone, "Photos") {
+                    AttachTile(Solar.AlbumBoldDuotone, stringResource(R.string.photos)) {
                         pick { well.platform.pickImages() }
                     }
-                    AttachTile(Solar.FileStackBoldDuotone, "Files") {
+                    AttachTile(Solar.FileStackBoldDuotone, stringResource(R.string.files)) {
                         pick { well.platform.pickFiles() }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AttachTile(Solar.MentionCircleBoldDuotone, "Mention a host file") {
+                    AttachTile(
+                        Solar.MentionCircleBoldDuotone,
+                        stringResource(R.string.mention_host_file),
+                    ) {
                         open = false
                         state.focusRequested = true
                         state.insert("@", open = true)
@@ -126,7 +134,7 @@ internal fun AttachButton(state: ComposerState, well: Well, host: Host) {
                     val text = state.field.text.toString()
                     AttachTile(
                         Solar.SlashCircleBoldDuotone,
-                        "Slash commands",
+                        stringResource(R.string.slash_commands),
                         enabled = text.isBlank() || isCommand(text),
                     ) {
                         open = false

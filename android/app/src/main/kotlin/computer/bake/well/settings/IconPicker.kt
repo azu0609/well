@@ -29,9 +29,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import computer.bake.well.R
 import computer.bake.well.design.HostIcon
 import computer.bake.well.design.Hues
 import computer.bake.well.design.Pictograms
@@ -70,11 +72,11 @@ fun IconSheet(show: Boolean, well: Well, host: Host, height: Dp, onDismiss: () -
     fun pick(picked: Pictogram) = well.launch { host.depict(picked) }
     Sheet(
         show,
-        title = { SheetTitle("Icon") },
+        title = { SheetTitle(stringResource(R.string.icon)) },
         opener = null,
         onDismiss = onDismiss,
         onBack = null,
-        bottomAction = { SearchField(search, "Search icons", backdrop) },
+        bottomAction = { SearchField(search, stringResource(R.string.search_icons), backdrop) },
         onDismissFinished = { search.clearText() },
         endAction = {
             GlassIconButton(
@@ -144,8 +146,8 @@ fun IconSheet(show: Boolean, well: Well, host: Host, height: Dp, onDismiss: () -
             }
             line("credit") {
                 Text(
-                    if (matches.isEmpty()) "No icons match “$query”"
-                    else "Solar Icons by 480 Design",
+                    if (matches.isEmpty()) stringResource(R.string.no_icons_match, query)
+                    else stringResource(R.string.icon_credit),
                     Modifier.fillMaxWidth().padding(vertical = 8.dp),
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -162,17 +164,22 @@ private fun LazyGridScope.line(key: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun Palette(color: Color, modifier: Modifier = Modifier) {
-    Icon(Solar.PaletteRoundBoldDuotone, "Tint", modifier.size(24.dp), tint = color)
+    Icon(
+        Solar.PaletteRoundBoldDuotone,
+        stringResource(R.string.tint),
+        modifier.size(24.dp),
+        tint = color,
+    )
 }
 
 @Composable
 private fun Tints(tint: UInt?, onTint: (UInt?) -> Unit) {
     val accent = MiuixTheme.colorScheme.primary
-    (listOf("Accent" to null) + Hues.map { (name, hue) -> name to hue.toArgb().toUInt() })
+    (listOf(R.string.accent to null) + Hues.map { (name, hue) -> name to hue.toArgb().toUInt() })
         .forEach { (name, choice) ->
             val color = choice?.let { Color(it.toInt()) } ?: accent
             GlassPopupItem(
-                name,
+                stringResource(name),
                 onClick = { onTint(choice) },
                 icon = Dot,
                 selected = choice == tint,

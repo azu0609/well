@@ -3,17 +3,19 @@ package computer.bake.well.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import computer.bake.well.R
 import computer.bake.well.model.Well
 
 @Composable
 fun AddHostDialog(show: Boolean, well: Well, onDismiss: () -> Unit) {
     TextDialog(
         show,
-        "Add a Host",
-        "Address",
+        stringResource(R.string.add_host),
+        stringResource(R.string.address),
         onDismiss = onDismiss,
         onConfirm = well::add,
-        confirm = "Add",
+        confirm = stringResource(R.string.add),
         address = true,
     )
 }

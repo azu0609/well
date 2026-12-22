@@ -13,9 +13,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import computer.bake.well.R
 import computer.bake.well.design.SearchField
 import computer.bake.well.design.Sheet
 import computer.bake.well.design.SheetTitle
@@ -29,10 +31,10 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-internal class Language(val code: String) {
+internal class Language(val code: String, automatic: String) {
     private val locale = Locale.forLanguageTag(code)
 
-    val name = if (code.isEmpty()) "Automatic" else locale.displayName.ifBlank { code }
+    val name = if (code.isEmpty()) automatic else locale.displayName.ifBlank { code }
 
     val native =
         locale
@@ -56,13 +58,14 @@ internal class Language(val code: String) {
 @Composable
 internal fun LanguageSheet(show: Boolean, models: DictationModels, onDismiss: () -> Unit) {
     val model = models.selected
+    val automatic = stringResource(R.string.automatic)
     val languages =
-        remember(model) {
+        remember(model, automatic) {
             val codes =
                 model?.languages ?: (listOf("") + Locale.getAvailableLocales().map { it.language })
             codes
                 .distinct()
-                .map(::Language)
+                .map { Language(it, automatic) }
                 .sortedWith(
                     compareBy<Language> { it.code.isNotEmpty() }
                         .thenBy(Collator.getInstance()) { it.name }
@@ -71,11 +74,11 @@ internal fun LanguageSheet(show: Boolean, models: DictationModels, onDismiss: ()
     val search = rememberTextFieldState()
     Sheet(
         show,
-        title = { SheetTitle("Language") },
+        title = { SheetTitle(stringResource(R.string.language)) },
         opener = null,
         onDismiss = onDismiss,
         onBack = null,
-        bottomAction = { SearchField(search, "Search languages", backdrop) },
+        bottomAction = { SearchField(search, stringResource(R.string.search_languages), backdrop) },
         onDismissFinished = { search.clearText() },
     ) { viewport ->
         val query = search.text.toString()
@@ -96,7 +99,7 @@ internal fun LanguageSheet(show: Boolean, models: DictationModels, onDismiss: ()
             if (shown.isEmpty())
                 item(key = "none") {
                     Text(
-                        "No languages match “$query”",
+                        stringResource(R.string.no_languages_match, query),
                         Modifier.fillMaxWidth().padding(vertical = 8.dp),
                         style = MiuixTheme.textStyles.footnote1,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,

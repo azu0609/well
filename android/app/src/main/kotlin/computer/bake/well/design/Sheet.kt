@@ -55,6 +55,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -63,6 +64,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
+import computer.bake.well.R
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Icon
@@ -319,7 +321,7 @@ private fun Header(
             Crossfade(onBack != null) { back ->
                 Icon(
                     if (back) Solar.AltArrowLeftLinear else Solar.CloseLinear,
-                    if (back) "Back" else "Close",
+                    stringResource(if (back) R.string.back else R.string.close),
                     Modifier.size(24.dp),
                     tint = colors.onSurface,
                 )

@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import computer.bake.well.R
 import computer.bake.well.composer.ComposerState
 import computer.bake.well.design.Readable
 import computer.bake.well.model.Chat
@@ -42,6 +43,7 @@ import computer.bake.well.model.Move
 import computer.bake.well.model.Pending
 import computer.bake.well.model.Well
 import computer.bake.well.model.move
+import computer.bake.well.text.phrase
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -134,7 +136,7 @@ internal fun Messages(
             onRecall = { pending ->
                 well.launch {
                     val text = chat.recall(pending.entry)
-                    if (text == null) well.toast("A runner took it already")
+                    if (text == null) well.toast(phrase(R.string.already_taken))
                     else composer.restore(text)
                 }
             },
@@ -171,7 +173,7 @@ internal fun Messages(
             item(key = "error") {
                 if (error != null) {
                     Text(
-                        error,
+                        error.read(),
                         Modifier.padding(16.dp),
                         color = MiuixTheme.colorScheme.error,
                         style = MiuixTheme.textStyles.footnote1,

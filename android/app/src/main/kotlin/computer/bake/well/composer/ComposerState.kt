@@ -11,9 +11,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.TextRange
+import computer.bake.well.R
 import computer.bake.well.model.Destination
 import computer.bake.well.model.Well
 import computer.bake.well.net.WellException
+import computer.bake.well.text.Verbatim
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -67,7 +69,7 @@ class ComposerState(private val well: Well, private val scope: CoroutineScope) {
                     insert(heard, open = true)
                     if (send) onSend()
                 } catch (e: WellException) {
-                    well.toast(e.message)
+                    well.toast(e.phrase)
                 } finally {
                     dictating = false
                     transcribing = false
@@ -133,7 +135,7 @@ class ComposerState(private val well: Well, private val scope: CoroutineScope) {
         val dir = destination.dir
         val effect = host.server.command(dir, destination.session, text)
         if (destination !== well.destination || destination.host !== host || destination.dir != dir)
-            throw WellException("Command finished in another chat")
+            throw WellException(R.string.command_elsewhere)
         effect.open?.let { path ->
             if (path.isEmpty()) well.newChat(host, dir) else well.open(host, path)
         }
@@ -144,7 +146,7 @@ class ComposerState(private val well: Well, private val scope: CoroutineScope) {
         effect.clipboard?.let(well.platform::copy)
         val note = effect.output.trimEnd('\n')
         if (note.isNotBlank()) {
-            if ('\n' in note || note.length > 120) output = note else well.toast(note)
+            if ('\n' in note || note.length > 120) output = note else well.toast(Verbatim(note))
         }
         if (effect.quit) well.platform.quit()
     }
@@ -164,7 +166,7 @@ class ComposerState(private val well: Well, private val scope: CoroutineScope) {
             } catch (e: WellException) {
                 if (from == prompt) restore(text)
                 else from?.let { prompts[it] = restored(prompts[it].orEmpty(), text) }
-                well.toast(e.message)
+                well.toast(e.phrase)
             } finally {
                 busy = false
             }

@@ -49,12 +49,14 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import computer.bake.well.R
 import computer.bake.well.design.Fleeting
 import computer.bake.well.design.Glyphs
 import computer.bake.well.design.Mono
@@ -85,7 +87,12 @@ fun Composer(
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(state, destination) { state.compose(destination) }
-    Sheet(state.output != null, "Command output", null, { state.output = null }) {
+    Sheet(
+        state.output != null,
+        stringResource(R.string.command_output),
+        null,
+        { state.output = null },
+    ) {
         Text(state.output.orEmpty(), fontFamily = Mono)
     }
     val submit =
@@ -168,9 +175,9 @@ private fun Prompt(
                     state.field,
                     placeholder =
                         when {
-                            state.transcribing -> "Transcribing…"
-                            destination.running -> "Steer…"
-                            else -> "Awaiting a human…"
+                            state.transcribing -> stringResource(R.string.prompt_transcribing)
+                            destination.running -> stringResource(R.string.prompt_running)
+                            else -> stringResource(R.string.prompt)
                         },
                     modifier =
                         Modifier.focusRequester(focus)
@@ -190,7 +197,7 @@ private fun Prompt(
                         ) {
                             Icon(
                                 Solar.WiFiHighLineDuotone,
-                                "Hold to dictate",
+                                stringResource(R.string.hold_to_dictate),
                                 Modifier.size(24.dp).graphicsLayer { rotationZ = 90f },
                                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
@@ -201,7 +208,7 @@ private fun Prompt(
                             Spacer(Modifier.width(4.dp))
                             if (destination.running && empty) {
                                 RoundAction(
-                                    "Stop",
+                                    stringResource(R.string.stop),
                                     enabled = true,
                                     busy = stopping,
                                     onClick = onStop,
@@ -210,7 +217,7 @@ private fun Prompt(
                                 }
                             } else {
                                 RoundAction(
-                                    "Send",
+                                    stringResource(R.string.send),
                                     enabled = !empty && destination.host.error == null,
                                     busy = busy,
                                     onClick = onSubmit,

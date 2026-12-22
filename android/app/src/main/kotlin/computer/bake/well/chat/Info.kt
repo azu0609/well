@@ -9,7 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import computer.bake.well.R
 import computer.bake.well.design.Sheet
 import computer.bake.well.model.Chat
 import computer.bake.well.model.Well
@@ -35,47 +37,66 @@ fun InfoSheet(
     val usage = chat.usage
     Sheet(show, stem(chat.path), opener, onDismiss) {
         GlassCard(Modifier.fillMaxWidth()) {
-            BasicComponent(title = "Host", summary = chat.host.name)
-            BasicComponent(title = "Directory", summary = tilde(chat.dir))
+            BasicComponent(title = stringResource(R.string.host), summary = chat.host.name)
+            BasicComponent(title = stringResource(R.string.directory), summary = tilde(chat.dir))
             BasicComponent(
-                title = "File",
+                title = stringResource(R.string.file),
                 summary = tilde(chat.path),
                 onClick = { well.platform.copy(chat.path) },
             )
-            BasicComponent(title = "Model", summary = settings.model ?: "Default")
-            BasicComponent(title = "Effort", summary = settings.effort ?: "Default")
+            BasicComponent(
+                title = stringResource(R.string.model),
+                summary = settings.model ?: stringResource(R.string.unset),
+            )
+            BasicComponent(
+                title = stringResource(R.string.effort),
+                summary = settings.effort ?: stringResource(R.string.unset),
+            )
         }
         if (usage != null) {
             GlassCard(Modifier.fillMaxWidth()) {
                 val window = settings.context?.takeIf { it > 0 }
-                val limit =
-                    window?.let { "${compact(it)} · compacts at $CompactPercent%" }
-                        ?: "an unknown window"
+                val used = compact(usage.context).read()
                 BasicComponent(
-                    title = "Context",
-                    summary = "${compact(usage.context)} of $limit",
+                    title = stringResource(R.string.context),
+                    summary =
+                        window?.let {
+                            stringResource(
+                                R.string.context_usage,
+                                used,
+                                compact(it).read(),
+                                CompactPercent,
+                            )
+                        } ?: stringResource(R.string.context_usage_unknown, used),
                     bottomAction = window?.let { { ContextBar(usage.context.toFloat() / it) } },
                 )
                 val cached = usage.cached
                 BasicComponent(
-                    title = "Sent",
+                    title = stringResource(R.string.sent),
                     summary =
-                        "${compact(usage.input - (cached ?: 0))} fresh, ${compact(usage.output)} back",
+                        stringResource(
+                            R.string.sent_usage,
+                            compact(usage.input - (cached ?: 0)).read(),
+                            compact(usage.output).read(),
+                        ),
                 )
                 BasicComponent(
-                    title = "Cache",
+                    title = stringResource(R.string.cache),
                     summary =
                         cached?.let {
-                            "${compact(it)} read, %.1f%% of input"
-                                .format(100.0 * it / usage.input.coerceAtLeast(1))
-                        } ?: "Unknown",
+                            stringResource(
+                                R.string.cache_usage,
+                                compact(it).read(),
+                                100.0 * it / usage.input.coerceAtLeast(1),
+                            )
+                        } ?: stringResource(R.string.unknown),
                 )
             }
         }
         GlassCard(Modifier.fillMaxWidth()) {
             ArrowPreference(
-                title = "Tree",
-                summary = "Messages and their branches",
+                title = stringResource(R.string.tree),
+                summary = stringResource(R.string.tree_summary),
                 onClick = onTree,
             )
         }

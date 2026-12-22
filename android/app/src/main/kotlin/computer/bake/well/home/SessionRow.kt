@@ -12,9 +12,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import computer.bake.well.R
 import computer.bake.well.design.Solar
 import computer.bake.well.net.State
 import computer.bake.well.net.Summary
@@ -52,7 +54,7 @@ internal fun SessionRow(
                 session.state == State.Failed ->
                     Icon(
                         Solar.DangerTriangleBoldDuotone,
-                        "Failed",
+                        stringResource(R.string.failed),
                         Modifier.size(22.dp),
                         tint = MiuixTheme.colorScheme.error,
                     )

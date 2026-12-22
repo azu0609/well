@@ -8,6 +8,7 @@ import computer.bake.well.net.Live
 import computer.bake.well.net.Queued
 import computer.bake.well.net.State
 import computer.bake.well.net.WellException
+import computer.bake.well.text.Phrase
 import computer.bake.well.text.directoryOf
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -48,7 +49,7 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
     var connected by mutableStateOf(false)
         private set
 
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<Phrase?>(null)
         private set
 
     var stopping by mutableStateOf(false)
@@ -71,7 +72,7 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
                     }
                 }
             } catch (e: WellException) {
-                error = e.message
+                error = e.phrase
             }
             connected = false
             delay(2_000)

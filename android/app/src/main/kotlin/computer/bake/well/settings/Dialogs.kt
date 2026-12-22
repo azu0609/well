@@ -14,9 +14,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import computer.bake.well.R
 import computer.bake.well.design.Mono
 import computer.bake.well.design.StageBackdrop
 import top.yukonga.miuix.kmp.basic.Text
@@ -35,7 +37,7 @@ internal fun TextDialog(
     onConfirm: (String) -> Unit,
     summary: String? = null,
     initial: String = "",
-    confirm: String = "Save",
+    confirm: String = stringResource(R.string.save),
     address: Boolean = false,
     allowEmpty: Boolean = false,
 ) {
@@ -117,7 +119,7 @@ private fun DialogButtons(
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         GlassDialogButton(onCancel, Modifier.weight(1f)) {
-            Text("Cancel", style = MiuixTheme.textStyles.button)
+            Text(stringResource(R.string.cancel), style = MiuixTheme.textStyles.button)
         }
         GlassDialogButton(onConfirm, Modifier.weight(1f), enabled = enabled, role = role) {
             Text(confirm, style = MiuixTheme.textStyles.button)

@@ -39,7 +39,9 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import computer.bake.well.R
 import computer.bake.well.composer.Composer
 import computer.bake.well.composer.ComposerState
 import computer.bake.well.design.Heading
@@ -129,7 +131,7 @@ fun ChatPage(
                     GlassIconButton(onClick = onMenu) {
                         Icon(
                             Solar.PanelLeftLinear,
-                            "Sessions",
+                            stringResource(R.string.sessions),
                             Modifier.size(24.dp),
                             tint = colors.onSurface,
                         )
@@ -157,7 +159,7 @@ fun ChatPage(
                     Modifier.onPlaced { bottom = it.boundsInWindow().bottom },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (pages.isEmpty()) Heading("New session")
+                    if (pages.isEmpty()) Heading(stringResource(R.string.new_session))
                     for (page in pages) {
                         key(page) {
                             Box(
@@ -175,7 +177,11 @@ fun ChatPage(
                             ) {
                                 when (page) {
                                     is Chat -> Heading(stem(page.path), page.status())
-                                    is Draft -> Heading("New session", tilde(page.dir))
+                                    is Draft ->
+                                        Heading(
+                                            stringResource(R.string.new_session),
+                                            tilde(page.dir),
+                                        )
                                 }
                             }
                         }
@@ -218,7 +224,7 @@ fun ChatPage(
                 ) {
                     Icon(
                         Solar.AltArrowDownLinear,
-                        "Jump to the end",
+                        stringResource(R.string.jump_to_end),
                         Modifier.size(24.dp),
                         tint = colors.onSurface.copy(alpha = shown),
                     )
@@ -292,25 +298,27 @@ private fun Chat.fullness(): Float? {
     return used.toFloat() / window
 }
 
+@Composable
 private fun Chat.status(): String =
     when {
-        !connected -> "connecting…"
-        stopping -> "stopping…"
+        !connected -> stringResource(R.string.connecting)
+        stopping -> stringResource(R.string.stopping)
         running -> activity(live)
-        state == State.Owed -> "interrupted"
+        state == State.Owed -> stringResource(R.string.interrupted)
         else ->
             listOfNotNull(settings.model, settings.effort).joinToString(" · ").ifEmpty {
                 tilde(dir)
             }
     }
 
+@Composable
 private fun activity(live: List<Live>): String {
-    val last = live.lastOrNull() ?: return "waiting…"
-    val tool = last.name.ifEmpty { "a call" }
+    val last = live.lastOrNull() ?: return stringResource(R.string.waiting)
+    val tool = last.name.ifEmpty { stringResource(R.string.unnamed_call) }
     return when (last.kind) {
-        Stream.Thought -> "thinking…"
-        Stream.Agent -> "writing…"
-        Stream.Call -> "writing $tool…"
-        Stream.Output -> "running $tool…"
+        Stream.Thought -> stringResource(R.string.reasoning)
+        Stream.Agent -> stringResource(R.string.writing)
+        Stream.Call -> stringResource(R.string.writing_call, tool)
+        Stream.Output -> stringResource(R.string.running_call, tool)
     }
 }

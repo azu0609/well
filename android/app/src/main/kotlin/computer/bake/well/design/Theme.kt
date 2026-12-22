@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import computer.bake.well.R
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
@@ -27,12 +28,12 @@ fun WellTheme(content: @Composable () -> Unit) {
 
 val Hues =
     mapOf(
-        "Red" to Color(0xFFE17076),
-        "Green" to Color(0xFF7BC862),
-        "Orange" to Color(0xFFE5A64E),
-        "Blue" to Color(0xFF65AADD),
-        "Purple" to Color(0xFFA695E7),
-        "Teal" to Color(0xFF4FBFC7),
+        R.string.red to Color(0xFFE17076),
+        R.string.green to Color(0xFF7BC862),
+        R.string.orange to Color(0xFFE5A64E),
+        R.string.blue to Color(0xFF65AADD),
+        R.string.purple to Color(0xFFA695E7),
+        R.string.teal to Color(0xFF4FBFC7),
     )
 
 fun hueColor(hue: Int): Color = Hues.values.elementAt((hue - 1).mod(Hues.size))

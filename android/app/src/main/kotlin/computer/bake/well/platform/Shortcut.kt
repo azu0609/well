@@ -1,15 +1,18 @@
 package computer.bake.well.platform
 
+import android.content.res.Resources
 import android.view.KeyEvent
 import android.view.KeyboardShortcutInfo
+import androidx.annotation.StringRes
+import computer.bake.well.R
 
-enum class Shortcut(val label: String, val keyCode: Int, val modifiers: Int = 0) {
-    NewSession("New session", KeyEvent.KEYCODE_N, KeyEvent.META_CTRL_ON),
-    Sidebar("Toggle sidebar", KeyEvent.KEYCODE_B, KeyEvent.META_CTRL_ON),
-    Stop("Stop", KeyEvent.KEYCODE_ESCAPE);
+enum class Shortcut(@param:StringRes val label: Int, val keyCode: Int, val modifiers: Int = 0) {
+    NewSession(R.string.new_session, KeyEvent.KEYCODE_N, KeyEvent.META_CTRL_ON),
+    Sidebar(R.string.toggle_sidebar, KeyEvent.KEYCODE_B, KeyEvent.META_CTRL_ON),
+    Stop(R.string.stop, KeyEvent.KEYCODE_ESCAPE);
 
-    val info
-        get() = KeyboardShortcutInfo(label, keyCode, modifiers)
+    fun info(resources: Resources) =
+        KeyboardShortcutInfo(resources.getString(label), keyCode, modifiers)
 
     companion object {
         fun of(event: KeyEvent): Shortcut? = entries.find {

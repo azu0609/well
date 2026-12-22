@@ -225,7 +225,7 @@ internal fun rememberOffers(
                             )
                         }
                     } catch (e: WellException) {
-                        if (!told) well.toast(e.message)
+                        if (!told) well.toast(e.phrase)
                         told = true
                         null
                     }

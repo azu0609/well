@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import computer.bake.well.R
 import computer.bake.well.net.WellException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -37,9 +38,7 @@ class Dictation(
 
     private suspend fun androidSpeech(released: Deferred<*>): String {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            throw WellException(
-                "No speech recognizer. Download a dictation model in Settings → Dictation."
-            )
+            throw WellException(R.string.no_recognizer)
         }
         val heard = CompletableDeferred<String>()
         val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
@@ -81,7 +80,7 @@ class Dictation(
 
         override fun onError(error: Int) {
             if (partial.value.isNotEmpty() || error in Silent) heard.complete(partial.value)
-            else heard.completeExceptionally(WellException("Speech recognition failed ($error)"))
+            else heard.completeExceptionally(WellException(R.string.recognition_failed, error))
         }
 
         private fun best(results: Bundle) =

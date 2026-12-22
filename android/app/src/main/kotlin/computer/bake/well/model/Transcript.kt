@@ -1,10 +1,13 @@
 package computer.bake.well.model
 
 import androidx.compose.runtime.Immutable
+import computer.bake.well.R
 import computer.bake.well.net.Live
 import computer.bake.well.net.State
 import computer.bake.well.net.Stream
+import computer.bake.well.text.Verbatim
 import computer.bake.well.text.day
+import computer.bake.well.text.phrase
 import java.time.LocalDate
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -44,13 +47,11 @@ class Transcript {
             "well.seen" -> unread = false
             "well.compact" -> {
                 usage = usage?.copy(context = 0)
-                items += Notice("compact.$end", "Context compacted", false, null)
+                items += Notice("compact.$end", phrase(R.string.context_compacted), false, null)
             }
             "well.set" -> {
                 sets += line
-                describe(line)
-                    .takeIf { it.isNotEmpty() }
-                    ?.let { items += Notice("set.$end", it, false, null) }
+                describe(line)?.let { items += Notice("set.$end", it, false, null) }
             }
             else -> step += line
         }
@@ -111,8 +112,8 @@ class Transcript {
                 calls.isNotEmpty() || owes -> State.Owed
                 else -> State.Idle
             }
-        failed?.let { items += Notice("failed.$end", it, true, time) }
-        if (stopped) items += Notice("stopped.$end", "Stopped", false, time)
+        failed?.let { items += Notice("failed.$end", Verbatim(it), true, time) }
+        if (stopped) items += Notice("stopped.$end", phrase(R.string.stopped), false, time)
     }
 
     private fun count(reply: JsonObject) {

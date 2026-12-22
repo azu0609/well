@@ -1,6 +1,11 @@
 package computer.bake.well.model
 
+import androidx.annotation.StringRes
+import computer.bake.well.R
+import computer.bake.well.text.Joined
+import computer.bake.well.text.Phrase
 import computer.bake.well.text.compact
+import computer.bake.well.text.phrase
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -97,14 +102,28 @@ fun settingsOf(sets: List<JsonObject>): Settings {
     return Settings(value("model"), value("effort"), value("context")?.toLongOrNull())
 }
 
-fun describe(set: JsonObject): String =
-    listOf("model", "effort", "context")
-        .mapNotNull { key ->
-            when (val value = set[key]) {
+private class Knob(
+    val key: String,
+    @param:StringRes val set: Int,
+    @param:StringRes val unset: Int,
+)
+
+private val Knobs =
+    listOf(
+        Knob("model", R.string.model_set, R.string.model_unset),
+        Knob("effort", R.string.effort_set, R.string.effort_unset),
+        Knob("context", R.string.context_set, R.string.context_unset),
+    )
+
+fun describe(set: JsonObject): Phrase? =
+    Knobs.mapNotNull { knob ->
+            when (val value = set[knob.key]) {
                 null -> null
-                JsonNull -> "no $key"
-                is JsonPrimitive -> "$key ${value.longOrNull?.let(::compact) ?: value.content}"
-                else -> "$key $value"
+                JsonNull -> phrase(knob.unset)
+                is JsonPrimitive ->
+                    phrase(knob.set, value.longOrNull?.let(::compact) ?: value.content)
+                else -> phrase(knob.set, value)
             }
         }
-        .joinToString(", ")
+        .takeIf { it.isNotEmpty() }
+        ?.let { Joined(it, ", ") }

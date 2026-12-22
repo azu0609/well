@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.Resources
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
@@ -12,6 +13,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
+import computer.bake.well.R
 import computer.bake.well.net.WellException
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
@@ -25,6 +27,7 @@ class Platform(activity: ComponentActivity) {
     private val context: Context = activity.applicationContext
 
     val prefs = Prefs(context)
+    val resources: Resources = context.resources
     val quit = activity::finish
 
     private val microphone = Asking(activity, ActivityResultContracts.RequestPermission())
@@ -37,7 +40,7 @@ class Platform(activity: ComponentActivity) {
     fun copy(text: String) {
         context
             .getSystemService(ClipboardManager::class.java)
-            .setPrimaryClip(ClipData.newPlainText("well", text))
+            .setPrimaryClip(ClipData.newPlainText(resources.getString(R.string.app_name), text))
     }
 
     suspend fun takePhoto(): Attachment? {
@@ -46,7 +49,7 @@ class Platform(activity: ComponentActivity) {
         try {
             if (!camera.ask(uri)) return null
         } catch (_: ActivityNotFoundException) {
-            throw WellException("No camera app available")
+            throw WellException(R.string.no_camera)
         }
         return withContext(Dispatchers.IO) { read(uri, "photo.jpg").also { file.delete() } }
     }
@@ -69,7 +72,7 @@ class Platform(activity: ComponentActivity) {
         val type = resolver.getType(uri).orEmpty()
         val bytes =
             resolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: throw WellException("Cannot read $name")
+                ?: throw WellException(R.string.file_unreadable, name)
         if (type.startsWith("image/") && type !in SENDABLE_IMAGES) {
             return Attachment(
                 name.substringBeforeLast('.') + ".jpg",

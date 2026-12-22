@@ -6,9 +6,15 @@ import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import computer.bake.well.R
+import computer.bake.well.net.WellException
+import computer.bake.well.net.reason
 import computer.bake.well.platform.Prefs
+import computer.bake.well.text.Joined
+import computer.bake.well.text.Phrase
+import computer.bake.well.text.Verbatim
+import computer.bake.well.text.phrase
 import java.io.File
-import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.UUID
@@ -36,7 +42,7 @@ data class VoiceModel(
     val quant: String? = null,
 )
 
-internal class Transfer(val name: String, val quant: String?, val filename: String?) {
+internal class Transfer(val name: Phrase, val quant: String?, val filename: String?) {
     var percent by mutableStateOf<Int?>(null)
         internal set
 
@@ -78,7 +84,7 @@ class DictationModels(
     var loading by mutableStateOf(false)
         private set
 
-    private val failures = Channel<String>(Channel.UNLIMITED)
+    private val failures = Channel<Phrase>(Channel.UNLIMITED)
     val errors = failures.receiveAsFlow()
 
     fun file(model: VoiceModel) = File(directory, "${model.id}.gguf")
@@ -101,7 +107,7 @@ class DictationModels(
 
     fun remove(model: VoiceModel) {
         if (file(model).exists() && !file(model).delete()) {
-            failures.trySend("Could not remove ${model.name}")
+            failures.trySend(phrase(R.string.model_not_removed, model.name))
             return
         }
         if (selected == model) select(null)
@@ -129,7 +135,7 @@ class DictationModels(
                 downloads = withContext(Dispatchers.IO) { catalog(context, refresh) }
             } catch (e: Exception) {
                 ensureActive()
-                failures.trySend("Could not load model catalog: ${e.message}")
+                failures.trySend(phrase(R.string.catalog_not_loaded, e.reason))
             } finally {
                 loading = false
             }
@@ -137,20 +143,20 @@ class DictationModels(
     }
 
     internal fun download(item: Download) =
-        install(Transfer(item.name, item.quant, item.filename)) { transfer, part ->
+        install(Transfer(Verbatim(item.name), item.quant, item.filename)) { transfer, part ->
             val id = item.fetch { input, checksum ->
                 val digest = copy(input, part, item.size, transfer)
-                if (digest != checksum) throw IOException("Model verification failed")
+                if (digest != checksum) throw WellException(R.string.model_unverified)
                 digest
             }
             VoiceModel(id, item.name, item.size, languages(part), item.filename, item.quant)
         }
 
     fun importFile(uri: Uri) =
-        install(Transfer("Importing model", null, null)) { transfer, part ->
+        install(Transfer(phrase(R.string.importing_model), null, null)) { transfer, part ->
             val resolver = context.contentResolver
             val columns = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
-            var name = "Imported model"
+            var name = context.getString(R.string.imported_model)
             var size: Long? = null
             resolver.query(uri, columns, null, null, null)?.use {
                 if (it.moveToFirst()) {
@@ -160,16 +166,16 @@ class DictationModels(
             }
             val id =
                 resolver.openInputStream(uri)?.use { copy(it, part, size, transfer) }
-                    ?: throw IOException("Cannot open model")
+                    ?: throw WellException(R.string.model_unopenable)
             VoiceModel(id, name, part.length(), languages(part))
         }
 
     private fun languages(file: File): List<String> =
         try {
             Speech.languages(file.absolutePath)?.toList()
-                ?: throw IOException("Not a speech recognition model")
+                ?: throw WellException(R.string.model_not_speech)
         } catch (_: IllegalStateException) {
-            throw IOException("Unsupported model. Choose a transcribe.cpp GGUF file.")
+            throw WellException(R.string.model_unsupported)
         }
 
     private fun CoroutineScope.copy(
@@ -179,7 +185,7 @@ class DictationModels(
         transfer: Transfer,
     ): String {
         if (total != null && total > directory.usableSpace)
-            throw IOException("Not enough space for this model")
+            throw WellException(R.string.model_no_space)
         val hash = MessageDigest.getInstance("SHA-256")
         var bytes = 0L
         file.outputStream().use { output ->
@@ -189,7 +195,7 @@ class DictationModels(
                 val count = input.read(buffer)
                 if (count < 0) break
                 bytes += count
-                if (total != null && bytes > total) throw IOException("Unexpected model size")
+                if (total != null && bytes > total) throw WellException(R.string.model_wrong_size)
                 output.write(buffer, 0, count)
                 hash.update(buffer, 0, count)
                 if (total != null) transfer.percent = (bytes * 100 / total).toInt()
@@ -197,7 +203,7 @@ class DictationModels(
         }
         ensureActive()
         if (bytes == 0L || total != null && bytes != total)
-            throw IOException("Incomplete model file")
+            throw WellException(R.string.model_incomplete)
         return hash.digest().toHexString()
     }
 
@@ -213,15 +219,16 @@ class DictationModels(
                         load(transfer, part)
                     }
                 if (installed.any { it.id == model.id })
-                    throw IOException("Model already installed")
-                if (!part.renameTo(file(model))) throw IOException("Unable to save model")
+                    throw WellException(R.string.model_already_installed)
+                if (!part.renameTo(file(model))) throw WellException(R.string.model_not_saved)
                 save(installed + model)
             } catch (_: LinkageError) {
-                failures.trySend("On-device dictation is unavailable on this device")
+                failures.trySend(phrase(R.string.dictation_unavailable))
             } catch (e: Exception) {
                 ensureActive()
-                val label = listOfNotNull(transfer.name, transfer.quant).joinToString(" ")
-                failures.trySend("$label: ${e.message ?: "Could not install model"}")
+                val label =
+                    Joined(listOfNotNull(transfer.name, transfer.quant?.let(::Verbatim)), " ")
+                failures.trySend(phrase(R.string.failure, label, e.reason))
             } finally {
                 part.delete()
                 transfers -= transfer

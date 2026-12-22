@@ -1,5 +1,6 @@
 package computer.bake.well.home
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -26,13 +27,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import computer.bake.well.R
 import computer.bake.well.design.Solar
 import computer.bake.well.net.Summary
+import computer.bake.well.text.count
 import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -40,9 +44,13 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-internal enum class Page(val icon: ImageVector, val label: String, val keep: (Summary) -> Boolean) {
-    Unread(Solar.InboxBoldDuotone, "Unread", { it.unread || it.running }),
-    All(Solar.HistoryBoldDuotone, "All", { true }),
+internal enum class Page(
+    val icon: ImageVector,
+    @param:StringRes val label: Int,
+    val keep: (Summary) -> Boolean,
+) {
+    Unread(Solar.InboxBoldDuotone, R.string.unread, { it.unread || it.running }),
+    All(Solar.HistoryBoldDuotone, R.string.all, { true }),
 }
 
 internal fun PagerState.position() = currentPage + currentPageOffsetFraction
@@ -92,13 +100,14 @@ internal fun Carousel(pager: PagerState, unread: Int, modifier: Modifier = Modif
                 )
                 Icon(
                     shown.icon,
-                    shown.label,
+                    stringResource(shown.label),
                     Modifier.size(lerp(40.dp, 48.dp, near())),
                     tint = MiuixTheme.colorScheme.primary,
                 )
                 if (shown == Page.Unread && unread > 0)
                     Text(
-                        if (unread > 99) "99+" else "$unread",
+                        if (unread > 99) stringResource(R.string.more_than, 99)
+                        else count(unread).read(),
                         Modifier.offset(x = 22.dp, y = (-20).dp)
                             .clip(CircleShape)
                             .background(MiuixTheme.colorScheme.primary)

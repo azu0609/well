@@ -20,16 +20,19 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import computer.bake.well.R
 import computer.bake.well.design.Mono
 import computer.bake.well.design.PictogramBadge
 import computer.bake.well.design.Solar
 import computer.bake.well.design.Trouble
 import computer.bake.well.model.Host
 import computer.bake.well.model.Well
+import computer.bake.well.text.count
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
@@ -50,7 +53,11 @@ fun HostPage(well: Well, host: Host, onBack: () -> Unit) {
         "",
         onBack,
         actions = {
-            BarButton(Solar.TrashBinTrashBoldDuotone, "Remove Host", colors.error) {
+            BarButton(
+                Solar.TrashBinTrashBoldDuotone,
+                stringResource(R.string.remove_host),
+                colors.error,
+            ) {
                 removing = true
             }
         },
@@ -86,10 +93,14 @@ fun HostPage(well: Well, host: Host, onBack: () -> Unit) {
         }
         val error = host.error
         if (error != null)
-            Trouble("Unreachable", error, Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp))
+            Trouble(
+                stringResource(R.string.unreachable),
+                error.read(),
+                Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp),
+            )
         Section() {
             ArrowPreference(
-                title = "Address",
+                title = stringResource(R.string.address),
                 endActions = {
                     Text(
                         host.address,
@@ -102,12 +113,12 @@ fun HostPage(well: Well, host: Host, onBack: () -> Unit) {
             )
         }
         if (error == null)
-            Section("Metadata") {
+            Section(stringResource(R.string.metadata)) {
                 BasicComponent(
-                    title = "Sessions",
+                    title = stringResource(R.string.sessions),
                     endActions = {
                         Text(
-                            host.sessions?.size?.toString() ?: "…",
+                            host.sessions?.let { count(it.size).read() } ?: "…",
                             color = colors.onSurfaceVariantSummary,
                         )
                     },
@@ -118,7 +129,7 @@ fun HostPage(well: Well, host: Host, onBack: () -> Unit) {
     IconSheet(picking, well, host, height = below - 48.dp) { picking = false }
     TextDialog(
         renaming,
-        "Name",
+        stringResource(R.string.name),
         host.hostname,
         onDismiss = { renaming = false },
         onConfirm = { well.launch { host.rename(it) } },
@@ -127,8 +138,8 @@ fun HostPage(well: Well, host: Host, onBack: () -> Unit) {
     )
     TextDialog(
         moving,
-        "Address",
-        "Address",
+        stringResource(R.string.address),
+        stringResource(R.string.address),
         onDismiss = { moving = false },
         onConfirm = { well.move(host, it) },
         initial = host.address,
@@ -136,13 +147,13 @@ fun HostPage(well: Well, host: Host, onBack: () -> Unit) {
     )
     ConfirmDialog(
         removing,
-        "Remove “${host.name}”?",
-        "Remove",
+        stringResource(R.string.remove_named, host.name),
+        stringResource(R.string.remove),
         onDismiss = { removing = false },
         onConfirm = {
             onBack()
             well.remove(host)
         },
-        summary = "Its sessions won't be removed from the host.",
+        summary = stringResource(R.string.remove_host_summary),
     )
 }

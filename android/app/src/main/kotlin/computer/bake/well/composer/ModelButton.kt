@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import computer.bake.well.R
 import computer.bake.well.design.ArcMenu
 import computer.bake.well.design.Glyphs
 import computer.bake.well.design.Slice
@@ -28,7 +30,7 @@ internal fun ModelButton(destination: Destination) {
         models.map { Slice(it.model, it.model == settings.model) },
         Efforts.mapIndexed { index, effort ->
             Slice(
-                effort ?: "default",
+                effort ?: stringResource(R.string.effort_default),
                 effort == settings.effort,
                 effort?.let { index / (Efforts.size - 1f) },
             )
@@ -47,7 +49,7 @@ internal fun ModelButton(destination: Destination) {
     ) {
         Icon(
             speedometer,
-            "Model and effort",
+            stringResource(R.string.model_and_effort),
             Modifier.size(24.dp),
             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.ifEnabled(enabled),
         )

@@ -2,8 +2,9 @@ package computer.bake.well.dictation
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import computer.bake.well.R
+import computer.bake.well.net.WellException
 import java.io.File
-import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URI
@@ -37,7 +38,7 @@ internal data class Download(
                 !sha.matches(Regex("[a-f0-9]{64}")) ||
                 !model.sha.matches(Regex("[a-f0-9]{40}"))
         )
-            throw IOException("No checksum available for $filename")
+            throw WellException(R.string.no_checksum, filename)
         return request("https://huggingface.co/$repo/resolve/${model.sha}/$filename") {
             write(it, sha)
         }
@@ -66,7 +67,7 @@ internal fun catalog(context: Context, refresh: Boolean): List<Download> {
                 bytes.size > LIMIT ||
                     MessageDigest.getInstance("SHA-256").digest(bytes).toHexString() != checksum
             )
-                throw IOException("Catalog verification failed")
+                throw WellException(R.string.catalog_unverified)
             part.writeBytes(bytes)
         } else {
             context.assets.open("catalog.db").use { input ->
@@ -74,7 +75,8 @@ internal fun catalog(context: Context, refresh: Boolean): List<Download> {
             }
         }
         val downloads = readCatalog(part)
-        if (downloads.isEmpty() || !part.renameTo(file)) throw IOException("Cannot install catalog")
+        if (downloads.isEmpty() || !part.renameTo(file))
+            throw WellException(R.string.catalog_not_installed)
         return downloads
     } finally {
         part.delete()
@@ -129,7 +131,7 @@ private fun <T> request(url: String, read: (InputStream) -> T): T {
     connection.readTimeout = 30_000
     try {
         if (connection.responseCode != 200)
-            throw IOException("Download failed (HTTP ${connection.responseCode})")
+            throw WellException(R.string.download_failed, connection.responseCode)
         return connection.inputStream.use(read)
     } finally {
         connection.disconnect()

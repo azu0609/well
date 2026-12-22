@@ -49,6 +49,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.window.core.layout.WindowSizeClass.Companion.HEIGHT_DP_MEDIUM_LOWER_BOUND
 import androidx.window.core.layout.WindowSizeClass.Companion.WIDTH_DP_EXPANDED_LOWER_BOUND
+import computer.bake.well.R
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -237,11 +239,12 @@ fun Drawer(
                 content = content,
             )
             if (modal) {
+                val close = stringResource(R.string.close_sidebar)
                 Box(
                     Modifier.fillMaxSize()
                         .pointerInput(Unit) { detectTapGestures { state.close() } }
                         .semantics {
-                            contentDescription = "Close sidebar"
+                            contentDescription = close
                             onClick {
                                 state.close()
                                 true

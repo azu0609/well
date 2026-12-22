@@ -10,6 +10,7 @@ import computer.bake.well.net.Profile
 import computer.bake.well.net.Server
 import computer.bake.well.net.Summary
 import computer.bake.well.net.WellException
+import computer.bake.well.text.Phrase
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -38,7 +39,7 @@ class Host(val id: String, address: String, profile: Profile) {
     var sessions by mutableStateOf<List<Summary>?>(null)
         private set
 
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<Phrase?>(null)
         private set
 
     var models by mutableStateOf(emptyList<Model>())
@@ -64,7 +65,7 @@ class Host(val id: String, address: String, profile: Profile) {
                         }
                 }
             } catch (e: WellException) {
-                error = e.message
+                error = e.phrase
             }
             delay(2_000)
         }

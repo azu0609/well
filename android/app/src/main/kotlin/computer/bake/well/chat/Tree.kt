@@ -15,9 +15,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import computer.bake.well.R
 import computer.bake.well.design.Sheet
 import computer.bake.well.model.Chat
 import computer.bake.well.model.Move
@@ -45,11 +47,11 @@ fun TreeSheet(
             try {
                 chat.host.server.tree(chat.path)
             } catch (e: WellException) {
-                well.toast(e.message)
+                well.toast(e.phrase)
                 emptyList()
             }
     }
-    Sheet(show, "Tree", opener, onDismiss) {
+    Sheet(show, stringResource(R.string.tree), opener, onDismiss) {
         val all = nodes ?: return@Sheet
         GlassCard(Modifier.fillMaxWidth()) {
             branches(all, chat.path).forEach { branch ->

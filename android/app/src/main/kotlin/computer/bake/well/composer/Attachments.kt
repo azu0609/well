@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import computer.bake.well.R
 import computer.bake.well.design.Mono
 import computer.bake.well.design.Solar
 import computer.bake.well.model.Destination
@@ -163,6 +165,7 @@ fun AttachmentStrip(state: ComposerState, text: String, tiles: List<Tile>) {
 private fun AttachmentTile(tile: Tile, active: Boolean, onClick: () -> Unit, onRemove: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     val name = baseName(tile.brought.file)
+    val remove = stringResource(R.string.remove)
     Box {
         Box(
             Modifier.padding(top = 9.dp, end = 9.dp)
@@ -212,7 +215,7 @@ private fun AttachmentTile(tile: Tile, active: Boolean, onClick: () -> Unit, onR
                 .size(26.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onRemove)
-                .semantics { contentDescription = "Remove" },
+                .semantics { contentDescription = remove },
             contentAlignment = Alignment.Center,
         ) {
             Box(

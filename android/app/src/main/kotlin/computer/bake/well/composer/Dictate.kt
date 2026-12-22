@@ -1,6 +1,7 @@
 package computer.bake.well.composer
 
 import android.graphics.RuntimeShader
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -44,6 +45,7 @@ import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import computer.bake.well.R
 import computer.bake.well.dictation.Dictation
 import kotlin.math.PI
 import kotlin.math.abs
@@ -234,6 +237,7 @@ fun DictationOverlay(state: ComposerState, dictation: Dictation) {
     val styles = MiuixTheme.textStyles
     val dark = colors.surface.luminance() < 0.5f
     val measurer = rememberTextMeasurer()
+    val resources = LocalResources.current
     val shader = remember { RuntimeShader(AuroraShader) }
     val basePalette = rememberMaterialAurora()
     val cancelPalette =
@@ -289,12 +293,12 @@ fun DictationOverlay(state: ComposerState, dictation: Dictation) {
                             alpha,
                         )
                     }
-                fun label(text: String, aimed: Float, tint: Color, angle: Float, y: Float) =
-                    measurer.measure(text, styles.title4).also {
+                fun label(@StringRes text: Int, aimed: Float, tint: Color, angle: Float, y: Float) =
+                    measurer.measure(resources.getString(text), styles.title4).also {
                         write(it, lerp(colors.onSurface, tint, aimed), angle, y)
                     }
                 fun hint(
-                    text: String,
+                    @StringRes text: Int,
                     aimed: Float,
                     tint: Color,
                     angle: Float,
@@ -303,7 +307,7 @@ fun DictationOverlay(state: ComposerState, dictation: Dictation) {
                 ) {
                     if (aimed <= 0f) return
                     write(
-                        measurer.measure(text, styles.body2),
+                        measurer.measure(resources.getString(text), styles.body2),
                         tint,
                         angle,
                         y,
@@ -315,20 +319,27 @@ fun DictationOverlay(state: ComposerState, dictation: Dictation) {
                     arcs.crown - arcs.thickness * (1f + 0.15f * grow) / 2f - 8.dp.toPx()
 
                 val insertY = arcs.center.y - arcs.dome + 28.dp.toPx()
-                val inserted = label("Insert", insert, colors.primary, 0f, insertY)
-                label("Cancel", cancel, colors.error, -arcs.label, arcs.crown)
-                label("Send", send, colors.primary, arcs.label, arcs.crown)
+                val inserted = label(R.string.insert, insert, colors.primary, 0f, insertY)
+                label(R.string.cancel, cancel, colors.error, -arcs.label, arcs.crown)
+                label(R.string.send, send, colors.primary, arcs.label, arcs.crown)
 
                 hint(
-                    "Release to insert",
+                    R.string.release_to_insert,
                     insert,
                     colors.primary,
                     0f,
                     insertY + inserted.size.height / 2f + 2.dp.toPx(),
                     0f,
                 )
-                hint("Release to cancel", cancel, colors.error, -arcs.label, above(cancel), 1f)
-                hint("Release to send", send, colors.primary, arcs.label, above(send), 1f)
+                hint(
+                    R.string.release_to_cancel,
+                    cancel,
+                    colors.error,
+                    -arcs.label,
+                    above(cancel),
+                    1f,
+                )
+                hint(R.string.release_to_send, send, colors.primary, arcs.label, above(send), 1f)
             }
 
             Text(

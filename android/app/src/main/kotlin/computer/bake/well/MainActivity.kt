@@ -28,6 +28,6 @@ class MainActivity : ComponentActivity() {
         menu: Menu?,
         deviceId: Int,
     ) {
-        data += KeyboardShortcutGroup(title, Shortcut.entries.map { it.info })
+        data += KeyboardShortcutGroup(title, Shortcut.entries.map { it.info(resources) })
     }
 }

@@ -13,8 +13,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import computer.bake.well.R
 import computer.bake.well.design.AvatarGroup
 import computer.bake.well.design.Menu
 import computer.bake.well.design.PictogramIcon
@@ -47,10 +49,10 @@ internal fun HostsButton(
     val faces = shown.take(4)
     val label =
         when {
-            well.hosts.isEmpty() -> "No Hosts"
-            shown.isEmpty() -> "No Hosts Selected"
+            well.hosts.isEmpty() -> stringResource(R.string.no_hosts)
+            shown.isEmpty() -> stringResource(R.string.no_hosts_selected)
             shown.size == 1 -> shown.single().name
-            shown.size > faces.size -> "+${shown.size - faces.size}"
+            shown.size > faces.size -> stringResource(R.string.more_hosts, shown.size - faces.size)
             else -> null
         }
     val anchor = rememberGlassPopupAnchor()
@@ -120,14 +122,14 @@ internal fun HostsButton(
                     DropdownEntry(
                         listOf(
                             DropdownItem(
-                                "Add a Host…",
+                                stringResource(R.string.add_host_ellipsis),
                                 onClick = {
                                     open = false
                                     adding = true
                                 },
                             ),
                             DropdownItem(
-                                "Settings",
+                                stringResource(R.string.settings),
                                 onClick = {
                                     open = false
                                     onSettings()

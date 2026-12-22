@@ -1,5 +1,6 @@
 package computer.bake.well.settings
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,7 +22,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import computer.bake.well.R
 import computer.bake.well.design.Empty
 import computer.bake.well.design.Footed
 import computer.bake.well.design.SearchField
@@ -55,9 +58,17 @@ fun CatalogPage(models: DictationModels, onBack: () -> Unit) {
             viewing = true
         }
     }
-    SettingsScaffold("Browse Models", onBack, list.canScrollBackward) { padding ->
+    SettingsScaffold(stringResource(R.string.browse_models), onBack, list.canScrollBackward) {
+        padding ->
         Footed(
-            { SearchField(search, "Search models", backdrop, Modifier.readable()) },
+            {
+                SearchField(
+                    search,
+                    stringResource(R.string.search_models),
+                    backdrop,
+                    Modifier.readable(),
+                )
+            },
             under = list.canScrollForward,
             surface = MiuixTheme.colorScheme.surface,
         ) { viewport, room ->
@@ -81,29 +92,29 @@ fun CatalogPage(models: DictationModels, onBack: () -> Unit) {
                     ),
                 ) {
                     val (recommended, more) = found.partition { it.first().variant in Recommended }
-                    section("Recommended", recommended, row)
-                    section("More Models", more, row)
+                    section(R.string.recommended, recommended, row)
+                    section(R.string.more_models, more, row)
                     if (found.isEmpty())
                         item(key = "empty") {
                             if (catalog.isEmpty())
                                 Empty(
                                     Solar.CloudCrossBoldDuotone,
-                                    "No models",
-                                    "Pull down to load the catalog.",
+                                    stringResource(R.string.empty_catalog),
+                                    stringResource(R.string.empty_catalog_hint),
                                     Modifier.fillParentMaxHeight(0.6f),
                                 )
                             else
                                 Empty(
                                     Solar.MagnifierBoldDuotone,
-                                    "No results",
-                                    "No models match “$query”.",
+                                    stringResource(R.string.no_results),
+                                    stringResource(R.string.no_models_match, query),
                                     Modifier.fillParentMaxHeight(0.6f),
                                 )
                         }
                     else
                         item(key = "source") {
                             Footnote(
-                                "From transcribe.cpp's model catalog, downloaded from Hugging Face.",
+                                stringResource(R.string.catalog_source),
                                 inset = 16.dp,
                             )
                         }
@@ -115,12 +126,14 @@ fun CatalogPage(models: DictationModels, onBack: () -> Unit) {
 }
 
 private fun LazyListScope.section(
-    title: String,
+    @StringRes title: Int,
     groups: List<List<Download>>,
     row: @Composable (List<Download>) -> Unit,
 ) {
     if (groups.isEmpty()) return
-    item(key = title) { SmallTitle(title, insideMargin = PaddingValues(16.dp, 8.dp)) }
+    item(key = title) {
+        SmallTitle(stringResource(title), insideMargin = PaddingValues(16.dp, 8.dp))
+    }
     cardItems(groups, key = { it.first().variant }, row = row)
 }
 
@@ -129,7 +142,11 @@ private fun ModelRow(models: DictationModels, files: List<Download>, onClick: ()
     val item = files.first()
     ArrowPreference(
         title = item.name,
-        summary = "From " + details(null, item.size, item.languages, item.streaming),
+        summary =
+            stringResource(
+                R.string.starting_from,
+                details(null, item.size, item.languages, item.streaming),
+            ),
         endActions = { Check(files.any { it.filename == models.selected?.filename }) },
         onClick = onClick,
     )
@@ -149,12 +166,12 @@ private fun ModelSheet(
         if (item == null) return@Sheet
         GlassCard {
             BasicComponent(
-                title = "Hugging Face",
+                title = stringResource(R.string.hugging_face),
                 summary = item.repo,
                 endActions = {
                     Icon(
                         Solar.ArrowRightUpLinear,
-                        "Open in browser",
+                        stringResource(R.string.open_in_browser),
                         Modifier.size(20.dp),
                         tint = colors.onSurfaceVariantActions,
                     )
@@ -162,11 +179,14 @@ private fun ModelSheet(
                 onClick = { browser.openUri("https://huggingface.co/${item.repo}") },
             )
             BasicComponent(
-                title = "License",
+                title = stringResource(R.string.license),
                 endActions = { Text(item.license, color = colors.onSurfaceVariantSummary) },
             )
         }
-        SmallTitle("Downloads", insideMargin = PaddingValues(start = 16.dp, top = 8.dp))
+        SmallTitle(
+            stringResource(R.string.downloads),
+            insideMargin = PaddingValues(start = 16.dp, top = 8.dp),
+        )
         GlassCard { files.forEach { DownloadRow(models, it) } }
     }
 }
@@ -183,7 +203,7 @@ private fun DownloadRow(models: DictationModels, item: Download) {
     BasicComponent(
         title = item.quant,
         summary =
-            listOfNotNull(size(item.size), "Installed".takeIf { installed != null })
+            listOfNotNull(size(item.size), installed?.let { stringResource(R.string.installed) })
                 .joinToString(" · "),
         endActions = {
             Row(
@@ -192,13 +212,13 @@ private fun DownloadRow(models: DictationModels, item: Download) {
             ) {
                 if (Recommended[item.variant] == item.quant)
                     Badge(containerColor = colors.primary, contentColor = colors.onPrimary) {
-                        Text("Recommended")
+                        Text(stringResource(R.string.recommended))
                     }
                 when {
                     installed == null ->
                         Icon(
                             Solar.DownloadMinimalisticBoldDuotone,
-                            "Download",
+                            stringResource(R.string.download),
                             Modifier.size(24.dp),
                             tint = colors.primary,
                         )

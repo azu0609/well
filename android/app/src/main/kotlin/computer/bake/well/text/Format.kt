@@ -2,26 +2,21 @@ package computer.bake.well.text
 
 import android.content.Context
 import android.text.format.DateFormat
+import computer.bake.well.R
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Date
 
-fun compact(n: Long): String {
-    val units =
-        listOf('T' to 1_000_000_000_000L, 'B' to 1_000_000_000L, 'M' to 1_000_000L, 'k' to 1_000L)
-    val (suffix, unit) =
-        units.firstOrNull { (_, unit) -> n >= unit - unit / 20_000 } ?: return n.toString()
-    return "%.1f%c".format(n.toDouble() / unit, suffix)
-}
+fun compact(n: Long): Phrase = Numeral(n, compact = true)
 
-fun duration(seconds: Long): String =
+fun count(n: Int): Phrase = Numeral(n.toLong(), compact = false)
+
+fun duration(seconds: Long): Phrase =
     when {
-        seconds < 60 -> "${seconds.coerceAtLeast(0)}s"
-        seconds < 3600 -> "${seconds / 60}m"
-        else -> "${seconds / 3600}h ${seconds % 3600 / 60}m"
+        seconds < 60 -> phrase(R.string.duration_seconds, seconds.coerceAtLeast(0))
+        seconds < 3600 -> phrase(R.string.duration_minutes, seconds / 60)
+        else -> phrase(R.string.duration_hours, seconds / 3600, seconds % 3600 / 60)
     }
 
 fun day(seconds: Long): LocalDate =
@@ -30,25 +25,25 @@ fun day(seconds: Long): LocalDate =
 fun clock(context: Context, seconds: Long): String =
     DateFormat.getTimeFormat(context).format(Date(seconds * 1000))
 
-fun heading(seconds: Long): String {
+fun heading(seconds: Long): Phrase {
     val date = day(seconds)
     val today = LocalDate.now()
     return when {
-        date == today -> "Today"
-        date == today.minusDays(1) -> "Yesterday"
-        date.year == today.year -> date.format(DateTimeFormatter.ofPattern("MMMM d"))
-        else -> date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))
+        date == today -> phrase(R.string.today)
+        date == today.minusDays(1) -> phrase(R.string.yesterday)
+        date.year == today.year -> Dated(date, "MMMMd")
+        else -> Dated(date, "yMMMMd")
     }
 }
 
-fun period(seconds: Long): String {
+fun period(seconds: Long): Phrase {
     val date = day(seconds)
     val today = LocalDate.now()
     return when {
-        date == today -> "Today"
-        date == today.minusDays(1) -> "Yesterday"
-        date.isAfter(today.minusDays(7)) -> "Previous 7 Days"
-        date.year == today.year -> date.format(DateTimeFormatter.ofPattern("MMMM"))
-        else -> date.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
+        date == today -> phrase(R.string.today)
+        date == today.minusDays(1) -> phrase(R.string.yesterday)
+        date.isAfter(today.minusDays(7)) -> phrase(R.string.previous_7_days)
+        date.year == today.year -> Dated(date.withDayOfMonth(1), "MMMM")
+        else -> Dated(date.withDayOfMonth(1), "yMMMM")
     }
 }

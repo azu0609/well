@@ -11,8 +11,6 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -49,8 +48,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -65,7 +63,6 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -86,6 +83,7 @@ private val Lift = 136.dp
 private val Gap = 56.dp
 private val Moat = 20.dp
 private val Rise = 28.dp
+private val Fade = 56.dp
 private val ShowSpring = spring<Float>(dampingRatio = 0.82f, stiffness = 500f)
 private val AimSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 520f)
 private val FocusSpring = spring<Float>(dampingRatio = 0.85f, stiffness = 300f)
@@ -342,19 +340,34 @@ fun DictationOverlay(state: ComposerState, dictation: Dictation) {
                 hint(R.string.release_to_send, send, colors.primary, arcs.label, above(send), 1f)
             }
 
-            Text(
-                spoken,
-                Modifier.fillMaxWidth()
-                    .padding(horizontal = 32.dp)
-                    .pinBottom { arcs.crown - arcs.thickness / 2f - 48.dp.toPx() }
-                    .graphicsLayer { alpha = 1f - 0.55f * cancel },
-                color = colors.onSurface,
-                style = styles.title4,
-                textAlign = TextAlign.Center,
-                maxLines = 6,
-                overflow = TextOverflow.StartEllipsis,
-            )
+            Transcript(spoken, arcs, alpha = 1f - 0.55f * cancel)
         }
+    }
+}
+
+@Composable
+private fun Transcript(text: String, arcs: Arcs, alpha: Float) {
+    val ink = MiuixTheme.colorScheme.onSurface
+    val style = MiuixTheme.textStyles.title4
+    val measurer = rememberTextMeasurer()
+    val line =
+        remember(text, style, measurer) {
+            measurer.measure(text.replace('\n', ' '), style, softWrap = false, maxLines = 1)
+        }
+    Canvas(Modifier.fillMaxSize()) {
+        val fade = Fade.toPx()
+        val width = line.size.width
+        val head = minOf((size.width - width) / 2f, size.width - fade - width)
+        val rtl = line.getParagraphDirection(0) == ResolvedTextDirection.Rtl
+        val left = if (rtl) size.width - head - width else head
+        val bottom = arcs.crown - arcs.thickness / 2f - 48.dp.toPx()
+        val edge =
+            Brush.horizontalGradient(
+                listOf(ink.copy(alpha = 0f), ink),
+                startX = (if (rtl) size.width else 0f) - left,
+                endX = (if (rtl) size.width - fade else fade) - left,
+            )
+        drawText(line, edge, Offset(left, bottom - line.size.height), alpha)
     }
 }
 
@@ -399,13 +412,6 @@ private fun ArcPane(
                 drawPath(local, rim, style = Stroke(1.6.dp.toPx()))
             }
     )
-}
-
-private fun Modifier.pinBottom(y: Density.() -> Float) = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints.copy(minHeight = 0))
-    layout(placeable.width, placeable.height) {
-        placeable.place(0, (y() - placeable.height).roundToInt())
-    }
 }
 
 private fun degrees(radians: Float) = radians * 180f / PI.toFloat()

@@ -30,8 +30,8 @@ pkgs.mkShell {
     hash = "sha256-ExSBAUURQoSt5wpiyPzTqJWJgsoa3u36v8/FHhbw3nY=";
   };
   SOLAR_ICONS = pkgs.fetchzip {
-    url = "https://registry.npmjs.org/@iconify-json/solar/-/solar-1.2.17.tgz";
-    hash = "sha256-gGhymGsI0P6QXeBfaQasVbLN4Y8DNTUsF4WIA/KAkc4=";
+    url = "https://registry.npmjs.org/@iconify-json/solar/-/solar-1.2.18.tgz";
+    hash = "sha256-yBh+QV5cwTLFYNhtbgSVg/uaMEzTEsVygB7u88YiQCk=";
   };
   SPDX_LICENSES = "${pkgs.spdx-license-list-data.text}/text";
   NOTICES = pkgs.linkFarm "notices" {

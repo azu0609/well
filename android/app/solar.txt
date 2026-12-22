@@ -12,7 +12,7 @@ check-circle-line-duotone
 check-read-linear
 clock-circle-linear
 close-linear
-cloud-cross-bold-duotone
+cloud-x-bold-duotone
 cup-hot-bold-duotone
 danger-triangle-bold-duotone
 download-minimalistic-bold-duotone

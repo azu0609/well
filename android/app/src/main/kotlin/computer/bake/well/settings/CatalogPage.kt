@@ -101,7 +101,7 @@ fun CatalogPage(models: DictationModels, onBack: () -> Unit) {
                         item(key = "empty") {
                             if (catalog.isEmpty())
                                 Empty(
-                                    Solar.CloudCrossBoldDuotone,
+                                    Solar.CloudXBoldDuotone,
                                     stringResource(R.string.empty_catalog),
                                     stringResource(R.string.empty_catalog_hint),
                                     Modifier.fillParentMaxHeight(0.6f),

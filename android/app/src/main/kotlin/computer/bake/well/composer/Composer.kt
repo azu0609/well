@@ -157,6 +157,7 @@ private fun Prompt(
     val busy = state.busy || state.transcribing || state.uploading > 0
     val open = focused || text.isNotEmpty() || state.uploading > 0
     val progress = animateFloatAsState(if (open) 1f else 0f, spring(0.85f, 500f))
+    val turn = animateFloatAsState(if (isCommand(text.trim())) 45f else 0f, spring(0.85f, 500f))
     val previews = state.previews.toMap()
     val tiles =
         remember(text, selection, brought, previews) { tiles(text, selection, brought, previews) }
@@ -222,7 +223,14 @@ private fun Prompt(
                                     busy = busy,
                                     onClick = onSubmit,
                                 ) {
-                                    Icon(Glyphs.Send, null, Modifier.size(20.dp), tint = it)
+                                    Icon(
+                                        Glyphs.Send,
+                                        null,
+                                        Modifier.size(20.dp).graphicsLayer {
+                                            rotationZ = turn.value
+                                        },
+                                        tint = it,
+                                    )
                                 }
                             }
                         }

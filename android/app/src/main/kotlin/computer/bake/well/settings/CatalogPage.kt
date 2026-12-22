@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +47,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun CatalogPage(models: DictationModels, onBack: () -> Unit) {
-    val catalog = remember(models.downloads) { models.downloads.groupBy { it.variant }.values }
+    val catalog = remember(models.downloads) { models.downloads?.groupBy { it.variant }?.values }
+    LaunchedEffect(Unit) { models.loadCatalog() }
     val search = rememberTextFieldState()
     val list = rememberLazyListState()
     var picked by remember { mutableStateOf(emptyList<Download>()) }
@@ -73,12 +75,13 @@ fun CatalogPage(models: DictationModels, onBack: () -> Unit) {
         ) { viewport, room ->
             PullToRefresh(
                 isRefreshing = models.loading,
-                onRefresh = models::refreshCatalog,
+                onRefresh = { models.loadCatalog(refresh = true) },
                 modifier = viewport.fillMaxSize(),
                 contentPadding = padding,
             ) {
                 val query = search.text.toString()
-                val found = catalog.filter { it.first().name.contains(query, ignoreCase = true) }
+                val found =
+                    catalog.orEmpty().filter { it.first().name.contains(query, ignoreCase = true) }
                 val direction = LocalLayoutDirection.current
                 LazyColumn(
                     Modifier.fillMaxSize().readable(),
@@ -90,6 +93,7 @@ fun CatalogPage(models: DictationModels, onBack: () -> Unit) {
                         bottom = room,
                     ),
                 ) {
+                    if (catalog == null) return@LazyColumn
                     val (recommended, more) = found.partition { it.first().variant in Recommended }
                     section(R.string.recommended, recommended, row)
                     section(R.string.more_models, more, row)

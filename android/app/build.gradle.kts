@@ -24,7 +24,7 @@ android {
     }
 
     defaultConfig {
-        ndk.abiFilters += listOf("arm64-v8a", "x86_64")
+        ndk.abiFilters += "arm64-v8a"
         externalNativeBuild.cmake.arguments += "-DTRANSCRIBE_CPP=$transcribe"
         applicationId = "computer.bake.well"
         minSdk = 33
@@ -49,6 +49,8 @@ android {
     buildFeatures {
         compose = true
     }
+
+    lint { disable += "ChromeOsAbiSupport" }
 }
 
 dependencies {
@@ -68,13 +70,14 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 }
 
-val knownLicenses = setOf("Apache-2.0", "CC-BY-4.0", "MIT")
+val knownLicenses = setOf("Apache-2.0", "CC-BY-4.0")
 
 val attributions =
     tasks.register<Attributions>("attributions") {
         transcribe.fileProvider(providers.environmentVariable("TRANSCRIBE_CPP").map(::File))
         iconify.fileProvider(providers.environmentVariable("SOLAR_ICONS").map(::File))
         spdx.fileProvider(providers.environmentVariable("SPDX_LICENSES").map(::File))
+        notices.fileProvider(providers.environmentVariable("NOTICES").map(::File))
         licenses = knownLicenses
         config = layout.buildDirectory.dir("generated/attributions")
     }
@@ -93,26 +96,18 @@ aboutLibraries {
     license {
         strictMode = StrictMode.FAIL
         allowedLicenses = knownLicenses
+        // MIT requires each library's own notice, so Attributions has to have it.
+        allowedLicensesMap =
+            mapOf(
+                "MIT" to
+                    Attributions.vendored.map { it.name } +
+                        "com.materialkolor:material-color-utilities"
+            )
     }
-}
-
-abstract class SpeechAssets : Sync() {
-    @get:OutputDirectory abstract val assets: DirectoryProperty
 }
 
 androidComponents {
     onVariants { variant ->
-        val speechAssets =
-            tasks.register<SpeechAssets>(
-                "generateSpeechAssets${variant.name.replaceFirstChar(Char::uppercase)}"
-            ) {
-                from(providers.environmentVariable("TRANSCRIBE_CATALOG")) {
-                    rename { "catalog.db" }
-                }
-                filePermissions { unix("644") }
-                into(assets)
-            }
-        variant.sources.assets?.addGeneratedSourceDirectory(speechAssets, SpeechAssets::assets)
         val solar =
             tasks.register<SolarIcons>(
                 "solarIcons${variant.name.replaceFirstChar(Char::uppercase)}"

@@ -31,6 +31,11 @@ transcribe_model_load_params cpu() {
 }
 }
 
+extern "C" JNIEXPORT jstring JNICALL
+Java_computer_bake_well_dictation_Speech_version(JNIEnv *env, jobject) {
+    return env->NewStringUTF(transcribe_version());
+}
+
 extern "C" JNIEXPORT jobjectArray JNICALL
 Java_computer_bake_well_dictation_Speech_languages(JNIEnv *env, jobject, jstring path) {
     auto load = cpu();

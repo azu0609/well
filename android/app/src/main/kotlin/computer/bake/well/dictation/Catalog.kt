@@ -51,31 +51,30 @@ internal data class Download(
 
 @Serializable private data class Lfs(val sha256: String)
 
-private const val CATALOG =
-    "https://github.com/handy-computer/transcribe.cpp/releases/latest/download/catalog.db"
 private const val LIMIT = 8 * 1024 * 1024
 
-internal fun catalog(context: Context, refresh: Boolean): List<Download> {
-    val file = File(context.filesDir, "catalog.db")
-    if (!refresh && file.exists()) return readCatalog(file)
-    val part = File(context.filesDir, "catalog.db.part")
+// Each transcribe.cpp release has a catalog of the models it runs, so use the one for ours.
+private fun savedCatalog(context: Context) =
+    File(context.cacheDir, "catalog-${Speech.version()}.db")
+
+internal fun readCatalog(context: Context): List<Download>? =
+    savedCatalog(context).takeIf(File::exists)?.let(::readCatalog)
+
+internal fun fetchCatalog(context: Context): List<Download> {
+    val url =
+        "https://github.com/handy-computer/transcribe.cpp/releases/download/v${Speech.version()}/catalog.db"
+    val checksum = request("$url.sha256") { it.smallText().substringBefore(' ') }
+    val bytes = request(url) { it.readNBytes(LIMIT + 1) }
+    if (
+        bytes.size > LIMIT ||
+            MessageDigest.getInstance("SHA-256").digest(bytes).toHexString() != checksum
+    )
+        throw WellException(R.string.catalog_unverified)
+    val part = File(context.cacheDir, "catalog.db.part")
     try {
-        if (refresh) {
-            val checksum = request("$CATALOG.sha256") { it.smallText().substringBefore(' ') }
-            val bytes = request(CATALOG) { it.readNBytes(LIMIT + 1) }
-            if (
-                bytes.size > LIMIT ||
-                    MessageDigest.getInstance("SHA-256").digest(bytes).toHexString() != checksum
-            )
-                throw WellException(R.string.catalog_unverified)
-            part.writeBytes(bytes)
-        } else {
-            context.assets.open("catalog.db").use { input ->
-                part.outputStream().use { input.copyTo(it) }
-            }
-        }
+        part.writeBytes(bytes)
         val downloads = readCatalog(part)
-        if (downloads.isEmpty() || !part.renameTo(file))
+        if (downloads.isEmpty() || !part.renameTo(savedCatalog(context)))
             throw WellException(R.string.catalog_not_installed)
         return downloads
     } finally {

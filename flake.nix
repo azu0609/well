@@ -145,55 +145,16 @@
           };
         }
         // nixpkgs.lib.optionalAttrs (system == "x86_64-linux") {
-          android =
-            let
-              pkgs = import nixpkgs {
-                inherit system;
-                config = {
-                  allowUnfree = true;
-                  android_sdk.accept_license = true;
-                };
+          android = import ./android/shell.nix {
+            pkgs = import nixpkgs {
+              inherit system;
+              config = {
+                allowUnfree = true;
+                android_sdk.accept_license = true;
               };
-              buildTools = "37.0.0";
-              android = pkgs.androidenv.composeAndroidPackages {
-                platformVersions = [ "37.2" ];
-                buildToolsVersions = [ buildTools ];
-                includeNDK = true;
-                ndkVersions = [ "30.0.16248370" ];
-                cmakeVersions = [ "4.1.2" ];
-                includeEmulator = false;
-                includeSystemImages = false;
-              };
-              sdk = "${android.androidsdk}/libexec/android-sdk";
-              jdk = pkgs.jdk21;
-            in
-            pkgs.mkShell {
-              packages = [
-                android.androidsdk
-                jdk
-                pkgs.gradle_9
-                treefmt.${system}.config.build.wrapper
-              ];
-              ANDROID_HOME = sdk;
-              ANDROID_SDK_ROOT = sdk;
-              JAVA_HOME = jdk.home;
-              TRANSCRIBE_CPP = pkgs.fetchFromGitHub {
-                owner = "handy-computer";
-                repo = "transcribe.cpp";
-                tag = "v0.6.0";
-                hash = "sha256-ExSBAUURQoSt5wpiyPzTqJWJgsoa3u36v8/FHhbw3nY=";
-              };
-              TRANSCRIBE_CATALOG = pkgs.fetchurl {
-                url = "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.6.0/catalog.db";
-                hash = "sha256-s1gjbvOl1Eoaju10fA8l0FJyoXdVyn1GDib5ydIrkz4=";
-              };
-              SOLAR_ICONS = pkgs.fetchzip {
-                url = "https://registry.npmjs.org/@iconify-json/solar/-/solar-1.2.17.tgz";
-                hash = "sha256-gGhymGsI0P6QXeBfaQasVbLN4Y8DNTUsF4WIA/KAkc4=";
-              };
-              SPDX_LICENSES = "${pkgs.spdx-license-list-data.text}/text";
-              GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${sdk}/build-tools/${buildTools}/aapt2";
             };
+            formatter = treefmt.${system}.config.build.wrapper;
+          };
         }
       );
     };

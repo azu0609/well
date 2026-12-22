@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import android.os.Build
 import computer.bake.well.R
 import computer.bake.well.net.WellException
 import computer.bake.well.net.reason
@@ -33,16 +32,17 @@ import kotlinx.coroutines.withContext
 internal object Speech {
     init {
         val tuned =
-            Build.SUPPORTED_ABIS.first() == "arm64-v8a" &&
-                runCatching {
-                        File("/proc/cpuinfo").useLines { lines ->
-                            val flags = lines.first { it.startsWith("Features") }.split(' ')
-                            "asimddp" in flags && "asimdhp" in flags && "fphp" in flags
-                        }
+            runCatching {
+                    File("/proc/cpuinfo").useLines { lines ->
+                        val flags = lines.first { it.startsWith("Features") }.split(' ')
+                        "asimddp" in flags && "asimdhp" in flags && "fphp" in flags
                     }
-                    .getOrDefault(false)
+                }
+                .getOrDefault(false)
         System.loadLibrary(if (tuned) "dictation_dotprod" else "dictation")
     }
+
+    external fun version(): String
 
     external fun languages(path: String): Array<String>?
 

@@ -77,8 +77,11 @@ class DictationModels(
     var language by mutableStateOf(preference())
         private set
 
-    internal var downloads by mutableStateOf(emptyList<Download>())
+    // Null until the catalog has been looked for.
+    internal var downloads by mutableStateOf<List<Download>?>(null)
         private set
+
+    private var cataloging: Job? = null
 
     internal var transfers by mutableStateOf(emptyList<Transfer>())
         private set
@@ -124,21 +127,23 @@ class DictationModels(
     init {
         // Downloads cut short by the process dying leave these behind.
         directory.listFiles { file -> file.extension == "part" }?.forEach(File::delete)
-        loadCatalog(refresh = false)
     }
 
-    fun refreshCatalog() = loadCatalog(refresh = true)
-
-    private fun loadCatalog(refresh: Boolean) {
-        if (loading) return
-        loading = true
-        scope.launch {
+    fun loadCatalog(refresh: Boolean = false) {
+        if (cataloging?.isActive == true || !refresh && !downloads.isNullOrEmpty()) return
+        cataloging = scope.launch {
             try {
-                downloads = withContext(Dispatchers.IO) { catalog(context, refresh) }
+                val saved =
+                    if (refresh) null else withContext(Dispatchers.IO) { readCatalog(context) }
+                loading = saved == null
+                downloads = saved ?: withContext(Dispatchers.IO) { fetchCatalog(context) }
+            } catch (_: LinkageError) {
+                failures.trySend(phrase(R.string.dictation_unavailable))
             } catch (e: Exception) {
                 ensureActive()
                 failures.trySend(phrase(R.string.catalog_not_loaded, e.reason))
             } finally {
+                downloads = downloads.orEmpty()
                 loading = false
             }
         }

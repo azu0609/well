@@ -25,38 +25,21 @@ abstract class Attributions : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val spdx: DirectoryProperty
 
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val notices: DirectoryProperty
+
     @get:Input abstract val licenses: SetProperty<String>
 
     @get:OutputDirectory abstract val config: DirectoryProperty
-
-    private class Vendored(val name: String, val website: String, val license: String)
-
-    private val native =
-        listOf(
-            Vendored(
-                "transcribe.cpp",
-                "https://github.com/handy-computer/transcribe.cpp",
-                "LICENSE",
-            ),
-            Vendored("ggml", "https://github.com/ggml-org/ggml", "ggml/LICENSE"),
-            Vendored(
-                "miniz",
-                "https://github.com/richgel999/miniz",
-                "src/third_party/miniz/LICENSE",
-            ),
-            Vendored(
-                "Silero VAD",
-                "https://github.com/snakers4/silero-vad",
-                "src/third_party/silero_vad/LICENSE",
-            ),
-        )
 
     @TaskAction
     fun generate() {
         config.get().asFile.deleteRecursively()
         for (id in licenses.get()) license(id, id, spdx.file("$id.txt").get().asFile)
-        for (library in native) {
-            license(library.name, "MIT", transcribe.file(library.license).get().asFile)
+        license("MIT", "MIT", notices.file("MaterialKolor").get().asFile)
+        for (library in vendored) {
+            license(library.name, "MIT", library.source(this).file(library.notice).get().asFile)
             library(library.name, library.website, library.name)
         }
         val solar = JsonSlurper().parse(iconify.file("info.json").get().asFile) as Map<*, *>
@@ -83,14 +66,61 @@ abstract class Attributions : DefaultTask() {
     private fun license(hash: String, name: String, text: File) =
         write(
             "licenses/$hash.json",
-            mapOf("hash" to hash, "name" to name, "content" to unwrap(text.readText())),
+            mapOf("hash" to hash, "name" to name, "content" to unwrap(notice(text.readLines()))),
         )
 
-    private fun unwrap(text: String) = text.trim().replace(Regex("(?<=.{60})\n(?=\\S)"), " ")
+    // A source file's notice is the comment it opens with.
+    private fun notice(lines: List<String>): String {
+        val comment = lines.takeWhile { it.startsWith("//") }.map { it.drop(2).trim() }
+        return comment.ifEmpty { lines }.joinToString("\n")
+    }
+
+    private fun unwrap(text: String) =
+        text.trim().replace(Regex("(?<=.{50})\n(?!Copyright)(?=\\S)"), " ")
 
     private fun write(path: String, json: Map<String, Any>) =
         config.file(path).get().asFile.run {
             parentFile.mkdirs()
             writeText(JsonOutput.toJson(json))
         }
+
+    class Vendored(
+        val name: String,
+        val website: String,
+        val notice: String,
+        val source: (Attributions) -> DirectoryProperty = Attributions::transcribe,
+    )
+
+    companion object {
+        val vendored =
+            listOf(
+                Vendored(
+                    "transcribe.cpp",
+                    "https://github.com/handy-computer/transcribe.cpp",
+                    "LICENSE",
+                ),
+                Vendored("ggml", "https://github.com/ggml-org/ggml", "ggml/LICENSE"),
+                Vendored(
+                    "llamafile",
+                    "https://github.com/mozilla-ai/llamafile",
+                    "ggml/src/ggml-cpu/llamafile/sgemm.cpp",
+                ),
+                Vendored(
+                    "YaRN",
+                    "https://github.com/jquesnelle/yarn",
+                    "YaRN",
+                    Attributions::notices,
+                ),
+                Vendored(
+                    "miniz",
+                    "https://github.com/richgel999/miniz",
+                    "src/third_party/miniz/LICENSE",
+                ),
+                Vendored(
+                    "Silero VAD",
+                    "https://github.com/snakers4/silero-vad",
+                    "src/third_party/silero_vad/LICENSE",
+                ),
+            )
+    }
 }

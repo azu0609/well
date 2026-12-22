@@ -69,6 +69,9 @@ fun App(platform: Platform, dictation: Dictation) {
         LaunchedEffect(well) { dictation.models.errors.collect { well.toast(it) } }
         val stack = rememberNavBackStack<Route>(Route.Home)
         val back: () -> Unit = { stack.removeLastOrNull() }
+        LaunchedEffect(platform.shared) {
+            if (platform.shared != null) while (stack.size > 1) back()
+        }
         fun go(from: Route, to: Route) {
             if (stack.last() == from) stack.add(to)
         }

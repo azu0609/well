@@ -35,9 +35,7 @@ import computer.bake.well.design.ifEnabled
 import computer.bake.well.design.modal
 import computer.bake.well.model.Host
 import computer.bake.well.model.Well
-import computer.bake.well.model.mention
 import computer.bake.well.platform.Attachment
-import computer.bake.well.platform.decodeImage
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.glass.GlassCardDefaults
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
@@ -57,21 +55,7 @@ internal fun AttachButton(state: ComposerState, well: Well, host: Host) {
 
     fun pick(source: suspend () -> List<Attachment>) {
         open = false
-        well.launch {
-            val picked = source()
-            if (picked.isEmpty()) return@launch
-            state.uploading++
-            try {
-                picked.forEach { attachment ->
-                    val path = host.server.upload(attachment.name, attachment.data)
-                    val preview = if (attachment.image) decodeImage(attachment.data, size) else null
-                    if (preview != null) state.previews[path] = preview
-                    state.insert(mention(path))
-                }
-            } finally {
-                state.uploading--
-            }
-        }
+        state.attach(host, size, source)
     }
 
     val anchor = rememberGlassPopupAnchor()

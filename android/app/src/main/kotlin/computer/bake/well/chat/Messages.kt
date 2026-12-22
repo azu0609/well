@@ -150,7 +150,7 @@ internal fun Messages(
                 well.launch {
                     val text = chat.recall(pending.entry)
                     if (text == null) well.toast(phrase(R.string.already_taken))
-                    else composer.restore(text)
+                    else composer.append(text)
                 }
             },
         )

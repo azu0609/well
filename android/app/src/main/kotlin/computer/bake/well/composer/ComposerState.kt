@@ -13,8 +13,14 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.TextRange
 import computer.bake.well.R
 import computer.bake.well.model.Destination
+import computer.bake.well.model.Draft
+import computer.bake.well.model.Host
 import computer.bake.well.model.Well
+import computer.bake.well.model.mention
 import computer.bake.well.net.WellException
+import computer.bake.well.platform.Attachment
+import computer.bake.well.platform.Shared
+import computer.bake.well.platform.decodeImage
 import computer.bake.well.text.Verbatim
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -97,6 +103,30 @@ class ComposerState(private val well: Well, private val scope: CoroutineScope) {
         }
     }
 
+    fun attach(host: Host, previewSize: Int, source: suspend () -> List<Attachment>) = well.launch {
+        val attachments = source()
+        if (attachments.isEmpty()) return@launch
+        uploading++
+        try {
+            attachments.forEach { attachment ->
+                val path = host.server.upload(attachment.name, attachment.data)
+                val preview =
+                    if (attachment.image) decodeImage(attachment.data, previewSize) else null
+                if (preview != null) previews[path] = preview
+                insert(mention(path))
+            }
+        } finally {
+            uploading--
+        }
+    }
+
+    fun receive(draft: Draft, shared: Shared, previewSize: Int) {
+        switch(draft)
+        shared.text?.let(::append)
+        attach(draft.host, previewSize) { well.platform.read(shared.files) }
+        focusRequested = true
+    }
+
     private fun switch(destination: Destination): String {
         val key = destination.session?.let { "$PROMPT.${destination.host.id}.$it" } ?: PROMPT
         if (key != prompt) {
@@ -119,15 +149,15 @@ class ComposerState(private val well: Well, private val scope: CoroutineScope) {
         focusRequested = true
     }
 
-    fun restore(text: String) {
+    fun append(text: String) {
         field.edit {
-            val restored = restored(asCharSequence(), text)
-            replace(0, length, restored)
-            selection = TextRange(restored.length)
+            val appended = appended(asCharSequence(), text)
+            replace(0, length, appended)
+            selection = TextRange(appended.length)
         }
     }
 
-    private fun restored(typed: CharSequence, text: String): String =
+    private fun appended(typed: CharSequence, text: String): String =
         typed.trimEnd().let { if (it.isEmpty()) text else "$it\n$text" }
 
     private suspend fun command(destination: Destination, text: String) {
@@ -164,8 +194,8 @@ class ComposerState(private val well: Well, private val scope: CoroutineScope) {
             try {
                 if (slash) command(destination, text) else destination.send(text)
             } catch (e: WellException) {
-                if (from == prompt) restore(text)
-                else from?.let { prompts[it] = restored(prompts[it].orEmpty(), text) }
+                if (from == prompt) append(text)
+                else from?.let { prompts[it] = appended(prompts[it].orEmpty(), text) }
                 well.toast(e.phrase)
             } finally {
                 busy = false

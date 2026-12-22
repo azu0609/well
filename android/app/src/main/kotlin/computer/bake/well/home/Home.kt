@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -22,6 +23,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import computer.bake.well.chat.ChatPage
 import computer.bake.well.composer.ComposerState
 import computer.bake.well.composer.DictationOverlay
+import computer.bake.well.composer.TileSize
 import computer.bake.well.design.Drawer
 import computer.bake.well.design.currentDock
 import computer.bake.well.design.rememberDrawerState
@@ -43,6 +45,15 @@ fun Home(well: Well, onSettings: () -> Unit) {
         well.newChat()
         if (dock == null) drawer.close()
     }
+    val shared = well.platform.shared
+    val previewSize = with(LocalDensity.current) { TileSize.roundToPx() }
+    if (shared != null && well.destination != null)
+        LaunchedEffect(shared) {
+            if (well.chat != null) well.newChat()
+            well.draft?.let { composer.receive(it, shared, previewSize) }
+            if (dock == null) drawer.close()
+            well.platform.shared = null
+        }
     val shortcuts = Modifier.shortcuts { shortcut ->
         when (shortcut) {
             Shortcut.NewSession -> {

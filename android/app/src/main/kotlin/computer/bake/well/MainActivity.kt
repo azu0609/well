@@ -20,6 +20,8 @@ class MainActivity : ComponentActivity() {
         val models = DictationModels(applicationContext, platform.prefs, lifecycleScope)
         val dictation =
             Dictation(applicationContext, models, lifecycleScope, platform::askMicrophone)
+        if (savedInstanceState == null) platform.receive(intent)
+        addOnNewIntentListener(platform::receive)
         setContent { App(platform, dictation) }
     }
 

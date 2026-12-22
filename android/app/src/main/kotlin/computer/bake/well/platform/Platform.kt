@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.res.Resources
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -12,10 +13,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
 import computer.bake.well.R
 import computer.bake.well.net.WellException
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,10 +35,16 @@ class Platform(activity: ComponentActivity) {
     val resources: Resources = context.resources
     val quit = activity::finish
 
+    var shared by mutableStateOf<Shared?>(null)
+
     private val microphone = Asking(activity, ActivityResultContracts.RequestPermission())
     private val camera = Asking(activity, ActivityResultContracts.TakePicture())
     private val images = Asking(activity, ActivityResultContracts.PickMultipleVisualMedia(8))
     private val documents = Asking(activity, ActivityResultContracts.OpenMultipleDocuments())
+
+    fun receive(intent: Intent) {
+        intent.shared()?.let { shared = it }
+    }
 
     suspend fun askMicrophone(): Boolean = microphone.ask(Manifest.permission.RECORD_AUDIO)
 
@@ -59,28 +70,33 @@ class Platform(activity: ComponentActivity) {
 
     suspend fun pickFiles(): List<Attachment> = read(documents.ask(arrayOf("*/*")))
 
-    private suspend fun read(picked: List<Uri>): List<Attachment> =
+    suspend fun read(picked: List<Uri>): List<Attachment> =
         withContext(Dispatchers.IO) { picked.map { read(it, null) } }
 
     private fun read(uri: Uri, fallbackName: String?): Attachment {
         val resolver = context.contentResolver
-        val name =
+        var name = fallbackName ?: uri.lastPathSegment ?: "file"
+        try {
             resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-                cursor ->
-                if (cursor.moveToFirst()) cursor.getString(0) else null
-            } ?: fallbackName ?: uri.lastPathSegment ?: "file"
-        val type = resolver.getType(uri).orEmpty()
-        val bytes =
-            resolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: throw WellException(R.string.file_unreadable, name)
-        if (type.startsWith("image/") && type !in SENDABLE_IMAGES) {
-            return Attachment(
-                name.substringBeforeLast('.') + ".jpg",
-                toJpeg(resolver, uri),
-                image = true,
-            )
+                if (it.moveToFirst()) name = it.getString(0) ?: name
+            }
+            val type = resolver.getType(uri).orEmpty()
+            val bytes =
+                resolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw WellException(R.string.file_unreadable, name)
+            if (type.startsWith("image/") && type !in SENDABLE_IMAGES) {
+                return Attachment(
+                    name.substringBeforeLast('.') + ".jpg",
+                    toJpeg(resolver, uri),
+                    image = true,
+                )
+            }
+            return Attachment(name, bytes, image = type.startsWith("image/"))
+        } catch (_: IOException) {
+            throw WellException(R.string.file_unreadable, name)
+        } catch (_: SecurityException) {
+            throw WellException(R.string.file_unreadable, name)
         }
-        return Attachment(name, bytes, image = type.startsWith("image/"))
     }
 }
 

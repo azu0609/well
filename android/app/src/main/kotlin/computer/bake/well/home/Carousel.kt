@@ -1,0 +1,115 @@
+package computer.bake.well.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import computer.bake.well.design.Solar
+import computer.bake.well.net.Summary
+import kotlin.math.absoluteValue
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+internal enum class Page(val icon: ImageVector, val label: String, val keep: (Summary) -> Boolean) {
+    Unread(Solar.InboxBoldDuotone, "Unread", { it.unread || it.running }),
+    All(Solar.HistoryBoldDuotone, "All", { true }),
+}
+
+internal fun PagerState.position() = currentPage + currentPageOffsetFraction
+
+@Composable
+internal fun Carousel(pager: PagerState, unread: Int, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    val size = 92.dp
+    Box(
+        modifier
+            .scrollable(
+                pager,
+                Orientation.Horizontal,
+                reverseDirection = true,
+                flingBehavior = PagerDefaults.flingBehavior(pager),
+            )
+            .fillMaxWidth()
+            .padding(top = 24.dp, bottom = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Page.entries.forEachIndexed { index, shown ->
+            val near = { (1f - (pager.position() - index).absoluteValue).coerceIn(0f, 1f) }
+            val interaction = remember { MutableInteractionSource() }
+            val focused by interaction.collectIsFocusedAsState()
+            Box(
+                Modifier.offset {
+                        IntOffset(((index - pager.position()) * size.toPx()).roundToInt(), 0)
+                    }
+                    .size(size)
+                    .clickable(interactionSource = interaction, indication = null) {
+                        scope.launch { pager.animateScrollToPage(index) }
+                    }
+                    .graphicsLayer {
+                        scaleX = 0.75f + 0.25f * near()
+                        scaleY = scaleX
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier.requiredSize(88.dp)
+                        .graphicsLayer { alpha = if (focused) 1f else near() }
+                        .clip(CircleShape)
+                        .background(
+                            if (focused) MiuixTheme.colorScheme.surfaceContainerHighest
+                            else MiuixTheme.colorScheme.surfaceContainer
+                        )
+                )
+                Icon(
+                    shown.icon,
+                    shown.label,
+                    Modifier.size(lerp(40.dp, 48.dp, near())),
+                    tint = MiuixTheme.colorScheme.primary,
+                )
+                if (shown == Page.Unread && unread > 0)
+                    Text(
+                        if (unread > 99) "99+" else "$unread",
+                        Modifier.offset(x = 22.dp, y = (-20).dp)
+                            .clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.primary)
+                            .defaultMinSize(minWidth = 20.dp)
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onPrimary,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                    )
+            }
+        }
+    }
+}

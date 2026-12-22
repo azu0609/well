@@ -1,0 +1,133 @@
+package computer.bake.well.model
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import computer.bake.well.net.Event
+import computer.bake.well.net.Live
+import computer.bake.well.net.Queued
+import computer.bake.well.net.State
+import computer.bake.well.net.WellException
+import computer.bake.well.text.directoryOf
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+private val Seen = JsonObject(mapOf("type" to JsonPrimitive("well.seen")))
+
+class Chat(private val well: Well, override val host: Host, val path: String) : Destination {
+    override val session
+        get() = path
+
+    override val dir = directoryOf(path)
+
+    var rows by mutableStateOf(emptyList<Row>())
+        private set
+
+    var queued by mutableStateOf(emptyList<Queued>())
+        private set
+
+    var live by mutableStateOf(emptyList<Live>())
+        private set
+
+    override var running by mutableStateOf(false)
+        private set
+
+    var state by mutableStateOf(State.Idle)
+        private set
+
+    var usage by mutableStateOf<Usage?>(null)
+        private set
+
+    override var settings by mutableStateOf(Settings())
+        private set
+
+    var connected by mutableStateOf(false)
+        private set
+
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    var stopping by mutableStateOf(false)
+        private set
+
+    private var transcript = Transcript()
+    private var streaming = emptyList<Live>()
+    private var offset = 0L
+    private var dirty = false
+    private var seenQueued = false
+
+    suspend fun run() = coroutineScope {
+        while (true) {
+            try {
+                host.server.follow(path, offset).collect { event ->
+                    apply(event)
+                    if (!dirty) {
+                        dirty = true
+                        launch { publish() }
+                    }
+                }
+            } catch (e: WellException) {
+                error = e.message
+            }
+            connected = false
+            delay(2_000)
+        }
+    }
+
+    private fun apply(event: Event) {
+        connected = true
+        error = null
+        when (event) {
+            Event.Reset -> {
+                transcript = Transcript()
+                offset = 0
+            }
+            is Event.Line -> {
+                transcript.push(event.line, event.end)
+                offset = event.end
+            }
+            is Event.Streaming -> streaming = event.live
+            is Event.Inbox -> {
+                seenQueued = event.queued.any { it.line?.kind == "well.seen" }
+                queued = event.queued.filter { it.line?.kind != "well.seen" }
+            }
+            is Event.Running -> running = event.running
+        }
+    }
+
+    private fun publish() {
+        dirty = false
+        rows = transcript.rows(streaming, running)
+        live = streaming
+        state = transcript.state
+        usage = transcript.usage
+        settings = transcript.settings.let { it.copy(model = it.model ?: transcript.replied) }
+        if (transcript.unread && !running && state != State.Owed && !seenQueued) {
+            well.launch { host.server.append(path, Seen) }
+        }
+    }
+
+    override suspend fun send(text: String) = host.server.send(path, text)
+
+    override suspend fun deliver(entry: JsonObject) = host.server.append(path, entry)
+
+    suspend fun stop() {
+        stopping = true
+        try {
+            host.server.stop(path)
+        } finally {
+            stopping = false
+        }
+    }
+
+    suspend fun recall(queued: Queued): String? =
+        queued.text?.takeIf { host.server.recall(path, queued.name) }
+
+    override fun use(change: Map<String, JsonElement>) = well.launch {
+        deliver(set(change))
+    }
+}

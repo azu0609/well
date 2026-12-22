@@ -32,7 +32,7 @@ transcribe_model_load_params cpu() {
 }
 
 extern "C" JNIEXPORT jobjectArray JNICALL
-Java_dev_well_platform_Speech_languages(JNIEnv *env, jobject, jstring path) {
+Java_computer_bake_well_dictation_Speech_languages(JNIEnv *env, jobject, jstring path) {
     auto load = cpu();
     load.metadata_only = true;
     const char *file = env->GetStringUTFChars(path, nullptr);
@@ -58,7 +58,7 @@ Java_dev_well_platform_Speech_languages(JNIEnv *env, jobject, jstring path) {
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_dev_well_platform_Speech_open(JNIEnv *env, jobject, jstring path) {
+Java_computer_bake_well_dictation_Speech_open(JNIEnv *env, jobject, jstring path) {
     auto session = std::make_unique<Session>();
     auto load = cpu();
     transcribe_session_params options;
@@ -76,7 +76,7 @@ Java_dev_well_platform_Speech_open(JNIEnv *env, jobject, jstring path) {
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_dev_well_platform_Speech_begin(JNIEnv *env, jobject, jlong handle, jstring language) {
+Java_computer_bake_well_dictation_Speech_begin(JNIEnv *env, jobject, jlong handle, jstring language) {
     auto &s = *reinterpret_cast<Session *>(handle);
     s.cancelled = false;
     if (s.streaming) transcribe_stream_reset(s.engine);
@@ -99,7 +99,7 @@ Java_dev_well_platform_Speech_begin(JNIEnv *env, jobject, jlong handle, jstring 
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_dev_well_platform_Speech_decode(JNIEnv *env, jobject, jlong handle, jfloatArray audio, jint count) {
+Java_computer_bake_well_dictation_Speech_decode(JNIEnv *env, jobject, jlong handle, jfloatArray audio, jint count) {
     auto &s = *reinterpret_cast<Session *>(handle);
     std::vector<float> samples(count);
     if (count) env->GetFloatArrayRegion(audio, 0, count, samples.data());
@@ -117,11 +117,11 @@ Java_dev_well_platform_Speech_decode(JNIEnv *env, jobject, jlong handle, jfloatA
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_dev_well_platform_Speech_cancel(JNIEnv *, jobject, jlong handle) {
+Java_computer_bake_well_dictation_Speech_cancel(JNIEnv *, jobject, jlong handle) {
     reinterpret_cast<Session *>(handle)->cancelled = true;
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_dev_well_platform_Speech_close(JNIEnv *, jobject, jlong handle) {
+Java_computer_bake_well_dictation_Speech_close(JNIEnv *, jobject, jlong handle) {
     delete reinterpret_cast<Session *>(handle);
 }

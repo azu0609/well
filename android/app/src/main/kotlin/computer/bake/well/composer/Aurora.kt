@@ -3,14 +3,12 @@ package computer.bake.well.composer
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
 
 internal data class AuroraPalette(val core: Color, val drift: Color, val edge: Color) {
     fun mix(other: AuroraPalette, t: Float) =
@@ -22,25 +20,19 @@ internal data class AuroraPalette(val core: Color, val drift: Color, val edge: C
 }
 
 @Composable
-internal fun rememberMaterialAurora(): AuroraPalette {
-    val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    return remember(context, configuration) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            AuroraPalette(
-                core = Color(context.getColor(android.R.color.system_primary_fixed_dim)),
-                drift = Color(context.getColor(android.R.color.system_tertiary_fixed_dim)),
-                edge = Color(context.getColor(android.R.color.system_secondary_fixed_dim)),
-            )
-        } else {
-            AuroraPalette(
-                core = Color(context.getColor(android.R.color.system_accent1_200)),
-                drift = Color(context.getColor(android.R.color.system_accent3_200)),
-                edge = Color(context.getColor(android.R.color.system_accent2_200)),
-            )
-        }
-    }
-}
+internal fun materialAurora() =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+        AuroraPalette(
+            core = colorResource(android.R.color.system_primary_fixed_dim),
+            drift = colorResource(android.R.color.system_tertiary_fixed_dim),
+            edge = colorResource(android.R.color.system_secondary_fixed_dim),
+        )
+    else
+        AuroraPalette(
+            core = colorResource(android.R.color.system_accent1_200),
+            drift = colorResource(android.R.color.system_accent3_200),
+            edge = colorResource(android.R.color.system_accent2_200),
+        )
 
 internal fun DrawScope.aurora(
     shader: RuntimeShader,

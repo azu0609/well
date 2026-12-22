@@ -2,6 +2,7 @@ package computer.bake.well.dictation
 
 import android.content.Context
 import android.net.Uri
+import android.os.storage.StorageManager
 import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +60,7 @@ class DictationModels(
     private val scope: CoroutineScope,
 ) {
     private val directory = File(context.filesDir, "dictation")
+    private val storage = context.getSystemService(StorageManager::class.java)
 
     var installed by
         mutableStateOf(
@@ -184,11 +186,12 @@ class DictationModels(
         total: Long?,
         transfer: Transfer,
     ): String {
-        if (total != null && total > directory.usableSpace)
+        if (total != null && total > storage.getAllocatableBytes(storage.getUuidForPath(directory)))
             throw WellException(R.string.model_no_space)
         val hash = MessageDigest.getInstance("SHA-256")
         var bytes = 0L
         file.outputStream().use { output ->
+            if (total != null) storage.allocateBytes(output.fd, total)
             val buffer = ByteArray(64 * 1024)
             while (true) {
                 ensureActive()

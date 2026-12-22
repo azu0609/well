@@ -239,7 +239,7 @@ fun DictationOverlay(state: ComposerState, dictation: Dictation) {
     val measurer = rememberTextMeasurer()
     val resources = LocalResources.current
     val shader = remember { RuntimeShader(AuroraShader) }
-    val basePalette = rememberMaterialAurora()
+    val basePalette = materialAurora()
     val cancelPalette =
         remember(colors.error, colors.errorContainer, basePalette, dark) {
             val err = if (dark) colors.error else lerp(colors.errorContainer, colors.error, 0.28f)

@@ -90,7 +90,8 @@ fun Sheet(
     bottomAction: (@Composable Foot.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Sheet(show, { SheetTitle(title) }, opener, onDismiss, null, bottomAction) { viewport ->
+    Sheet(show, { SheetTitle(title) }, opener, onDismiss, null, bottomAction = bottomAction) {
+        viewport ->
         Page(viewport, content = content)
     }
 }
@@ -104,9 +105,9 @@ fun Sheet(
     opener: FocusRequester?,
     onDismiss: () -> Unit,
     onBack: (() -> Unit)?,
+    modifier: Modifier = Modifier,
     bottomAction: (@Composable Foot.() -> Unit)? = null,
     onDismissFinished: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
     endAction: (@Composable () -> Unit)? = null,
     menu: (@Composable BoxScope.() -> Unit)? = null,
     dim: Boolean = true,
@@ -244,7 +245,7 @@ class SheetBody internal constructor() {
     }
 
     @Composable
-    fun Pages(stack: NavBackStack, viewport: Modifier, routes: NavEntryBuilder.() -> Unit) {
+    fun Pages(stack: NavBackStack, modifier: Modifier, routes: NavEntryBuilder.() -> Unit) {
         val fitted = remember { Animatable(0f) }
         LaunchedEffect(height) {
             if (height == 0) return@LaunchedEffect
@@ -254,7 +255,7 @@ class SheetBody internal constructor() {
         }
         NavDisplay(
             stack,
-            viewport.fillMaxWidth().layout { measurable, constraints ->
+            modifier.fillMaxWidth().layout { measurable, constraints ->
                 limit = constraints.maxHeight
                 val tall = constraints.constrainHeight(fitted.value.roundToInt())
                 val placeable =

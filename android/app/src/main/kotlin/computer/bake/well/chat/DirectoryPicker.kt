@@ -1,5 +1,6 @@
 package computer.bake.well.chat
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -82,6 +83,7 @@ fun DirectoryPicker(
 ) {
     var closed by remember { mutableIntStateOf(0) }
     val reachable = host.error == null
+    @SuppressLint("MutableCollectionMutableState") // Already snapshot-backed; swapped whole.
     var stack by remember(closed, start) { mutableStateOf(down(start)) }
     val at = (stack.last() as Dir).path
     val listed = remember(closed, host) { mutableStateMapOf<String, List<String>>() }

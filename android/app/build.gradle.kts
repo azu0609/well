@@ -24,7 +24,6 @@ android {
         ndk.abiFilters += listOf("arm64-v8a", "x86_64")
         externalNativeBuild.cmake.arguments += "-DTRANSCRIBE_CPP=$transcribe"
         applicationId = "computer.bake.well"
-        // miuix's glass is drawn with runtime shaders.
         minSdk = 33
         targetSdk = 37
         versionCode = 1

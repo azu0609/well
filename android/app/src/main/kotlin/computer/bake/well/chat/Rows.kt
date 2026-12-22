@@ -180,7 +180,7 @@ private fun Bubble(
     val color =
         if (mine) colors.primary.copy(alpha = 0.18f).compositeOver(colors.surfaceContainer)
         else colors.surfaceContainer
-    val shape = remember(mine, tail) { BubbleShape(mine, tail) }
+    val shape = remember(mine, tail) { BubbleShape(tail && !mine) }
     Row(
         Modifier.fillMaxWidth()
             .padding(start = if (mine) 48.dp else 0.dp, end = if (mine) 0.dp else 48.dp),
@@ -190,10 +190,7 @@ private fun Bubble(
         if (speaker != null) Monogram(speaker, shown = tail)
         Box {
             Column(
-                Modifier.padding(
-                        start = if (mine) 0.dp else TailWidth,
-                        end = if (mine) TailWidth else 0.dp,
-                    )
+                Modifier.padding(start = if (mine) 0.dp else TailWidth)
                     .widthIn(min = 64.dp, max = 560.dp)
                     .onPlaced { placed[0] = it }
                     .graphicsLayer { alpha = if (faded) 0.6f else 1f }

@@ -117,7 +117,6 @@ fun AvatarGroup(pictograms: List<Pictogram?>, modifier: Modifier = Modifier, siz
     }
 }
 
-// A circle with the one before it, a step back, cut out along with a thin gap.
 private data class Overlapped(val step: Dp) : Shape {
     override fun createOutline(
         size: Size,

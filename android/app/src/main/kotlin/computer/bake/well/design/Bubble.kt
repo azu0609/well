@@ -2,7 +2,6 @@ package computer.bake.well.design
 
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -12,7 +11,7 @@ import androidx.compose.ui.unit.dp
 
 val TailWidth = 6.dp
 
-class BubbleShape(private val mine: Boolean, private val tail: Boolean) : Shape {
+class BubbleShape(private val tail: Boolean) : Shape {
     override fun createOutline(
         size: Size,
         layoutDirection: LayoutDirection,
@@ -37,13 +36,6 @@ class BubbleShape(private val mine: Boolean, private val tail: Boolean) : Shape 
         path.lineTo(0f, r)
         path.arcTo(Rect(0f, 0f, 2 * r, 2 * r), 180f, 90f, false)
         path.close()
-        if (mine)
-            path.transform(
-                Matrix().apply {
-                    translate(w, 0f)
-                    scale(-1f, 1f)
-                }
-            )
         return Outline.Generic(path)
     }
 }

@@ -158,7 +158,6 @@ private fun LanguageSheet(show: Boolean, models: DictationModels, onDismiss: () 
                         .thenBy(Collator.getInstance()) { it.name }
                 )
         }
-    val automatic = if (model == null) "Follows your device" else "Detects the spoken language"
     val search = rememberTextFieldState()
     Sheet(
         show,
@@ -175,7 +174,7 @@ private fun LanguageSheet(show: Boolean, models: DictationModels, onDismiss: () 
             glassCardItems(shown, key = { it.code }) { language ->
                 BasicComponent(
                     title = language.name,
-                    summary = if (language.code.isEmpty()) automatic else language.native,
+                    summary = language.native,
                     startAction = { Emblem(language) },
                     endActions = { Check(language.code == models.language) },
                     onClick = {

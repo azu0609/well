@@ -30,6 +30,7 @@ import dev.well.design.Empty
 import dev.well.design.Mono
 import dev.well.design.PictogramBadge
 import dev.well.design.Solar
+import dev.well.design.Trouble
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
@@ -137,6 +138,8 @@ fun HostPage(well: Well, host: Host, onBack: () -> Unit) {
             }
         }
         val error = host.error
+        if (error != null)
+            Trouble("Unreachable", error, Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp))
         Section() {
             ArrowPreference(
                 title = "Address",
@@ -150,12 +153,6 @@ fun HostPage(well: Well, host: Host, onBack: () -> Unit) {
                 },
                 onClick = { moving = true },
             )
-            if (error != null)
-                BasicComponent(
-                    title = "Unreachable",
-                    summary = error,
-                    titleColor = BasicComponentDefaults.titleColor(color = colors.error),
-                )
         }
         if (error == null)
             Section("Metadata") {

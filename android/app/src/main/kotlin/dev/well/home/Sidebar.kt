@@ -78,6 +78,7 @@ import dev.well.design.Fleeting
 import dev.well.design.Menu
 import dev.well.design.PictogramIcon
 import dev.well.design.Solar
+import dev.well.design.Trouble
 import dev.well.design.modal
 import dev.well.directoryOf
 import dev.well.net.State
@@ -518,33 +519,6 @@ private fun SessionRow(
 }
 
 private val Whitespace = Regex("\\s+")
-
-@Composable
-private fun Trouble(host: String, error: String, modifier: Modifier = Modifier) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(MiuixTheme.colorScheme.surfaceContainer)
-            .padding(16.dp)
-    ) {
-        Icon(
-            Solar.DangerTriangleBoldDuotone,
-            null,
-            Modifier.size(22.dp),
-            tint = MiuixTheme.colorScheme.error,
-        )
-        Column(Modifier.padding(start = 12.dp)) {
-            Text(host, style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Medium)
-            Text(
-                error,
-                Modifier.padding(top = 2.dp),
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-        }
-    }
-}
 
 @Composable
 private fun HostsButton(

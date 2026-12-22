@@ -2,6 +2,7 @@ package computer.bake.well.chat
 
 import androidx.compose.animation.core.DecayAnimationSpec
 import androidx.compose.animation.core.calculateTargetValue
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -44,6 +45,8 @@ import computer.bake.well.model.Pending
 import computer.bake.well.model.Well
 import computer.bake.well.model.move
 import computer.bake.well.text.phrase
+import computer.bake.well.widget.Offstage
+import computer.bake.well.widget.rememberWidgets
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -107,6 +110,7 @@ internal fun Messages(
         }
     val expanded = remember(chat) { mutableStateMapOf<String, Boolean>() }
     val list = feed.list
+    val widgets = rememberWidgets(chat)
     LaunchedEffect(composer.sent) { feed.follow = true }
     LaunchedEffect(list) {
         launch {
@@ -119,11 +123,20 @@ internal fun Messages(
     val rows = chat.rows + chat.queued.map(::Pending)
     val error = chat.error?.takeIf { !chat.connected }
     val keep = feed.follow
+    LaunchedEffect(widgets) {
+        snapshotFlow { widgets.extent }
+            .collect {
+                if (feed.follow && !list.isScrollInProgress)
+                    list.requestScrollToItem(list.layoutInfo.totalItemsCount - 1)
+            }
+    }
     SideEffect { if (keep && !list.isScrollInProgress) list.requestScrollToItem(rows.size + 1) }
 
     val actions =
         Actions(
             session = chat.path,
+            widgets = widgets,
+            covered = padding::calculateBottomPadding,
             expanded = expanded,
             onExpand = { feed.follow = false },
             onOpen = { well.open(chat.host, it) },
@@ -143,17 +156,21 @@ internal fun Messages(
         )
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val sides = 8.dp + ((maxWidth - Readable) / 2).coerceAtLeast(0.dp)
+        Offstage(widgets, Modifier.fillMaxSize())
         LazyColumn(
             state = list,
             overscrollEffect = feed.overscroll,
             modifier =
-                Modifier.fillMaxSize().then(pull.modifier).graphicsLayer {
-                    val gone = (pull.flight / pull.travel).coerceIn(0f, 1f)
-                    translationY = -(pull.offset + pull.flight)
-                    alpha = 1f - gone
-                    scaleX = 1f - 0.06f * gone
-                    scaleY = scaleX
-                },
+                Modifier.fillMaxSize()
+                    .background(MiuixTheme.colorScheme.surface)
+                    .then(pull.modifier)
+                    .graphicsLayer {
+                        val gone = (pull.flight / pull.travel).coerceIn(0f, 1f)
+                        translationY = -(pull.offset + pull.flight)
+                        alpha = 1f - gone
+                        scaleX = 1f - 0.06f * gone
+                        scaleY = scaleX
+                    },
             contentPadding =
                 PaddingValues(
                     top = padding.calculateTopPadding() + 8.dp,

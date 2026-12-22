@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import computer.bake.well.R
@@ -75,6 +76,11 @@ import computer.bake.well.model.kind
 import computer.bake.well.text.clock
 import computer.bake.well.text.heading
 import computer.bake.well.text.stem
+import computer.bake.well.widget.Markup
+import computer.bake.well.widget.Prose
+import computer.bake.well.widget.WidgetView
+import computer.bake.well.widget.Widgets
+import computer.bake.well.widget.parts
 import kotlin.math.max
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
@@ -85,6 +91,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 class Actions(
     val session: String,
+    val widgets: Widgets,
+    val covered: () -> Dp,
     val expanded: SnapshotStateMap<String, Boolean>,
     val onExpand: () -> Unit,
     val onOpen: (session: String) -> Unit,
@@ -155,7 +163,13 @@ internal fun ReplyView(reply: Reply, tail: Boolean, actions: Actions) {
             )
     }
     Bubble(speaker = actions.session, tail = tail, menu = menu) {
-        Markdown(reply.text)
+        val parts = remember(reply.text, reply.end) { parts(reply.text, live = reply.end == null) }
+        parts.forEach {
+            when (it) {
+                is Prose -> Markdown(it.text)
+                is Markup -> WidgetView(it, actions.widgets, actions.covered)
+            }
+        }
         if (reply.time != null) Meta(reply.time, null, Modifier.align(Alignment.End))
     }
 }

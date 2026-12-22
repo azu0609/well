@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,6 +24,7 @@ import computer.bake.well.net.Summary
 import computer.bake.well.text.directoryOf
 import computer.bake.well.text.stem
 import computer.bake.well.text.tilde
+import computer.bake.well.widget.prose
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -89,18 +91,19 @@ internal fun SessionRow(
             style = MiuixTheme.textStyles.headline1,
             fontWeight = FontWeight.Medium,
         )
-        session.last
-            ?.takeIf { it.isNotBlank() }
-            ?.let {
-                Text(
-                    it.replace(Whitespace, " ").trim(),
-                    Modifier.padding(top = 4.dp),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = gray,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        val last =
+            remember(session.last) {
+                prose(session.last.orEmpty()).replace(Whitespace, " ").trim()
             }
+        if (last.isNotEmpty())
+            Text(
+                last,
+                Modifier.padding(top = 4.dp),
+                style = MiuixTheme.textStyles.footnote1,
+                color = gray,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
     }
 }
 

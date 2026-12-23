@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import computer.bake.well.design.PageTransition
 import computer.bake.well.design.Stage
 import computer.bake.well.design.WellTheme
 import computer.bake.well.dictation.Dictation
@@ -85,7 +86,7 @@ fun App(platform: Platform, dictation: Dictation) {
             },
         ) {
             Stage {
-                NavDisplay(stack) {
+                NavDisplay(stack, transition = remember(stack) { PageTransition(stack) }) {
                     entry<Route.Home> {
                         Home(
                             well,

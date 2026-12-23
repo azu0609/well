@@ -4,7 +4,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.ScrollableState
@@ -50,7 +49,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.layout
@@ -84,7 +82,6 @@ import top.yukonga.miuix.kmp.nav.core.NavEntryBuilder
 import top.yukonga.miuix.kmp.nav.runtime.NavProgrammaticEasing
 import top.yukonga.miuix.kmp.nav.transition.NavTransition
 import top.yukonga.miuix.kmp.nav.transition.NavTransitionScope
-import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -182,10 +179,10 @@ class SheetBody internal constructor() {
     ) {
         val own = rememberScrollState()
         var natural by remember { mutableIntStateOf(0) }
-        Scrolling(own, active, { natural }) { inside, fence ->
+        Scrolling(own, active, { natural }) { inside ->
             Column(
                 modifier
-                    .then(fence)
+                    .fillMaxWidth()
                     .verticalScroll(own)
                     .onSizeChanged { natural = it.height }
                     .padding(inside),
@@ -203,9 +200,9 @@ class SheetBody internal constructor() {
         content: LazyListScope.() -> Unit,
     ) {
         val own = rememberLazyListState()
-        Scrolling(own, active, { own.layoutInfo.natural() }) { inside, fence ->
+        Scrolling(own, active, { own.layoutInfo.natural() }) { inside ->
             LazyColumn(
-                modifier.then(fence),
+                modifier.fillMaxWidth(),
                 own,
                 inside,
                 verticalArrangement = Arrangement.spacedBy(spacing),
@@ -222,10 +219,10 @@ class SheetBody internal constructor() {
         content: LazyGridScope.() -> Unit,
     ) {
         val own = rememberLazyGridState()
-        Scrolling(own, active, { own.layoutInfo.natural() }) { inside, fence ->
+        Scrolling(own, active, { own.layoutInfo.natural() }) { inside ->
             LazyVerticalGrid(
                 columns,
-                modifier.then(fence),
+                modifier.fillMaxWidth(),
                 own,
                 inside,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -242,7 +239,7 @@ class SheetBody internal constructor() {
         state: ScrollableState,
         active: Boolean,
         natural: () -> Int,
-        content: @Composable (inside: PaddingValues, fence: Modifier) -> Unit,
+        content: @Composable (inside: PaddingValues) -> Unit,
     ) {
         val density = LocalDensity.current
         val direction = LocalLayoutDirection.current
@@ -264,13 +261,7 @@ class SheetBody internal constructor() {
                 bottom = padding.calculateBottomPadding() + room,
             )
         CompositionLocalProvider(LocalBringIntoViewSpec provides clear) {
-            content(
-                inside,
-                Modifier.fillMaxWidth()
-                    // miuix-nav keeps inactive pages composed, so block focus from entering them.
-                    .focusProperties { onEnter = { if (!active) cancelFocusChange() } }
-                    .focusGroup(),
-            )
+            content(inside)
         }
     }
 
@@ -292,7 +283,7 @@ class SheetBody internal constructor() {
                     measurable.measure(constraints.copy(minHeight = tall, maxHeight = tall))
                 layout(placeable.width, tall) { placeable.place(0, 0) }
             },
-            transition = Push,
+            transition = remember(stack) { Push(PageTransition(stack)) },
             effects = NavDisplayEffects(dimAmount = 0f),
             content = routes,
         )
@@ -316,21 +307,18 @@ private fun LazyGridLayoutInfo.natural(): Int {
 }
 
 // Clip each page where the next one covers it, so content doesn't show through the glass.
-private val Push =
-    object : NavTransition by NavTransitions.MiuixDefault {
-        override fun Modifier.transformEntry(scope: NavTransitionScope): Modifier =
-            with(NavTransitions.MiuixDefault) { transformEntry(scope) }
-                .drawWithContent {
-                    val covered = size.width * 0.75f * scope.relativeDepth.coerceIn(0f, 1f)
-                    if (scope.layoutDirection == LayoutDirection.Rtl) {
-                        clipRect(left = covered) { this@drawWithContent.drawContent() }
-                    } else {
-                        clipRect(right = size.width - covered) {
-                            this@drawWithContent.drawContent()
-                        }
-                    }
+private class Push(private val pages: PageTransition) : NavTransition by pages {
+    override fun Modifier.transformEntry(scope: NavTransitionScope): Modifier =
+        with(pages) { transformEntry(scope) }
+            .drawWithContent {
+                val covered = size.width * 0.75f * scope.relativeDepth.coerceIn(0f, 1f)
+                if (scope.layoutDirection == LayoutDirection.Rtl) {
+                    clipRect(left = covered) { this@drawWithContent.drawContent() }
+                } else {
+                    clipRect(right = size.width - covered) { this@drawWithContent.drawContent() }
                 }
-    }
+            }
+}
 
 @Composable
 private fun Header(

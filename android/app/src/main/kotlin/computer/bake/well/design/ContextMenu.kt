@@ -34,6 +34,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -66,9 +70,15 @@ class ContextMenuState internal constructor(internal val layer: GraphicsLayer) {
     internal var open by mutableStateOf(false)
         private set
 
+    internal var atPointer by mutableStateOf(false)
+        private set
+
     val interactions: MutableInteractionSource = Holding(MutableInteractionSource()) { open }
 
-    internal val lifted by derivedStateOf { open || lift.value > 0f }
+    internal val lifting
+        get() = open && !atPointer
+
+    internal val lifted by derivedStateOf { lifting || lift.value > 0f }
 
     // The lifted copy fades only while the stage is sharp, so just what covers the bars seems to.
     internal val solid
@@ -77,10 +87,15 @@ class ContextMenuState internal constructor(internal val layer: GraphicsLayer) {
     internal val veil
         get() = ((lift.value - Fade) / (1f - Fade)).coerceIn(0f, 1f)
 
-    fun open(at: Offset = Offset.Zero) {
+    fun open(at: Offset = Offset.Zero) = show(at, atPointer = false)
+
+    internal fun openAtPointer(at: Offset) = show(at, atPointer = true)
+
+    private fun show(at: Offset, atPointer: Boolean) {
         val trigger = placed ?: return
         track(trigger)
         press = Rect(trigger.localToWindow(at), Size.Zero)
+        this.atPointer = atPointer
         open = true
     }
 
@@ -111,15 +126,30 @@ fun rememberContextMenuState(): ContextMenuState {
     return remember(layer) { ContextMenuState(layer) }
 }
 
-fun Modifier.contextMenuTrigger(state: ContextMenuState) =
+fun Modifier.contextMenuTrigger(state: ContextMenuState, enabled: Boolean = true) =
     onGloballyPositioned {
             state.placed = it
             if (state.lifted) state.track(it)
         }
+        .then(if (enabled) Modifier.onSecondaryPress(state::openAtPointer) else Modifier)
         .drawWithContent {
             if (state.lifted) state.layer.record { this@drawWithContent.drawContent() }
             if (state.solid < 1f) drawContent()
         }
+
+// Consumed on the way down, since clickables on Android take any mouse button for a tap.
+private fun Modifier.onSecondaryPress(onPress: (Offset) -> Unit) =
+    pointerInput(onPress) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                    event.changes.forEach { it.consume() }
+                    onPress(event.changes.first().position)
+                }
+            }
+        }
+    }
 
 // The veil blurs the whole stage, so the trigger is drawn above it instead. `plate` styles it
 // there, for triggers that have no background of their own.
@@ -130,7 +160,7 @@ fun ContextMenu(
     plate: Modifier = Modifier,
     alignment: Alignment.Horizontal = Alignment.Start,
 ) {
-    LaunchedEffect(state.open) { state.lift.animateTo(if (state.open) 1f else 0f, Motion) }
+    LaunchedEffect(state.lifting) { state.lift.animateTo(if (state.lifting) 1f else 0f, Motion) }
     Menu(veil = { state.veil }) { backdrop ->
         if (state.lifted) Lifted(state, plate)
         GlassPopup(
@@ -139,7 +169,7 @@ fun ContextMenu(
             modifier = Modifier.modal(state.open, null, onDismiss = state::close),
             anchorBounds = anchor(state, items.size),
             backdrop = backdrop,
-            horizontalAlignment = alignment,
+            horizontalAlignment = if (state.atPointer) Alignment.Start else alignment,
         ) {
             items.forEach { item ->
                 GlassPopupItem(
@@ -169,6 +199,7 @@ private fun BoxScope.Lifted(state: ContextMenuState, plate: Modifier) {
 
 @Composable
 private fun anchor(state: ContextMenuState, items: Int): Rect {
+    if (state.atPointer) return state.press
     val window = LocalWindowInfo.current.containerSize
     val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     return with(LocalDensity.current) {

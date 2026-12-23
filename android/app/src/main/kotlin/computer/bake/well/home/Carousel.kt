@@ -89,7 +89,7 @@ internal fun Carousel(
                         IntOffset(((index - pager.position()) * size.toPx()).roundToInt(), 0)
                     }
                     .size(size)
-                    .contextMenuTrigger(menu)
+                    .contextMenuTrigger(menu, enabled = markable)
                     .combinedClickable(
                         interactionSource = menu.interactions,
                         indication = null,

@@ -273,6 +273,13 @@ fn recall(session: &Session, name: &str) -> io::Result<Reply> {
     }
 }
 
+fn delete(session: Session) -> io::Result<Reply> {
+    for path in session.delete()? {
+        let _ = fs::remove_dir_all(well::state("well-serve", &path));
+    }
+    Ok(Reply::done())
+}
+
 fn event(out: &mut impl Write, name: &str, id: Option<&str>, data: &str) -> io::Result<()> {
     let id = id.map_or(String::new(), |id| format!("id{}{id}\n", if id.is_empty() { "" } else { ": " }));
     write!(out, "event: {name}\n{id}data: {data}\n\n")
@@ -358,6 +365,7 @@ fn route(request: &Request, out: &mut TcpStream) -> io::Result<Option<Reply>> {
                     let _ = view(out, &session, request);
                     return Ok(None);
                 }
+                ("DELETE", Action::View) => delete(session)?,
                 ("POST", Action::Deliver) => deliver(&session, request)?,
                 ("GET", Action::Tree) => ndjson(well::tree(&session.path)?.iter().map(|node| json!(node))),
                 ("POST", Action::Fork) => fork(&session, request)?,

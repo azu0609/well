@@ -2,10 +2,9 @@ package computer.bake.well.home
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
@@ -19,7 +18,6 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,12 +32,16 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import computer.bake.well.R
+import computer.bake.well.design.ContextMenu
 import computer.bake.well.design.Solar
+import computer.bake.well.design.contextMenuTrigger
+import computer.bake.well.design.rememberContextMenuState
 import computer.bake.well.net.Summary
 import computer.bake.well.text.count
 import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -56,9 +58,15 @@ internal enum class Page(
 internal fun PagerState.position() = currentPage + currentPageOffsetFraction
 
 @Composable
-internal fun Carousel(pager: PagerState, unread: Int, modifier: Modifier = Modifier) {
+internal fun Carousel(
+    pager: PagerState,
+    unread: Int,
+    onReadAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val scope = rememberCoroutineScope()
     val size = 92.dp
+    val readAll = stringResource(R.string.mark_all_as_read)
     Box(
         modifier
             .scrollable(
@@ -73,16 +81,22 @@ internal fun Carousel(pager: PagerState, unread: Int, modifier: Modifier = Modif
     ) {
         Page.entries.forEachIndexed { index, shown ->
             val near = { (1f - (pager.position() - index).absoluteValue).coerceIn(0f, 1f) }
-            val interaction = remember { MutableInteractionSource() }
-            val focused by interaction.collectIsFocusedAsState()
+            val markable = shown == Page.Unread && unread > 0
+            val menu = rememberContextMenuState()
+            val focused by menu.interactions.collectIsFocusedAsState()
             Box(
                 Modifier.offset {
                         IntOffset(((index - pager.position()) * size.toPx()).roundToInt(), 0)
                     }
                     .size(size)
-                    .clickable(interactionSource = interaction, indication = null) {
-                        scope.launch { pager.animateScrollToPage(index) }
-                    }
+                    .contextMenuTrigger(menu)
+                    .combinedClickable(
+                        interactionSource = menu.interactions,
+                        indication = null,
+                        onClick = { scope.launch { pager.animateScrollToPage(index) } },
+                        onLongClickLabel = if (markable) readAll else null,
+                        onLongClick = if (markable) ({ menu.open() }) else null,
+                    )
                     .graphicsLayer {
                         scaleX = 0.75f + 0.25f * near()
                         scaleY = scaleX
@@ -104,7 +118,7 @@ internal fun Carousel(pager: PagerState, unread: Int, modifier: Modifier = Modif
                     Modifier.size(lerp(40.dp, 48.dp, near())),
                     tint = MiuixTheme.colorScheme.primary,
                 )
-                if (shown == Page.Unread && unread > 0)
+                if (markable)
                     Text(
                         if (unread > 99) stringResource(R.string.more_than, 99)
                         else count(unread).read(),
@@ -119,6 +133,12 @@ internal fun Carousel(pager: PagerState, unread: Int, modifier: Modifier = Modif
                         textAlign = TextAlign.Center,
                     )
             }
+            if (shown == Page.Unread)
+                ContextMenu(
+                    menu,
+                    listOf(DropdownItem(readAll, onClick = onReadAll)),
+                    alignment = Alignment.CenterHorizontally,
+                )
         }
     }
 }

@@ -12,6 +12,10 @@ fun directoryOf(session: String): String {
     return if (well < 0) parentOf(session) else parts.take(well).joinToString("/").ifEmpty { "/" }
 }
 
+fun nestOf(session: String): String =
+    if ("/.well/" in session) session.removeSuffix(".well") + "/"
+    else "${parentOf(session)}/.well/${stem(session)}/"
+
 private val Home = Regex("^/(?:home/[^/]+|root)(?=/|$)")
 
 fun tilde(path: String): String = Home.replace(path, "~")

@@ -1,4 +1,4 @@
-use crate::{dig, dir};
+use crate::{absent, dig, dir};
 use serde::{Deserialize, Serialize};
 use std::{
     fs, io,
@@ -26,10 +26,7 @@ pub fn depict(dir: &Path, icon: Option<&Icon>) -> io::Result<()> {
     let well = dir.join(".well");
     let path = well.join(FILE);
     let Some(icon) = icon else {
-        return match fs::remove_file(path) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
-            _ => Ok(()),
-        };
+        return absent(fs::remove_file(path));
     };
     dig(&well)?;
     let mut file = tempfile::NamedTempFile::new_in(&well)?;

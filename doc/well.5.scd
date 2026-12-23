@@ -444,12 +444,16 @@ printf '%s\\n' low medium high
 Whoever creates or runs a session links it as
 $XDG_STATE_HOME/well/sessions/_hash_, with _hash_ as for its socket, so that
 directory is the list of sessions. A link whose session file is gone is
-skipped, and can be removed at any time. A session's recency is its file's
-mtime.
+skipped, and can be removed at any time. A session's recency is the time
+of its last well.step, so reading it does not renew it, or, having none, its
+file's mtime.
 
 An inbox holds nothing but what is queued, so it can be removed whenever the
 session is not running and nothing is queued, and a stale one, whose session
 file is gone, at any time. Removing it discards whatever was still queued.
+
+To delete a session, stop its runner and those of its children, then remove
+their files, links and inboxes, and the directory its children are in.
 
 A session's _color_, for clients that tell sessions apart, is base16 color
 1 + _h_ mod 6, where _h_ is the 64-bit FNV-1a hash of _path_: one of red, green,
@@ -485,7 +489,7 @@ XDG_CONFIG_HOME, XDG_STATE_HOME and XDG_CACHE_HOME default to ~/.config,
 
 # EXAMPLES
 
-List sessions, newest first:
+List sessions, last written first:
 
 ```
 find ~/.local/state/well/sessions -type l -printf '%l\\n' |

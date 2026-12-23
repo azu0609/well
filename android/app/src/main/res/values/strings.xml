@@ -8,11 +8,13 @@
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
     <string name="copy">Copy</string>
+    <string name="delete">Delete</string>
     <string name="done">Done</string>
     <string name="download">Download</string>
     <string name="edit">Edit</string>
     <string name="failed">Failed</string>
     <string name="insert">Insert</string>
+    <string name="more_options">More options</string>
     <string name="remove">Remove</string>
     <string name="save">Save</string>
     <string name="checked">Selected</string>
@@ -40,6 +42,11 @@
     <string name="close_sidebar">Close sidebar</string>
     <string name="unread">Unread</string>
     <string name="all">All</string>
+    <string name="mark_all_as_read">Mark all as read</string>
+    <string name="delete_session">Delete session</string>
+    <string name="delete_named">Delete “%1$s”?</string>
+    <string name="delete_session_summary">This can\'t be undone.</string>
+    <string name="delete_session_nested_summary">Its subagents will be deleted too. This can\'t be undone.</string>
     <string name="fold">Fold</string>
     <string name="unfold">Unfold</string>
     <string name="no_hosts">No Hosts</string>

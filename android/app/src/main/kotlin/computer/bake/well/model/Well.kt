@@ -9,6 +9,7 @@ import computer.bake.well.net.Profile
 import computer.bake.well.net.WellException
 import computer.bake.well.platform.Platform
 import computer.bake.well.text.Phrase
+import computer.bake.well.text.nestOf
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -76,6 +77,14 @@ class Well(
     fun newChat(host: Host? = draft?.host ?: usual, dir: String? = null) {
         chat = null
         draft = host?.let { Draft(this, it, dir ?: directory(it)) }
+    }
+
+    fun delete(host: Host, path: String) {
+        chat?.let {
+            if (it.host == host && (it.path == path || it.path.startsWith(nestOf(path))))
+                newChat(host, it.dir)
+        }
+        launch { host.server.delete(path) }
     }
 
     fun add(address: String) {

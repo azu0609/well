@@ -61,7 +61,7 @@ impl Listing {
 
     pub fn sessions(&self) -> Vec<&Summary> {
         let mut sessions: Vec<_> = self.known.values().collect();
-        sessions.sort_by_key(|summary| Reverse(summary.mtime));
+        sessions.sort_by_key(|summary| Reverse(summary.time));
         sessions
     }
 

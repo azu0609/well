@@ -6,6 +6,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
@@ -78,24 +79,20 @@ internal fun SessionRow(
     shape: Shape,
     onClick: () -> Unit,
     onChangeIcon: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val gray = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val dir = directoryOf(session.path)
     val icon = picture(session)
-    val changeIcon = stringResource(R.string.change_icon)
-    val menu = rememberContextMenuState()
-    BasicComponent(
-        modifier =
-            Modifier.contextMenuTrigger(menu)
-                .combinedClickable(
-                    interactionSource = menu.interactions,
-                    indication = LocalIndication.current,
-                    onClick = onClick,
-                    onLongClickLabel = changeIcon,
-                    onLongClick = menu::open,
-                ),
-        insideMargin = PaddingValues(horizontal = Margin, vertical = 10.dp),
-        holdDownState = current,
+    MenuRow(
+        listOf(
+            DropdownItem(stringResource(R.string.change_icon), onClick = onChangeIcon),
+            DropdownItem(stringResource(R.string.delete_session), onClick = onDelete),
+        ),
+        current,
+        shape,
+        onClick,
+        PaddingValues(horizontal = Margin, vertical = 10.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
             PictogramBadge(
@@ -150,24 +147,27 @@ internal fun SessionRow(
             }
         }
     }
-    ContextMenu(
-        menu,
-        listOf(DropdownItem(changeIcon, onClick = onChangeIcon)),
-        plate = Modifier.clip(shape).background(MiuixTheme.colorScheme.surfaceContainer),
-    )
 }
 
 @Composable
-internal fun SubagentRow(session: Summary, depth: Int, current: Boolean, onClick: () -> Unit) {
-    BasicComponent(
-        modifier = Modifier.heightIn(max = 48.dp),
-        insideMargin =
-            PaddingValues(
-                start = Margin + Picture + Gap + 20.dp * (depth - 1).coerceAtMost(2),
-                end = Margin,
-            ),
-        onClick = onClick,
-        holdDownState = current,
+internal fun SubagentRow(
+    session: Summary,
+    depth: Int,
+    current: Boolean,
+    shape: Shape,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    MenuRow(
+        listOf(DropdownItem(stringResource(R.string.delete_session), onClick = onDelete)),
+        current,
+        shape,
+        onClick,
+        PaddingValues(
+            start = Margin + Picture + Gap + 20.dp * (depth - 1).coerceAtMost(2),
+            end = Margin,
+        ),
+        Modifier.heightIn(max = 48.dp),
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -185,6 +185,39 @@ internal fun SubagentRow(session: Summary, depth: Int, current: Boolean, onClick
             Mark(session)
         }
     }
+}
+
+@Composable
+private fun MenuRow(
+    items: List<DropdownItem>,
+    current: Boolean,
+    shape: Shape,
+    onClick: () -> Unit,
+    insideMargin: PaddingValues,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val menu = rememberContextMenuState()
+    BasicComponent(
+        modifier =
+            modifier
+                .contextMenuTrigger(menu)
+                .combinedClickable(
+                    interactionSource = menu.interactions,
+                    indication = LocalIndication.current,
+                    onClick = onClick,
+                    onLongClickLabel = stringResource(R.string.more_options),
+                    onLongClick = menu::open,
+                ),
+        insideMargin = insideMargin,
+        holdDownState = current,
+        content = content,
+    )
+    ContextMenu(
+        menu,
+        items,
+        plate = Modifier.clip(shape).background(MiuixTheme.colorScheme.surfaceContainer),
+    )
 }
 
 @Composable

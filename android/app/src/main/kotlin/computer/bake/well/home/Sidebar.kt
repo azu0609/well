@@ -64,11 +64,13 @@ import computer.bake.well.design.Trouble
 import computer.bake.well.model.Host
 import computer.bake.well.model.Well
 import computer.bake.well.net.Summary
+import computer.bake.well.settings.ConfirmDialog
 import computer.bake.well.settings.IconSheet
 import computer.bake.well.text.Phrase
 import computer.bake.well.text.count
 import computer.bake.well.text.day
 import computer.bake.well.text.directoryOf
+import computer.bake.well.text.nestOf
 import computer.bake.well.text.parentOf
 import computer.bake.well.text.period
 import computer.bake.well.text.stem
@@ -83,14 +85,12 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private fun ready(session: Summary) = session.unread && !session.running
-
 private val CardRadius = 20.dp
 
 private class Line(val host: Host, val session: Summary, val depth: Int)
 
 private val List<Line>.newest
-    get() = maxOf { it.session.mtime }
+    get() = maxOf { it.session.time }
 
 @Composable
 fun Sidebar(
@@ -111,6 +111,9 @@ fun Sidebar(
     var bar by remember { mutableIntStateOf(0) }
     var picked by remember { mutableStateOf<Pair<Host, Summary>?>(null) }
     var picking by remember { mutableStateOf(false) }
+    var removal by remember { mutableStateOf<Pair<Host, Summary>?>(null) }
+    var removing by remember { mutableStateOf(false) }
+    var nested by remember { mutableStateOf(false) }
     val position = pager::position
     val raised = {
         val from = position().toInt()
@@ -130,7 +133,8 @@ fun Sidebar(
             // Declared before the lists so Tab reaches it first; zIndex keeps it drawn on top.
             Carousel(
                 pager,
-                hosts.sumOf { it.sessions.orEmpty().count(::ready) },
+                hosts.sumOf { host -> host.sessions.orEmpty().count { it.ready } },
+                onReadAll = { hosts.forEach { well.launch { it.readAll() } } },
                 Modifier.zIndex(1f)
                     .padding(top = top)
                     .onSizeChanged { head = it.height }
@@ -226,25 +230,43 @@ fun Sidebar(
                                                 well.chat?.let {
                                                     it.host == host && it.path == session.path
                                                 } == true
+                                            val shape =
+                                                cardSlice(
+                                                    first = i == 0,
+                                                    last = i == section.lines.lastIndex,
+                                                )
                                             val show = { onOpen(host, session.path) }
+                                            val delete = {
+                                                val nest = nestOf(session.path)
+                                                removal = host to session
+                                                nested =
+                                                    host.sessions.orEmpty().any {
+                                                        it.path.startsWith(nest)
+                                                    }
+                                                removing = true
+                                            }
                                             if (line.depth > 0)
-                                                SubagentRow(session, line.depth, current, show)
+                                                SubagentRow(
+                                                    session,
+                                                    line.depth,
+                                                    current,
+                                                    shape,
+                                                    onClick = show,
+                                                    onDelete = delete,
+                                                )
                                             else
                                                 SessionRow(
                                                     session,
                                                     host,
                                                     named = hosts.size > 1,
                                                     current = current,
-                                                    shape =
-                                                        cardSlice(
-                                                            first = i == 0,
-                                                            last = i == section.lines.lastIndex,
-                                                        ),
+                                                    shape = shape,
                                                     onClick = show,
                                                     onChangeIcon = {
                                                         picked = host to session
                                                         picking = true
                                                     },
+                                                    onDelete = delete,
                                                 )
                                         }
                                     }
@@ -304,6 +326,20 @@ fun Sidebar(
         ) {
             picking = false
         }
+    }
+    removal?.let { (host, session) ->
+        ConfirmDialog(
+            removing,
+            stringResource(R.string.delete_named, stem(session.path)),
+            stringResource(R.string.delete),
+            onDismiss = { removing = false },
+            onConfirm = { well.delete(host, session.path) },
+            summary =
+                stringResource(
+                    if (nested) R.string.delete_session_nested_summary
+                    else R.string.delete_session_summary
+                ),
+        )
     }
 }
 

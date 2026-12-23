@@ -30,7 +30,7 @@ that exists.
 
 *GET /sessions*
 	The session list as server-sent events. A summary of a session is a JSON
-	object of its path, size, mtime, state as well(5) defines it, whether a
+	object of its path, size, recency as "time", state as well(5) defines it, whether a
 	runner holds it, whether it is unread, its "opening" and "last", the first
 	500 characters of its first and last messages, and its directory's icon as
 	in well(5), or null. The opening is null if the session's name was not
@@ -103,6 +103,10 @@ that exists.
 	The session as server-sent events; see *EVENTS*. A client resuming sends
 	the last event id it saw in Last-Event-ID, or as ?from=; otherwise the
 	stream starts at the beginning of the file.
+
+*DELETE /session/*_path_
+	Deletes the session and its children, as in well(5), stopping whichever
+	are running, and answers once they are gone.
 
 *POST /session/*_path_*/inbox?id=*_id_
 	Delivers the body to the session's inbox, then wakes it.

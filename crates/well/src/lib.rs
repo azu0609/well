@@ -66,6 +66,10 @@ fn dig(well: &Path) -> io::Result<()> {
     }
 }
 
+pub(crate) fn absent(removed: io::Result<()>) -> io::Result<()> {
+    removed.or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) })
+}
+
 fn stem(session: &Path) -> String {
     let stem = session.file_stem().unwrap().to_string_lossy();
     stem.rsplit_once('-').filter(|(_, n)| n.parse::<u32>().is_ok()).map_or(&*stem, |(stem, _)| stem).into()
@@ -291,6 +295,29 @@ impl Session {
         runner::stop(&self.path)
     }
 
+    pub fn delete(self) -> io::Result<Vec<PathBuf>> {
+        self.stop()?;
+        let nest = nest(&self.path);
+        let mut children = vec![];
+        gather(&nest, true, &mut children);
+        let mut doomed: Vec<_> = children.into_iter().map(|child| Session::at(child.path)).collect();
+        for child in &doomed {
+            child.stop()?;
+        }
+        doomed.push(self);
+        for session in &doomed {
+            session.erase()?;
+        }
+        absent(fs::remove_dir_all(nest))?;
+        Ok(doomed.into_iter().map(|session| session.path).collect())
+    }
+
+    fn erase(&self) -> io::Result<()> {
+        absent(fs::remove_file(&self.path))?;
+        absent(fs::remove_file(links().join(key(&self.path))))?;
+        absent(fs::remove_dir_all(&self.inbox.dir))
+    }
+
     pub fn pending(&self) -> bool {
         self.inbox.pending()
     }
@@ -327,7 +354,7 @@ impl Session {
 pub struct Summary {
     pub path: PathBuf,
     pub size: u64,
-    pub mtime: i64,
+    pub time: i64,
     pub state: State,
     pub running: bool,
     pub unread: bool,
@@ -358,7 +385,7 @@ fn gather(dir: &Path, deep: bool, found: &mut Vec<Summary>) {
 }
 
 fn recent(mut found: Vec<Summary>) -> Vec<Summary> {
-    found.sort_by_key(|summary| std::cmp::Reverse(summary.mtime));
+    found.sort_by_key(|summary| std::cmp::Reverse(summary.time));
     found
 }
 
@@ -368,10 +395,11 @@ fn summary(path: PathBuf, known: Option<&Summary>) -> Option<Summary> {
     let said = |line: &Value| session::kind(line) == "message";
     let mark = |line: &Value| matches!(session::kind(line), "well.step" | "well.seen");
     let lines = session::ending(&path, |lines| lines.iter().any(said) && lines.iter().any(mark)).unwrap_or_default();
+    let stepped = lines.iter().rfind(|line| session::kind(line) == "well.step").and_then(|step| step["time"].as_i64());
     let last = lines.iter().rfind(|line| said(line)).map(|line| clip(&session::text(line)));
     Some(Summary {
         size: meta.len(),
-        mtime: meta.mtime(),
+        time: stepped.unwrap_or(meta.mtime()),
         state: session::state(&lines),
         running: runner::find(&path).is_some(),
         unread: session::unread(&lines),

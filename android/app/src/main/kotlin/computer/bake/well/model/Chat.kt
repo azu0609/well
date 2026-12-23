@@ -17,7 +17,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-private val Seen = JsonObject(mapOf("type" to JsonPrimitive("well.seen")))
+internal val Seen = JsonObject(mapOf("type" to JsonPrimitive("well.seen")))
 
 class Chat(private val well: Well, override val host: Host, val path: String) : Destination {
     override val session

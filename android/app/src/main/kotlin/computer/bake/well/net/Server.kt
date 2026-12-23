@@ -105,6 +105,10 @@ class Server(address: String) {
             false
         }
 
+    suspend fun delete(session: String) {
+        call("DELETE", at(session))
+    }
+
     suspend fun stop(session: String) {
         try {
             call("POST", "${at(session)}/stop")

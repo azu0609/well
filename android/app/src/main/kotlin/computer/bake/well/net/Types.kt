@@ -17,7 +17,7 @@ enum class State {
 @Serializable
 data class Summary(
     val path: String,
-    val mtime: Long,
+    val time: Long,
     val state: State = State.Idle,
     val running: Boolean = false,
     val unread: Boolean = false,
@@ -27,6 +27,9 @@ data class Summary(
 ) {
     val title
         get() = opening?.let(::oneLine)?.ifEmpty { null } ?: stem(path)
+
+    val ready
+        get() = unread && !running && state != State.Owed
 }
 
 @Serializable

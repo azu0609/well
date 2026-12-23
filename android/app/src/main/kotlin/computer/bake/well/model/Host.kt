@@ -13,7 +13,9 @@ import computer.bake.well.net.WellException
 import computer.bake.well.text.Phrase
 import computer.bake.well.text.directoryOf
 import computer.bake.well.text.stem
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
@@ -62,7 +64,7 @@ class Host(val id: String, address: String, profile: Profile) {
                             is Listed.Changed ->
                                 (sessions.orEmpty().filter { it.path != listed.session.path } +
                                         listed.session)
-                                    .sortedByDescending { it.mtime }
+                                    .sortedByDescending { it.time }
                             is Listed.Gone -> sessions?.filter { it.path != listed.path }
                         }
                 }
@@ -106,6 +108,10 @@ class Host(val id: String, address: String, profile: Profile) {
             show(dir, before)
             throw e
         }
+    }
+
+    suspend fun readAll() = coroutineScope {
+        sessions.orEmpty().filter { it.ready }.forEach { launch { server.append(it.path, Seen) } }
     }
 
     private fun show(dir: String, icon: Pictogram?) {

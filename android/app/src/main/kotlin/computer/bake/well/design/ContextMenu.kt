@@ -171,18 +171,18 @@ private fun Modifier.onSecondaryPress(onPress: (Offset) -> Unit) =
         }
     }
 
-// The veil blurs the whole stage, so the trigger is drawn above it instead. `plate` styles it
+// The veil blurs the whole stage, so the trigger is drawn above it instead. `modifier` styles it
 // there, for triggers that have no background of their own.
 @Composable
 fun ContextMenu(
     state: ContextMenuState,
     items: List<DropdownItem>,
-    plate: Modifier = Modifier,
+    modifier: Modifier = Modifier,
     alignment: Alignment.Horizontal = Alignment.Start,
 ) {
     LaunchedEffect(state.lifting) { state.lift.animateTo(if (state.lifting) 1f else 0f, Motion) }
     Menu(veil = { state.veil }) { backdrop ->
-        if (state.lifted) Lifted(state, plate)
+        if (state.lifted) Lifted(state, modifier)
         GlassPopup(
             show = state.open,
             onDismissRequest = state::close,
@@ -205,14 +205,14 @@ fun ContextMenu(
 }
 
 @Composable
-private fun BoxScope.Lifted(state: ContextMenuState, plate: Modifier) {
+private fun BoxScope.Lifted(state: ContextMenuState, modifier: Modifier) {
     val size = with(LocalDensity.current) { state.bounds.size.toDpSize() }
     Box(
         Modifier.align(AbsoluteAlignment.TopLeft)
             .absoluteOffset { state.bounds.topLeft.round() }
             .size(size)
             .graphicsLayer { alpha = state.solid }
-            .then(plate)
+            .then(modifier)
             .drawBehind { drawLayer(state.layer) }
     )
 }

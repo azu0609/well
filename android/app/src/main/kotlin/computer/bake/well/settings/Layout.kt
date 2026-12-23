@@ -155,7 +155,7 @@ internal fun RemovableRow(
     ContextMenu(
         menu,
         listOf(DropdownItem(remove, onClick = { onRemove(menu.opener) })),
-        plate =
+        modifier =
             Modifier.squircleSurface(CardDefaults.defaultColors().color, top, top, bottom, bottom),
     )
 }

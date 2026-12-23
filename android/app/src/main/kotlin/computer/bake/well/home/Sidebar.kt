@@ -1,6 +1,9 @@
 package computer.bake.well.home
 
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -9,7 +12,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
@@ -31,11 +33,15 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.overscroll
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.withoutVisualEffect
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -51,35 +57,30 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import computer.bake.well.R
 import computer.bake.well.design.Empty
-import computer.bake.well.design.Fleeting
 import computer.bake.well.design.Solar
 import computer.bake.well.design.Trouble
 import computer.bake.well.model.Host
+import computer.bake.well.model.Target
 import computer.bake.well.model.Well
 import computer.bake.well.net.Summary
 import computer.bake.well.settings.ConfirmDialog
 import computer.bake.well.settings.IconSheet
-import computer.bake.well.text.Phrase
-import computer.bake.well.text.count
-import computer.bake.well.text.day
 import computer.bake.well.text.directoryOf
-import computer.bake.well.text.nestOf
-import computer.bake.well.text.parentOf
-import computer.bake.well.text.period
 import computer.bake.well.text.stem
-import java.time.LocalDate
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -89,47 +90,64 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val CardRadius = 20.dp
 
-private class Line(val host: Host, val session: Summary, val depth: Int)
+private enum class Vacancy(
+    val icon: ImageVector,
+    @param:StringRes val title: Int,
+    @param:StringRes val hint: Int,
+) {
+    Hosts(Solar.Server2BoldDuotone, R.string.empty_hosts, R.string.empty_hosts_sidebar_hint),
+    Shown(Solar.Server2BoldDuotone, R.string.empty_selection, R.string.empty_selection_hint),
+    Unread(Solar.CupHotBoldDuotone, R.string.empty_unread, R.string.empty_unread_hint),
+    Sessions(Solar.ChatRoundDotsBoldDuotone, R.string.empty_sessions, R.string.empty_sessions_hint),
+}
 
-private val List<Line>.newest
-    get() = maxOf { it.session.time }
+private class Removal(val targets: List<Target>, val opener: FocusRequester) {
+    val nested = targets.any { target ->
+        target.host.sessions.orEmpty().any { Target(target.host, it.path) in target }
+    }
+}
 
 @Composable
 fun Sidebar(
     well: Well,
+    open: Boolean,
     onOpen: (Host, String) -> Unit,
     onNew: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val pager = rememberPagerState { Page.entries.size }
-    val lists = Page.entries.map { rememberLazyListState() }
+    val lists = remember { Page.entries.map { LazyListState() } }
     val list = lists[pager.currentPage]
-    val hosts = well.hosts.filter { it.id !in well.hidden }
+    val pull = rememberOverscrollEffect()
+    val pulled = remember(pull) { pull?.withoutVisualEffect() }
+    val hosts by remember(well) { derivedStateOf { well.hosts.filter { it.id !in well.hidden } } }
+    val pages =
+        remember(well) {
+            Page.entries.map { page -> derivedStateOf { sections(hosts, page) } }
+        }
     val folded = remember { mutableStateMapOf<String, Boolean>() }
     val backdrop = rememberLayerBackdrop()
     val density = LocalDensity.current
-    var head by remember { mutableIntStateOf(0) }
     var bar by remember { mutableIntStateOf(0) }
     var picked by remember { mutableStateOf<Pair<Host, Summary>?>(null) }
     var picking by remember { mutableStateOf(false) }
     var pickedBottom by remember { mutableFloatStateOf(0f) }
+    var opener by remember { mutableStateOf<FocusRequester?>(null) }
     val half = LocalWindowInfo.current.containerSize.height / 2
     val covered =
         if (picking) (pickedBottom + with(density) { 12.dp.toPx() } - half).coerceAtLeast(0f)
         else 0f
     val lift by animateFloatAsState(covered)
-    var removal by remember { mutableStateOf<Pair<Host, Summary>?>(null) }
+    var removal by remember { mutableStateOf<Removal?>(null) }
     var removing by remember { mutableStateOf(false) }
-    var nested by remember { mutableStateOf(false) }
-    var opener by remember { mutableStateOf<FocusRequester?>(null) }
-    val position = pager::position
-    val raised = {
-        val from = position().toInt()
-        val to = (from + 1).coerceAtMost(lists.lastIndex)
-        val a = lists[from].raised(head)
-        a + (lists[to].raised(head) - a) * (position() - from)
+    val remove = { targets: List<Target>, from: FocusRequester ->
+        removal = Removal(targets, from)
+        removing = true
     }
+    var selection by remember { mutableStateOf<Set<Target>?>(null) }
+    LaunchedEffect(open) { if (!open) selection = null }
+    if (selection != null) BackHandler { selection = null }
 
     Box(modifier.fillMaxSize()) {
         val sides = Modifier.padding(horizontal = 16.dp)
@@ -139,92 +157,75 @@ fun Sidebar(
                 .layerBackdrop(backdrop)
                 .background(MiuixTheme.colorScheme.surface)
                 .offset { IntOffset(0, -lift.roundToInt()) }
+                .overscroll(pull)
         ) {
             // Declared before the lists so Tab reaches it first; zIndex keeps it drawn on top.
             Carousel(
                 pager,
                 hosts.sumOf { host -> host.sessions.orEmpty().count { it.ready } },
-                onReadAll = { hosts.forEach { well.launch { it.readAll() } } },
+                onReadAll = { hosts.forEach { well.launch { it.read(it.sessions.orEmpty()) } } },
                 Modifier.zIndex(1f)
                     .padding(top = top)
-                    .onSizeChanged { head = it.height }
-                    .offset { IntOffset(0, -raised().roundToInt()) }
-                    .scrollable(list, Orientation.Vertical, reverseDirection = true),
+                    .offset {
+                        val raised = lists.raised(pager.position(), CarouselHeight.toPx())
+                        IntOffset(0, -raised.roundToInt())
+                    }
+                    .scrollable(list, Orientation.Vertical, pull, reverseDirection = true),
             )
-            HorizontalPager(pager, Modifier.fillMaxSize(), overscrollEffect = null) { index ->
+            HorizontalPager(
+                pager,
+                Modifier.fillMaxSize(),
+                beyondViewportPageCount = Page.entries.lastIndex,
+                overscrollEffect = null,
+            ) { index ->
                 val page = Page.entries[index]
-                val sections =
-                    hosts
-                        .flatMap { trees(it, it.sessions.orEmpty().filter(page.keep)) }
-                        .sortedByDescending { it.newest }
-                        .groupBy { period(it.newest) }
-                        .map { (period, trees) -> Section(period, trees.flatten()) }
+                val sections by pages[index]
                 LazyColumn(
                     state = lists[index],
                     modifier = Modifier.fillMaxSize(),
                     contentPadding =
                         PaddingValues(top = top, bottom = with(density) { bar.toDp() }),
+                    overscrollEffect = pulled,
                 ) {
-                    item(key = "carousel") {
-                        Spacer(Modifier.height(with(density) { head.toDp() }))
-                    }
+                    item(key = "carousel") { Spacer(Modifier.height(CarouselHeight)) }
                     hosts.forEach { host ->
                         val error = host.error ?: return@forEach
                         item(key = "error.${host.id}") {
                             Trouble(host.name, error.read(), sides.padding(bottom = 8.dp))
                         }
                     }
-                    when {
-                        well.hosts.isEmpty() ->
-                            item(key = "empty") {
-                                Empty(
-                                    Solar.Server2BoldDuotone,
-                                    stringResource(R.string.empty_hosts),
-                                    stringResource(R.string.empty_hosts_sidebar_hint),
-                                    Modifier.fillParentMaxHeight(0.6f),
-                                )
-                            }
-                        hosts.isEmpty() ->
-                            item(key = "empty") {
-                                Empty(
-                                    Solar.Server2BoldDuotone,
-                                    stringResource(R.string.empty_selection),
-                                    stringResource(R.string.empty_selection_hint),
-                                    Modifier.fillParentMaxHeight(0.6f),
-                                )
-                            }
-                        sections.isEmpty() && hosts.any { it.sessions != null } ->
-                            item(key = "empty") {
-                                if (page == Page.Unread)
-                                    Empty(
-                                        Solar.CupHotBoldDuotone,
-                                        stringResource(R.string.empty_unread),
-                                        stringResource(R.string.empty_unread_hint),
-                                        Modifier.fillParentMaxHeight(0.6f),
-                                    )
-                                else
-                                    Empty(
-                                        Solar.ChatRoundDotsBoldDuotone,
-                                        stringResource(R.string.empty_sessions),
-                                        stringResource(R.string.empty_sessions_hint),
-                                        Modifier.fillParentMaxHeight(0.6f),
-                                    )
-                            }
-                    }
+                    val vacancy =
+                        when {
+                            well.hosts.isEmpty() -> Vacancy.Hosts
+                            hosts.isEmpty() -> Vacancy.Shown
+                            sections.isNotEmpty() || hosts.all { it.sessions == null } -> null
+                            page == Page.Unread -> Vacancy.Unread
+                            else -> Vacancy.Sessions
+                        }
+                    if (vacancy != null)
+                        item(key = "empty.$vacancy") {
+                            Empty(
+                                vacancy.icon,
+                                stringResource(vacancy.title),
+                                stringResource(vacancy.hint),
+                                Modifier.fillParentMaxHeight(0.6f),
+                            )
+                        }
                     sections.forEach { section ->
-                        val fold = "${page.name}.${section.period}"
-                        val open = folded[fold]?.not() ?: (page == Page.Unread || section.recent)
-                        item(key = "section.${section.period}") {
+                        val fold = "$page.${section.period}"
+                        val unfolded =
+                            folded[fold]?.not() ?: (page == Page.Unread || section.recent)
+                        item(key = "section.$fold", contentType = Section::class) {
                             SectionHeader(
                                 section,
-                                open,
-                                onToggle = { folded[fold] = open },
+                                unfolded,
+                                onToggle = { folded[fold] = unfolded },
                                 modifier = sides,
                             )
                         }
-                        item(key = "lines.${section.period}") {
+                        item(key = "lines.$fold", contentType = Line::class) {
                             AnimatedVisibility(
-                                open,
+                                unfolded,
                                 enter = expandVertically() + fadeIn(),
                                 exit = shrinkVertically() + fadeOut(),
                                 modifier =
@@ -234,35 +235,40 @@ fun Sidebar(
                             ) {
                                 Column {
                                     section.lines.forEachIndexed { i, line ->
-                                        key(line.host.id, line.session.path) {
+                                        key(line.target) {
                                             val (host, session) = line.host to line.session
+                                            val target = line.target
                                             val current =
-                                                well.chat?.let {
-                                                    it.host == host && it.path == session.path
-                                                } == true
+                                                well.chat?.let { Target(it.host, it.path) } ==
+                                                    target
+                                            val chosen = selection?.contains(target)
                                             val shape =
                                                 cardSlice(
                                                     first = i == 0,
                                                     last = i == section.lines.lastIndex,
                                                 )
-                                            val show = { onOpen(host, session.path) }
+                                            val click = {
+                                                when (val before = selection) {
+                                                    null -> onOpen(host, session.path)
+                                                    else ->
+                                                        selection =
+                                                            if (target in before) before - target
+                                                            else before + target
+                                                }
+                                            }
+                                            val select = { selection = setOf(target) }
                                             val delete = { row: FocusRequester ->
-                                                opener = row
-                                                val nest = nestOf(session.path)
-                                                removal = host to session
-                                                nested =
-                                                    host.sessions.orEmpty().any {
-                                                        it.path.startsWith(nest)
-                                                    }
-                                                removing = true
+                                                remove(listOf(target), row)
                                             }
                                             if (line.depth > 0)
                                                 SubagentRow(
                                                     session,
                                                     line.depth,
                                                     current,
+                                                    chosen,
                                                     shape,
-                                                    onClick = show,
+                                                    onClick = click,
+                                                    onSelect = select,
                                                     onDelete = delete,
                                                 )
                                             else
@@ -271,8 +277,10 @@ fun Sidebar(
                                                     host,
                                                     named = hosts.size > 1,
                                                     current = current,
+                                                    chosen = chosen,
                                                     shape = shape,
-                                                    onClick = show,
+                                                    onClick = click,
+                                                    onSelect = select,
                                                     onChangeIcon = { row, bottom ->
                                                         opener = row
                                                         picked = host to session
@@ -310,22 +318,48 @@ fun Sidebar(
                 .background(shade)
                 .windowInsetsTopHeight(WindowInsets.statusBars)
         )
-        Row(
-            Modifier.align(Alignment.BottomCenter)
-                .onSizeChanged { bar = it.height }
-                .navigationBarsPadding()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HostsButton(well, backdrop, onSettings)
-            Spacer(Modifier.weight(1f))
-            GlassIconButton(onClick = onNew, backdrop = backdrop, size = 48.dp) {
-                Icon(
-                    Solar.AddLinear,
-                    stringResource(R.string.new_session),
-                    Modifier.size(24.dp),
-                    tint = MiuixTheme.colorScheme.onSurface,
-                )
+        Crossfade(
+            selection != null,
+            Modifier.align(Alignment.BottomCenter).onSizeChanged { bar = it.height },
+        ) { selecting ->
+            Row(
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (selecting) {
+                    val lines = pages[pager.currentPage].value.flatMap { it.lines }
+                    val chosen = lines.filter { it.target in selection.orEmpty() }
+                    val all = lines.isNotEmpty() && chosen.size == lines.size
+                    SelectionBar(
+                        chosen,
+                        all,
+                        backdrop,
+                        onCancel = { selection = null },
+                        onToggleAll = {
+                            selection =
+                                if (all) emptySet() else lines.mapTo(HashSet()) { it.target }
+                        },
+                        onRead = {
+                            chosen.groupBy({ it.host }, { it.session }).forEach { (host, sessions)
+                                ->
+                                well.launch { host.read(sessions) }
+                            }
+                            selection = null
+                        },
+                        onDelete = { from -> remove(chosen.map { it.target }, from) },
+                    )
+                } else {
+                    HostsButton(well, backdrop, onSettings)
+                    Spacer(Modifier.weight(1f))
+                    GlassIconButton(onClick = onNew, backdrop = backdrop, size = 48.dp) {
+                        Icon(
+                            Solar.AddLinear,
+                            stringResource(R.string.new_session),
+                            Modifier.size(24.dp),
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
             }
         }
     }
@@ -340,90 +374,40 @@ fun Sidebar(
             picking = false
         }
     }
-    removal?.let { (host, session) ->
+    removal?.let {
+        val targets = it.targets
         ConfirmDialog(
             removing,
-            opener,
-            stringResource(R.string.delete_named, stem(session.path)),
+            it.opener,
+            targets.singleOrNull()?.let { only ->
+                stringResource(R.string.delete_named, stem(only.path))
+            } ?: pluralStringResource(R.plurals.delete_sessions, targets.size, targets.size),
             stringResource(R.string.delete),
             onDismiss = { removing = false },
-            onConfirm = { well.delete(host, session.path) },
+            onConfirm = {
+                well.delete(targets)
+                selection = null
+            },
             summary =
                 stringResource(
-                    if (nested) R.string.delete_session_nested_summary
+                    if (it.nested) R.string.delete_session_nested_summary
                     else R.string.delete_session_summary
                 ),
         )
     }
 }
 
+private fun List<LazyListState>.raised(position: Float, head: Float): Float {
+    val from = position.toInt()
+    val to = (from + 1).coerceAtMost(lastIndex)
+    return lerp(this[from].raised(head), this[to].raised(head), position - from)
+}
+
+private fun LazyListState.raised(head: Float) =
+    if (firstVisibleItemIndex > 0) head else firstVisibleItemScrollOffset.toFloat()
+
 private fun cardSlice(first: Boolean, last: Boolean): Shape {
     val top = if (first) CardRadius else 0.dp
     val bottom = if (last) CardRadius else 0.dp
     return RoundedCornerShape(top, top, bottom, bottom)
-}
-
-private fun LazyListState.raised(head: Int) =
-    if (firstVisibleItemIndex > 0) head.toFloat() else firstVisibleItemScrollOffset.toFloat()
-
-private class Section(val period: Phrase, val lines: List<Line>) {
-    val recent = day(lines.newest).isAfter(LocalDate.now().minusDays(2))
-}
-
-@Composable
-private fun SectionHeader(
-    section: Section,
-    open: Boolean,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val color = MiuixTheme.colorScheme.onBackgroundVariant
-    val turn by animateFloatAsState(if (open) 90f else 0f)
-    Row(
-        modifier
-            .padding(top = 8.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onToggle)
-            .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            section.period.read(),
-            Modifier.weight(1f),
-            style = MiuixTheme.textStyles.subtitle,
-            color = color,
-            maxLines = 1,
-        )
-        Fleeting(!open) {
-            Text(
-                count(section.lines.size).read(),
-                style = MiuixTheme.textStyles.footnote1,
-                color = color,
-            )
-        }
-        Icon(
-            Solar.AltArrowRightLinear,
-            stringResource(if (open) R.string.fold else R.string.unfold),
-            Modifier.padding(start = 6.dp).size(16.dp).graphicsLayer { rotationZ = turn },
-            tint = color,
-        )
-    }
-}
-
-private fun trees(host: Host, sessions: List<Summary>): List<List<Line>> {
-    val listed = sessions.mapTo(HashSet()) { it.path }
-    fun parent(session: Summary): String? {
-        val folder = parentOf(session.path)
-        if ("/.well/" !in "$folder/") return null
-        val inside = "$folder.well"
-        val beside = "${directoryOf(session.path)}/${stem(folder)}.well"
-        return listOf(inside, beside).firstOrNull { it in listed }
-    }
-    val children = sessions.groupBy(::parent)
-    fun MutableList<Line>.visit(session: Summary, depth: Int) {
-        add(Line(host, session, depth))
-        children[session.path].orEmpty().forEach { visit(it, depth + 1) }
-    }
-    return children[null].orEmpty().map { buildList { visit(it, 0) } }
 }

@@ -30,7 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.util.lerp
 import computer.bake.well.R
 import computer.bake.well.design.ContextMenu
 import computer.bake.well.design.Solar
@@ -55,6 +55,12 @@ internal enum class Page(
     All(Solar.HistoryBoldDuotone, R.string.all, { true }),
 }
 
+private val Slot = 92.dp
+private val Above = 24.dp
+private val Below = 12.dp
+
+internal val CarouselHeight = Above + Slot + Below
+
 internal fun PagerState.position() = currentPage + currentPageOffsetFraction
 
 @Composable
@@ -65,7 +71,6 @@ internal fun Carousel(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    val size = 92.dp
     val readAll = stringResource(R.string.mark_all_as_read)
     Box(
         modifier
@@ -76,7 +81,7 @@ internal fun Carousel(
                 flingBehavior = PagerDefaults.flingBehavior(pager),
             )
             .fillMaxWidth()
-            .padding(top = 24.dp, bottom = 12.dp),
+            .padding(top = Above, bottom = Below),
         contentAlignment = Alignment.Center,
     ) {
         Page.entries.forEachIndexed { index, shown ->
@@ -86,9 +91,9 @@ internal fun Carousel(
             val focused by menu.interactions.collectIsFocusedAsState()
             Box(
                 Modifier.offset {
-                        IntOffset(((index - pager.position()) * size.toPx()).roundToInt(), 0)
+                        IntOffset(((index - pager.position()) * Slot.toPx()).roundToInt(), 0)
                     }
-                    .size(size)
+                    .size(Slot)
                     .contextMenuTrigger(menu, enabled = markable)
                     .combinedClickable(
                         interactionSource = menu.interactions,
@@ -115,7 +120,10 @@ internal fun Carousel(
                 Icon(
                     shown.icon,
                     stringResource(shown.label),
-                    Modifier.size(lerp(40.dp, 48.dp, near())),
+                    Modifier.size(48.dp).graphicsLayer {
+                        scaleX = lerp(40f / 48f, 1f, near())
+                        scaleY = scaleX
+                    },
                     tint = MiuixTheme.colorScheme.primary,
                 )
                 if (markable)

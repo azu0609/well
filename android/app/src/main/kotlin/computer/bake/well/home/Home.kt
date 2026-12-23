@@ -80,6 +80,7 @@ fun Home(well: Well, onSettings: () -> Unit) {
             sidebar = { modifier ->
                 Sidebar(
                     well,
+                    open = drawer.isOpen,
                     onOpen = { host, path ->
                         well.open(host, path)
                         if (dock == null) drawer.close()

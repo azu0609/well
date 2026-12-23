@@ -43,10 +43,18 @@
     <string name="unread">Unread</string>
     <string name="all">All</string>
     <string name="mark_all_as_read">Mark all as read</string>
+    <string name="mark_as_read">Mark as read</string>
+    <string name="select">Select</string>
+    <string name="select_all">Select all</string>
+    <string name="deselect_all">Deselect all</string>
     <string name="delete_session">Delete session</string>
     <string name="delete_named">Delete “%1$s”?</string>
+    <plurals name="delete_sessions">
+        <item quantity="one">Delete %1$d session?</item>
+        <item quantity="other">Delete %1$d sessions?</item>
+    </plurals>
     <string name="delete_session_summary">This can\'t be undone.</string>
-    <string name="delete_session_nested_summary">Its subagents will be deleted too. This can\'t be undone.</string>
+    <string name="delete_session_nested_summary">Subagents will be deleted too. This can\'t be undone.</string>
     <string name="fold">Fold</string>
     <string name="unfold">Unfold</string>
     <string name="no_hosts">No Hosts</string>

@@ -10,6 +10,7 @@ camera-minimalistic-bold-duotone
 chat-round-dots-bold-duotone
 check-circle-line-duotone
 check-read-linear
+checklist-minimalistic-linear
 clock-circle-linear
 close-linear
 cloud-x-bold-duotone
@@ -33,5 +34,6 @@ panel-left-linear
 server-2-bold-duotone
 slash-circle-bold-duotone
 trash-bin-trash-bold-duotone
+trash-bin-trash-linear
 upload-minimalistic-bold-duotone
 wi-fi-high-line-duotone

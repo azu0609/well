@@ -1,12 +1,12 @@
 package computer.bake.well.home
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
@@ -23,6 +23,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +52,7 @@ import computer.bake.well.text.oneLine
 import computer.bake.well.text.tilde
 import computer.bake.well.widget.prose
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -78,8 +80,10 @@ internal fun SessionRow(
     host: Host,
     named: Boolean,
     current: Boolean,
+    chosen: Boolean?,
     shape: Shape,
     onClick: () -> Unit,
+    onSelect: () -> Unit,
     onChangeIcon: (opener: FocusRequester, bottom: Float) -> Unit,
     onDelete: (opener: FocusRequester) -> Unit,
 ) {
@@ -94,12 +98,14 @@ internal fun SessionRow(
                 stringResource(R.string.change_icon),
                 onClick = { onChangeIcon(menu.opener, menu.bounds.bottom) },
             ),
+            DropdownItem(stringResource(R.string.select), onClick = onSelect),
             DropdownItem(
                 stringResource(R.string.delete_session),
                 onClick = { onDelete(menu.opener) },
             ),
         ),
         current,
+        chosen,
         shape,
         onClick,
         PaddingValues(horizontal = Margin, vertical = 10.dp),
@@ -164,29 +170,31 @@ internal fun SubagentRow(
     session: Summary,
     depth: Int,
     current: Boolean,
+    chosen: Boolean?,
     shape: Shape,
     onClick: () -> Unit,
+    onSelect: () -> Unit,
     onDelete: (opener: FocusRequester) -> Unit,
 ) {
     val menu = rememberContextMenuState()
     MenuRow(
         menu,
         listOf(
+            DropdownItem(stringResource(R.string.select), onClick = onSelect),
             DropdownItem(
                 stringResource(R.string.delete_session),
                 onClick = { onDelete(menu.opener) },
-            )
+            ),
         ),
         current,
+        chosen,
         shape,
         onClick,
-        PaddingValues(
-            start = Margin + Picture + Gap + 20.dp * (depth - 1).coerceAtMost(2),
-            end = Margin,
-        ),
+        PaddingValues(horizontal = Margin),
         Modifier.heightIn(max = 48.dp),
     ) {
         Row(
+            Modifier.padding(start = Picture + Gap + 20.dp * (depth - 1).coerceAtMost(2)),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -209,27 +217,40 @@ private fun MenuRow(
     menu: ContextMenuState,
     items: List<DropdownItem>,
     current: Boolean,
+    chosen: Boolean?,
     shape: Shape,
     onClick: () -> Unit,
     insideMargin: PaddingValues,
     modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
+    content: @Composable () -> Unit,
 ) {
+    val selecting = chosen != null
     BasicComponent(
         modifier =
             modifier
-                .contextMenuTrigger(menu)
+                .contextMenuTrigger(menu, enabled = !selecting)
                 .combinedClickable(
                     interactionSource = menu.interactions,
                     indication = LocalIndication.current,
                     onClick = onClick,
-                    onLongClickLabel = stringResource(R.string.more_options),
-                    onLongClick = menu::open,
+                    onLongClickLabel =
+                        if (selecting) null else stringResource(R.string.more_options),
+                    onLongClick = if (selecting) null else ({ menu.open() }),
                 ),
         insideMargin = insideMargin,
-        holdDownState = current,
-        content = content,
-    )
+        holdDownState = chosen ?: current,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AnimatedVisibility(selecting) {
+                Checkbox(
+                    ToggleableState(chosen == true),
+                    onClick = null,
+                    Modifier.padding(end = Gap),
+                )
+            }
+            Box(Modifier.weight(1f)) { content() }
+        }
+    }
     ContextMenu(
         menu,
         items,

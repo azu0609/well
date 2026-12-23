@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -98,7 +99,7 @@ fun Stage(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
                 propagateMinConstraints = true,
                 content = { content() },
             )
-            stage.menus.values.forEach { it() }
+            stage.menus.forEach { (key, menu) -> key(key) { menu() } }
         }
     }
 }

@@ -80,6 +80,9 @@ class ContextMenuState internal constructor(internal val layer: GraphicsLayer) {
     internal var open by mutableStateOf(false)
         private set
 
+    internal var summoned by mutableStateOf(false)
+        private set
+
     internal var atPointer by mutableStateOf(false)
         private set
 
@@ -106,6 +109,7 @@ class ContextMenuState internal constructor(internal val layer: GraphicsLayer) {
         track(trigger)
         press = Rect(trigger.localToWindow(at), Size.Zero)
         this.atPointer = atPointer
+        summoned = true
         open = true
     }
 
@@ -180,13 +184,27 @@ fun ContextMenu(
     modifier: Modifier = Modifier,
     alignment: Alignment.Horizontal = Alignment.Start,
 ) {
+    // The stage composes every menu it holds, so one joins only once it's needed.
+    if (state.summoned) Summoned(state, items, modifier, alignment)
+}
+
+@Composable
+private fun Summoned(
+    state: ContextMenuState,
+    items: List<DropdownItem>,
+    modifier: Modifier,
+    alignment: Alignment.Horizontal,
+) {
     LaunchedEffect(state.lifting) { state.lift.animateTo(if (state.lifting) 1f else 0f, Motion) }
     Menu(veil = { state.veil }) { backdrop ->
+        // GlassPopup animates only changes to `show`, so it has to be composed closed first.
+        var shown by remember { mutableStateOf(false) }
+        LaunchedEffect(state.open) { shown = state.open }
         if (state.lifted) Lifted(state, modifier)
         GlassPopup(
-            show = state.open,
+            show = shown,
             onDismissRequest = state::close,
-            modifier = Modifier.modal(state.open, state.opener, onDismiss = state::close),
+            modifier = Modifier.modal(shown, state.opener, onDismiss = state::close),
             anchorBounds = anchor(state, items.size),
             backdrop = backdrop,
             horizontalAlignment = if (state.atPointer) Alignment.Start else alignment,

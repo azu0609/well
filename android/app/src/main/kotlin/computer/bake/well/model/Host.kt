@@ -110,8 +110,8 @@ class Host(val id: String, address: String, profile: Profile) {
         }
     }
 
-    suspend fun readAll() = coroutineScope {
-        sessions.orEmpty().filter { it.ready }.forEach { launch { server.append(it.path, Seen) } }
+    suspend fun read(sessions: List<Summary>) = coroutineScope {
+        sessions.filter { it.ready }.forEach { launch { server.append(it.path, Seen) } }
     }
 
     private fun show(dir: String, icon: Pictogram?) {

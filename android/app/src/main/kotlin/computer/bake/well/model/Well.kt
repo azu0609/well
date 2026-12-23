@@ -9,7 +9,6 @@ import computer.bake.well.net.Profile
 import computer.bake.well.net.WellException
 import computer.bake.well.platform.Platform
 import computer.bake.well.text.Phrase
-import computer.bake.well.text.nestOf
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -79,12 +78,14 @@ class Well(
         draft = host?.let { Draft(this, it, dir ?: directory(it)) }
     }
 
-    fun delete(host: Host, path: String) {
+    fun delete(targets: Collection<Target>) {
         chat?.let {
-            if (it.host == host && (it.path == path || it.path.startsWith(nestOf(path))))
-                newChat(host, it.dir)
+            val open = Target(it.host, it.path)
+            if (targets.any { target -> open == target || open in target }) newChat(it.host, it.dir)
         }
-        launch { host.server.delete(path) }
+        targets
+            .filter { target -> targets.none { target in it } }
+            .forEach { launch { it.host.server.delete(it.path) } }
     }
 
     fun add(address: String) {

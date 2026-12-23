@@ -21,16 +21,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -40,8 +36,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -55,12 +49,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import computer.bake.well.R
 import computer.bake.well.design.BubbleShape
+import computer.bake.well.design.ContextMenu
 import computer.bake.well.design.Markdown
-import computer.bake.well.design.Menu
 import computer.bake.well.design.Solar
 import computer.bake.well.design.TailWidth
+import computer.bake.well.design.contextMenuTrigger
 import computer.bake.well.design.hueColor
-import computer.bake.well.design.modal
+import computer.bake.well.design.rememberContextMenuState
 import computer.bake.well.model.Call
 import computer.bake.well.model.Day
 import computer.bake.well.model.Notice
@@ -85,8 +80,6 @@ import kotlin.math.max
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassPopup
-import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 class Actions(
@@ -128,7 +121,7 @@ fun RowView(row: Row, tail: Boolean, actions: Actions) {
 @Composable
 private fun SaidView(said: Said, tail: Boolean, actions: Actions) {
     val from = said.from
-    val menu = buildList {
+    val items = buildList {
         if (said.text.isNotBlank())
             add(
                 DropdownItem(stringResource(R.string.copy), onClick = { actions.onCopy(said.text) })
@@ -143,7 +136,7 @@ private fun SaidView(said: Said, tail: Boolean, actions: Actions) {
                 )
             )
     }
-    Bubble(speaker = from, tail = tail, menu = menu) {
+    Bubble(speaker = from, tail = tail, items = items) {
         if (from != null) Sender(from, actions.onOpen)
         said.attached.forEach { Brought(it) }
         Stamped(said.text, said.time, null)
@@ -152,7 +145,7 @@ private fun SaidView(said: Said, tail: Boolean, actions: Actions) {
 
 @Composable
 internal fun ReplyView(reply: Reply, tail: Boolean, actions: Actions) {
-    val menu = buildList {
+    val items = buildList {
         add(DropdownItem(stringResource(R.string.copy), onClick = { actions.onCopy(reply.text) }))
         if (reply.end != null)
             add(
@@ -162,7 +155,7 @@ internal fun ReplyView(reply: Reply, tail: Boolean, actions: Actions) {
                 )
             )
     }
-    Bubble(speaker = actions.session, tail = tail, menu = menu) {
+    Bubble(speaker = actions.session, tail = tail, items = items) {
         val parts = remember(reply.text, reply.end) { parts(reply.text, live = reply.end == null) }
         parts.forEach {
             when (it) {
@@ -185,7 +178,7 @@ private fun PendingView(pending: Pending, tail: Boolean, actions: Actions) {
     }
     val text = entry.text.orEmpty()
     val mine = entry.from == null
-    val menu = buildList {
+    val items = buildList {
         add(DropdownItem(stringResource(R.string.copy), onClick = { actions.onCopy(text) }))
         if (mine)
             add(
@@ -195,7 +188,7 @@ private fun PendingView(pending: Pending, tail: Boolean, actions: Actions) {
                 )
             )
     }
-    Bubble(speaker = entry.from, tail = tail, menu = menu, faded = true) {
+    Bubble(speaker = entry.from, tail = tail, items = items, faded = true) {
         entry.from?.let { Sender(it, actions.onOpen) }
         Stamped(text, null, Solar.ClockCircleLinear)
     }
@@ -205,13 +198,11 @@ private fun PendingView(pending: Pending, tail: Boolean, actions: Actions) {
 private fun Bubble(
     speaker: String?,
     tail: Boolean,
-    menu: List<DropdownItem>,
+    items: List<DropdownItem>,
     faded: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
-    var at by remember { mutableStateOf(Rect.Zero) }
-    val placed = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val menu = rememberContextMenuState()
     val haptics = LocalHapticFeedback.current
     val colors = MiuixTheme.colorScheme
     val mine = speaker == null
@@ -226,47 +217,25 @@ private fun Bubble(
         verticalAlignment = Alignment.Bottom,
     ) {
         if (speaker != null) Monogram(speaker, shown = tail)
-        Box {
-            Column(
-                Modifier.padding(start = if (mine) 0.dp else TailWidth)
-                    .widthIn(min = 64.dp, max = 560.dp)
-                    .onPlaced { placed[0] = it }
-                    .graphicsLayer { alpha = if (faded) 0.6f else 1f }
-                    .background(color, shape)
-                    .pointerInput(menu) {
-                        detectTapGestures(
-                            onLongPress = { press ->
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                at = Rect(placed[0]?.localToWindow(press) ?: press, Size.Zero)
-                                open = true
-                            }
-                        )
-                    }
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                content = content,
-            )
-            Menu { backdrop ->
-                GlassPopup(
-                    show = open,
-                    onDismissRequest = { open = false },
-                    modifier = Modifier.modal(open, null) { open = false },
-                    anchorBounds = at,
-                    backdrop = backdrop,
-                    horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
-                ) {
-                    menu.forEach { item ->
-                        GlassPopupItem(
-                            item.text,
-                            onClick = {
-                                open = false
-                                item.onClick?.invoke()
-                            },
-                        )
-                    }
+        Column(
+            Modifier.padding(start = if (mine) 0.dp else TailWidth)
+                .widthIn(min = 64.dp, max = 560.dp)
+                .contextMenuTrigger(menu)
+                .graphicsLayer { alpha = if (faded) 0.6f else 1f }
+                .background(color, shape)
+                .pointerInput(menu) {
+                    detectTapGestures(
+                        onLongPress = { press ->
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            menu.open(press)
+                        }
+                    )
                 }
-            }
-        }
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            content = content,
+        )
     }
+    ContextMenu(menu, items, alignment = if (mine) Alignment.End else Alignment.Start)
 }
 
 private val MonogramSize = 32.dp

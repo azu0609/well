@@ -2,14 +2,13 @@ package computer.bake.well.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import computer.bake.well.R
 import computer.bake.well.design.Solar
@@ -53,27 +52,32 @@ fun DictationPage(models: DictationModels, onBack: () -> Unit, onBrowse: () -> U
                 endActions = { Check(model == null) },
                 onClick = { models.select(null) },
             )
-            for (installed in models.installed) {
-                BasicComponent(
-                    title = installed.name,
-                    summary =
-                        details(
-                            installed.quant,
-                            installed.size,
-                            installed.languages.count { it.isNotEmpty() },
-                        ),
-                    endActions = { Check(installed == model) },
-                    modifier =
-                        Modifier.combinedClickable(
-                            onClick = { models.select(installed) },
-                            onLongClickLabel = stringResource(R.string.remove_model),
-                            onLongClick = {
-                                removal = installed
-                                inUse = installed == model
-                                removing = true
-                            },
-                        ),
-                )
+            models.installed.forEach { installed ->
+                key(installed.id) {
+                    RemovableRow(
+                        stringResource(R.string.remove_model),
+                        first = false,
+                        last = installed == models.installed.last() && models.transfers.isEmpty(),
+                        onClick = { models.select(installed) },
+                        onRemove = {
+                            removal = installed
+                            inUse = installed == model
+                            removing = true
+                        },
+                    ) { modifier ->
+                        BasicComponent(
+                            title = installed.name,
+                            summary =
+                                details(
+                                    installed.quant,
+                                    installed.size,
+                                    installed.languages.count { it.isNotEmpty() },
+                                ),
+                            endActions = { Check(installed == model) },
+                            modifier = modifier,
+                        )
+                    }
+                }
             }
             models.transfers.forEach { Progress(it) }
         }

@@ -46,8 +46,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -59,10 +59,8 @@ import androidx.compose.ui.zIndex
 import computer.bake.well.R
 import computer.bake.well.design.Empty
 import computer.bake.well.design.Fleeting
-import computer.bake.well.design.Menu
 import computer.bake.well.design.Solar
 import computer.bake.well.design.Trouble
-import computer.bake.well.design.modal
 import computer.bake.well.model.Host
 import computer.bake.well.model.Well
 import computer.bake.well.net.Summary
@@ -82,16 +80,14 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassPopup
-import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private fun ready(session: Summary) = session.unread && !session.running
 
-private class Line(val host: Host, val session: Summary, val depth: Int)
+private val CardRadius = 20.dp
 
-private data class Held(val host: Host, val session: Summary, val at: Rect)
+private class Line(val host: Host, val session: Summary, val depth: Int)
 
 private val List<Line>.newest
     get() = maxOf { it.session.mtime }
@@ -113,8 +109,7 @@ fun Sidebar(
     val density = LocalDensity.current
     var head by remember { mutableIntStateOf(0) }
     var bar by remember { mutableIntStateOf(0) }
-    var held by remember { mutableStateOf<Held?>(null) }
-    var asking by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf<Pair<Host, Summary>?>(null) }
     var picking by remember { mutableStateOf(false) }
     val position = pager::position
     val raised = {
@@ -220,11 +215,11 @@ fun Sidebar(
                                 exit = shrinkVertically() + fadeOut(),
                                 modifier =
                                     sides
-                                        .clip(RoundedCornerShape(20.dp))
+                                        .clip(RoundedCornerShape(CardRadius))
                                         .background(MiuixTheme.colorScheme.surfaceContainer),
                             ) {
                                 Column {
-                                    section.lines.forEach { line ->
+                                    section.lines.forEachIndexed { i, line ->
                                         key(line.host.id, line.session.path) {
                                             val (host, session) = line.host to line.session
                                             val current =
@@ -240,10 +235,15 @@ fun Sidebar(
                                                     host,
                                                     named = hosts.size > 1,
                                                     current = current,
+                                                    shape =
+                                                        cardSlice(
+                                                            first = i == 0,
+                                                            last = i == section.lines.lastIndex,
+                                                        ),
                                                     onClick = show,
-                                                    onHold = {
-                                                        held = Held(host, session, it)
-                                                        asking = true
+                                                    onChangeIcon = {
+                                                        picked = host to session
+                                                        picking = true
                                                     },
                                                 )
                                         }
@@ -294,25 +294,7 @@ fun Sidebar(
             }
         }
     }
-    held?.let { (host, session, at) ->
-        Menu { menuBackdrop ->
-            GlassPopup(
-                show = asking,
-                onDismissRequest = { asking = false },
-                modifier = Modifier.modal(asking, null) { asking = false },
-                anchorBounds = at,
-                backdrop = menuBackdrop,
-                horizontalAlignment = Alignment.Start,
-            ) {
-                GlassPopupItem(
-                    stringResource(R.string.change_icon),
-                    onClick = {
-                        asking = false
-                        picking = true
-                    },
-                )
-            }
-        }
+    picked?.let { (host, session) ->
         val half = with(density) { (LocalWindowInfo.current.containerSize.height / 2).toDp() }
         IconSheet(
             picking,
@@ -323,6 +305,12 @@ fun Sidebar(
             picking = false
         }
     }
+}
+
+private fun cardSlice(first: Boolean, last: Boolean): Shape {
+    val top = if (first) CardRadius else 0.dp
+    val bottom = if (last) CardRadius else 0.dp
+    return RoundedCornerShape(top, top, bottom, bottom)
 }
 
 private fun LazyListState.raised(head: Int) =

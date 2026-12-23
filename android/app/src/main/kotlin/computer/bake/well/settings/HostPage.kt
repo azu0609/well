@@ -154,15 +154,25 @@ fun HostPage(well: Well, host: Host, onBack: () -> Unit) {
         initial = host.address,
         address = true,
     )
+    RemoveHostDialog(removing, host, onDismiss = { removing = false }) {
+        onBack()
+        well.remove(host)
+    }
+}
+
+@Composable
+internal fun RemoveHostDialog(
+    show: Boolean,
+    host: Host,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
     ConfirmDialog(
-        removing,
+        show,
         stringResource(R.string.remove_named, host.name),
         stringResource(R.string.remove),
-        onDismiss = { removing = false },
-        onConfirm = {
-            onBack()
-            well.remove(host)
-        },
+        onDismiss,
+        onConfirm,
         summary = stringResource(R.string.remove_host_summary),
     )
 }

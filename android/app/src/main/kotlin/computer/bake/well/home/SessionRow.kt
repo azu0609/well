@@ -1,5 +1,6 @@
 package computer.bake.well.home
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,11 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -32,11 +30,14 @@ import androidx.compose.ui.unit.dp
 import computer.bake.well.R
 import computer.bake.well.chat.Avatar
 import computer.bake.well.chat.hue
+import computer.bake.well.design.ContextMenu
 import computer.bake.well.design.PictogramBadge
 import computer.bake.well.design.PictogramIcon
 import computer.bake.well.design.Solar
 import computer.bake.well.design.color
+import computer.bake.well.design.contextMenuTrigger
 import computer.bake.well.design.hueColor
+import computer.bake.well.design.rememberContextMenuState
 import computer.bake.well.model.Host
 import computer.bake.well.net.Pictogram
 import computer.bake.well.net.State
@@ -47,6 +48,7 @@ import computer.bake.well.text.oneLine
 import computer.bake.well.text.tilde
 import computer.bake.well.widget.prose
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
@@ -73,20 +75,24 @@ internal fun SessionRow(
     host: Host,
     named: Boolean,
     current: Boolean,
+    shape: Shape,
     onClick: () -> Unit,
-    onHold: (Rect) -> Unit,
+    onChangeIcon: () -> Unit,
 ) {
     val gray = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val dir = directoryOf(session.path)
     val icon = picture(session)
-    val placed = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val changeIcon = stringResource(R.string.change_icon)
+    val menu = rememberContextMenuState()
     BasicComponent(
         modifier =
-            Modifier.onPlaced { placed[0] = it }
+            Modifier.contextMenuTrigger(menu)
                 .combinedClickable(
+                    interactionSource = menu.interactions,
+                    indication = LocalIndication.current,
                     onClick = onClick,
-                    onLongClickLabel = stringResource(R.string.change_icon),
-                    onLongClick = { placed[0]?.let { onHold(it.boundsInWindow()) } },
+                    onLongClickLabel = changeIcon,
+                    onLongClick = menu::open,
                 ),
         insideMargin = PaddingValues(horizontal = Margin, vertical = 10.dp),
         holdDownState = current,
@@ -144,6 +150,11 @@ internal fun SessionRow(
             }
         }
     }
+    ContextMenu(
+        menu,
+        listOf(DropdownItem(changeIcon, onClick = onChangeIcon)),
+        plate = Modifier.clip(shape).background(MiuixTheme.colorScheme.surfaceContainer),
+    )
 }
 
 @Composable

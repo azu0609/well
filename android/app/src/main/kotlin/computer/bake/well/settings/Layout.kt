@@ -1,6 +1,8 @@
 package computer.bake.well.settings
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -24,12 +26,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import computer.bake.well.R
+import computer.bake.well.design.ContextMenu
 import computer.bake.well.design.Heading
 import computer.bake.well.design.Solar
 import computer.bake.well.design.TopBar
+import computer.bake.well.design.contextMenuTrigger
 import computer.bake.well.design.readable
+import computer.bake.well.design.rememberContextMenuState
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -37,6 +44,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -117,6 +125,37 @@ internal fun Section(
     if (title != null) SmallTitle(title) else Spacer(Modifier.height(12.dp))
     Card(Modifier.padding(horizontal = 12.dp), content = rows)
     if (footer != null) Footnote(footer)
+}
+
+// A row of a Section that can be removed from its menu. `row` applies the modifier it is given.
+@Composable
+internal fun RemovableRow(
+    remove: String,
+    first: Boolean,
+    last: Boolean,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+    row: @Composable (Modifier) -> Unit,
+) {
+    val menu = rememberContextMenuState()
+    val top = if (first) CardDefaults.CornerRadius else 0.dp
+    val bottom = if (last) CardDefaults.CornerRadius else 0.dp
+    row(
+        Modifier.contextMenuTrigger(menu)
+            .combinedClickable(
+                interactionSource = menu.interactions,
+                indication = LocalIndication.current,
+                onClick = onClick,
+                onLongClickLabel = remove,
+                onLongClick = menu::open,
+            )
+    )
+    ContextMenu(
+        menu,
+        listOf(DropdownItem(remove, onClick = onRemove)),
+        plate =
+            Modifier.squircleSurface(CardDefaults.defaultColors().color, top, top, bottom, bottom),
+    )
 }
 
 @Composable

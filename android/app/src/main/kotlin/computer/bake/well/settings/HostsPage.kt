@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -23,6 +24,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 fun HostsPage(well: Well, onBack: () -> Unit, onHost: (Host) -> Unit) {
     var adding by remember { mutableStateOf(false) }
+    var removal by remember { mutableStateOf<Host?>(null) }
+    var removing by remember { mutableStateOf(false) }
     SettingsLayout(
         stringResource(R.string.hosts),
         onBack,
@@ -40,22 +43,42 @@ fun HostsPage(well: Well, onBack: () -> Unit, onHost: (Host) -> Unit) {
         else
             Section() {
                 well.hosts.forEach { host ->
-                    ArrowPreference(
-                        title = host.name,
-                        summary = host.error?.read() ?: host.address,
-                        summaryColor =
-                            if (host.error != null)
-                                BasicComponentDefaults.summaryColor(
-                                    color = MiuixTheme.colorScheme.error
-                                )
-                            else BasicComponentDefaults.summaryColor(),
-                        startAction = {
-                            PictogramBadge(host.icon, Modifier.padding(end = 12.dp), size = 40.dp)
-                        },
-                        onClick = { onHost(host) },
-                    )
+                    key(host.id) {
+                        RemovableRow(
+                            stringResource(R.string.remove_host),
+                            first = host == well.hosts.first(),
+                            last = host == well.hosts.last(),
+                            onClick = { onHost(host) },
+                            onRemove = {
+                                removal = host
+                                removing = true
+                            },
+                        ) { modifier ->
+                            ArrowPreference(
+                                title = host.name,
+                                modifier = modifier,
+                                summary = host.error?.read() ?: host.address,
+                                summaryColor =
+                                    if (host.error != null)
+                                        BasicComponentDefaults.summaryColor(
+                                            color = MiuixTheme.colorScheme.error
+                                        )
+                                    else BasicComponentDefaults.summaryColor(),
+                                startAction = {
+                                    PictogramBadge(
+                                        host.icon,
+                                        Modifier.padding(end = 12.dp),
+                                        size = 40.dp,
+                                    )
+                                },
+                            )
+                        }
+                    }
                 }
             }
     }
     AddHostDialog(adding, well) { adding = false }
+    removal?.let { host ->
+        RemoveHostDialog(removing, host, onDismiss = { removing = false }) { well.remove(host) }
+    }
 }

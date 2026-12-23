@@ -2,6 +2,12 @@ package computer.bake.well.design
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -20,9 +26,12 @@ import com.mikepenz.markdown.compose.elements.MarkdownTableHeader
 import com.mikepenz.markdown.compose.elements.MarkdownTableRow
 import com.mikepenz.markdown.model.DefaultMarkdownColors
 import com.mikepenz.markdown.model.DefaultMarkdownTypography
+import com.mikepenz.markdown.model.StreamingMarkdownState
 import com.mikepenz.markdown.model.markdownAlertColors
 import com.mikepenz.markdown.model.markdownAnimations
 import com.mikepenz.markdown.model.markdownPadding
+import com.mikepenz.markdown.model.parseMarkdown
+import com.mikepenz.markdown.model.rememberStreamingMarkdownState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -31,6 +40,7 @@ fun Markdown(
     modifier: Modifier = Modifier,
     color: Color = MiuixTheme.colorScheme.onSurface,
     small: Boolean = false,
+    live: Boolean = false,
 ) {
     val styles = MiuixTheme.textStyles
     val body =
@@ -43,45 +53,71 @@ fun Markdown(
     }
     val code = body.copy(fontFamily = Mono, fontSize = 13.sp, lineHeight = 19.sp)
     val surface = MiuixTheme.colorScheme.onSurface
-    Markdown(
-        content = text,
-        colors =
-            DefaultMarkdownColors(
-                text = color,
-                codeBackground = surface.copy(alpha = 0.05f),
-                inlineCodeBackground = surface.copy(alpha = 0.07f),
-                dividerColor = MiuixTheme.colorScheme.dividerLine,
-                tableBackground = surface.copy(alpha = 0.02f),
-                alert = markdownAlertColors(MiuixTheme.colorScheme.surface.luminance() < 0.5f),
-                highlightText = MiuixTheme.colorScheme.onTertiaryContainer,
-                highlightBackground = MiuixTheme.colorScheme.tertiaryContainer,
-            ),
-        typography =
-            DefaultMarkdownTypography(
-                h1 = heading(if (small) 18.sp else 22.sp),
-                h2 = heading(if (small) 17.sp else 20.sp),
-                h3 = heading(if (small) 16.sp else 18.sp),
-                h4 = heading(if (small) 15.sp else 17.sp),
-                h5 = heading(if (small) 14.sp else 16.sp),
-                h6 = heading(if (small) 14.sp else 16.sp),
-                text = body,
-                code = code,
-                inlineCode = body.copy(fontFamily = Mono, fontSize = TextUnit.Unspecified),
-                quote = body.plus(SpanStyle(fontStyle = FontStyle.Italic)),
-                paragraph = body,
-                ordered = body,
-                bullet = body,
-                list = body,
-                textLink = TextLinkStyles(SpanStyle(color = MiuixTheme.colorScheme.primary)),
-                table = body,
-            ),
-        components = markdownComponents(table = { WrappingTable(it) }),
-        modifier = modifier.fillMaxWidth(),
-        padding = markdownPadding(block = 4.dp),
-        animations = markdownAnimations(animateTextSize = { this }),
-        retainState = true,
-        immediate = true,
-    )
+    val colors =
+        DefaultMarkdownColors(
+            text = color,
+            codeBackground = surface.copy(alpha = 0.05f),
+            inlineCodeBackground = surface.copy(alpha = 0.07f),
+            dividerColor = MiuixTheme.colorScheme.dividerLine,
+            tableBackground = surface.copy(alpha = 0.02f),
+            alert = markdownAlertColors(MiuixTheme.colorScheme.surface.luminance() < 0.5f),
+            highlightText = MiuixTheme.colorScheme.onTertiaryContainer,
+            highlightBackground = MiuixTheme.colorScheme.tertiaryContainer,
+        )
+    val typography =
+        DefaultMarkdownTypography(
+            h1 = heading(if (small) 18.sp else 22.sp),
+            h2 = heading(if (small) 17.sp else 20.sp),
+            h3 = heading(if (small) 16.sp else 18.sp),
+            h4 = heading(if (small) 15.sp else 17.sp),
+            h5 = heading(if (small) 14.sp else 16.sp),
+            h6 = heading(if (small) 14.sp else 16.sp),
+            text = body,
+            code = code,
+            inlineCode = body.copy(fontFamily = Mono, fontSize = TextUnit.Unspecified),
+            quote = body.plus(SpanStyle(fontStyle = FontStyle.Italic)),
+            paragraph = body,
+            ordered = body,
+            bullet = body,
+            list = body,
+            textLink = TextLinkStyles(SpanStyle(color = MiuixTheme.colorScheme.primary)),
+            table = body,
+        )
+    val components = remember { markdownComponents(table = { WrappingTable(it) }) }
+    val padding = markdownPadding(block = 4.dp)
+    val animations = markdownAnimations(animateTextSize = { this })
+    if (live) {
+        Markdown(
+            streamingMarkdownState = rememberStream(text),
+            colors = colors,
+            typography = typography,
+            components = components,
+            modifier = modifier.fillMaxWidth(),
+            padding = padding,
+            animations = animations,
+        )
+    } else {
+        Markdown(
+            state = remember(text) { parseMarkdown(text) },
+            colors = colors,
+            typography = typography,
+            components = components,
+            modifier = modifier.fillMaxWidth(),
+            padding = padding,
+            animations = animations,
+        )
+    }
+}
+
+@Composable
+private fun rememberStream(text: String): StreamingMarkdownState {
+    var revision by remember { mutableIntStateOf(0) }
+    val stream = key(revision) { rememberStreamingMarkdownState() }
+    LaunchedEffect(stream, text) {
+        if (text.startsWith(stream.content)) stream.append(text.substring(stream.content.length))
+        else revision++
+    }
+    return stream
 }
 
 @Composable

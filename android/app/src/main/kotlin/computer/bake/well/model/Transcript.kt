@@ -156,8 +156,11 @@ class Transcript {
                         Stream.Output -> null
                     }
                 }
-        val busy = streaming.isNotEmpty() || outputs.isNotEmpty()
-        return rows + streaming + listOfNotNull(Working.takeIf { running && !busy })
+        return when {
+            streaming.isNotEmpty() -> rows + streaming
+            running && outputs.isEmpty() -> rows + Working
+            else -> rows
+        }
     }
 
     private fun fold(open: Boolean): List<Row> {

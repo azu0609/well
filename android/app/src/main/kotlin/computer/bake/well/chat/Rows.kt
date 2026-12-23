@@ -159,7 +159,7 @@ internal fun ReplyView(reply: Reply, tail: Boolean, actions: Actions) {
         val parts = remember(reply.text, reply.end) { parts(reply.text, live = reply.end == null) }
         parts.forEach {
             when (it) {
-                is Prose -> Markdown(it.text)
+                is Prose -> Markdown(it.text, live = reply.end == null)
                 is Markup -> WidgetView(it, actions.widgets, actions.covered)
             }
         }

@@ -53,7 +53,6 @@ import computer.bake.well.model.Destination
 import computer.bake.well.model.Draft
 import computer.bake.well.model.Move
 import computer.bake.well.model.Well
-import computer.bake.well.net.Live
 import computer.bake.well.net.State
 import computer.bake.well.net.Stream
 import computer.bake.well.settings.AddHostDialog
@@ -304,7 +303,7 @@ private fun Chat.status(): String =
     when {
         !connected -> stringResource(R.string.connecting)
         stopping -> stringResource(R.string.stopping)
-        running -> activity(live)
+        running -> activity()
         state == State.Owed -> stringResource(R.string.interrupted)
         else ->
             listOfNotNull(settings.model, settings.effort).joinToString(" · ").ifEmpty {
@@ -313,10 +312,10 @@ private fun Chat.status(): String =
     }
 
 @Composable
-private fun activity(live: List<Live>): String {
-    val last = live.lastOrNull() ?: return stringResource(R.string.waiting)
-    val tool = last.name.ifEmpty { stringResource(R.string.unnamed_call) }
-    return when (last.kind) {
+private fun Chat.activity(): String {
+    val (kind, name) = active ?: return stringResource(R.string.waiting)
+    val tool = name.ifEmpty { stringResource(R.string.unnamed_call) }
+    return when (kind) {
         Stream.Thought -> stringResource(R.string.reasoning)
         Stream.Agent -> stringResource(R.string.writing)
         Stream.Call -> stringResource(R.string.writing_call, tool)

@@ -66,7 +66,7 @@ internal fun ThoughtView(thought: Thought, actions: Actions) {
             .clickable(enabled = more) { actions.toggle(thought.key) }
     ) {
         if (open) {
-            Markdown(thought.text, color = gray, small = true)
+            Markdown(thought.text, color = gray, small = true, live = thought.time == null)
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

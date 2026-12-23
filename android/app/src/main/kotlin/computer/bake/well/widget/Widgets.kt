@@ -64,9 +64,6 @@ class Widgets(private val context: Context, private val scope: CoroutineScope) {
     internal val gone
         get() = browser?.gone == true
 
-    val extent
-        get() = all.sumOf { if (it.shot == null) 0 else it.height }
-
     init {
         scope.launch {
             for (signal in work) {

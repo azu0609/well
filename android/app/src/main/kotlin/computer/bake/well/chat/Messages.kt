@@ -117,21 +117,15 @@ internal fun Messages(
             snapshotFlow { list.isScrollInProgress && list.canScrollForward }
                 .collect { away -> if (away) feed.follow = false }
         }
-        snapshotFlow { list.isScrollInProgress }
-            .collect { scrolling -> if (!scrolling) feed.follow = !list.canScrollForward }
-    }
-    val rows = chat.rows + chat.queued.map(::Pending)
-    val error = chat.error?.takeIf { !chat.connected }
-    val keep = feed.follow
-    LaunchedEffect(widgets) {
-        snapshotFlow { widgets.extent }
-            .collect {
-                if (feed.follow && !list.isScrollInProgress)
-                    list.requestScrollToItem(list.layoutInfo.totalItemsCount - 1)
+        launch {
+            snapshotFlow { list.isScrollInProgress }
+                .collect { scrolling -> if (!scrolling) feed.follow = !list.canScrollForward }
+        }
+        snapshotFlow { feed.follow && !list.isScrollInProgress && list.canScrollForward }
+            .collect { behind ->
+                if (behind) list.requestScrollToItem(list.layoutInfo.totalItemsCount - 1)
             }
     }
-    SideEffect { if (keep && !list.isScrollInProgress) list.requestScrollToItem(rows.size + 1) }
-
     val actions =
         Actions(
             session = chat.path,
@@ -155,6 +149,18 @@ internal fun Messages(
             },
         )
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val rows = if (chat.queued.isEmpty()) chat.rows else chat.rows + chat.queued.map(::Pending)
+        val error = chat.error?.takeIf { !chat.connected }
+        val end = rows.size + 1
+        SideEffect {
+            if (
+                feed.follow &&
+                    !list.isScrollInProgress &&
+                    list.layoutInfo.totalItemsCount != end + 1
+            )
+                list.requestScrollToItem(end)
+        }
+
         val sides = 8.dp + ((maxWidth - Readable) / 2).coerceAtLeast(0.dp)
         Offstage(widgets, Modifier.fillMaxSize())
         LazyColumn(

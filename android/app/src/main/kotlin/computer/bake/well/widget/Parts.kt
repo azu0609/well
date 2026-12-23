@@ -31,6 +31,10 @@ private fun Regex.block(text: String, at: Int) =
     matchAt(text, at)?.groupValues?.get(1)?.lowercase() in Blocks
 
 fun parts(text: String, live: Boolean): List<Part> = buildList {
+    if ('<' !in text) {
+        if (text.isNotBlank()) add(Prose(text))
+        return@buildList
+    }
     var start = 0
     var at = 0
     var fence: String? = null

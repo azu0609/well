@@ -3,10 +3,12 @@ package computer.bake.well.model
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import computer.bake.well.net.Event
 import computer.bake.well.net.Live
 import computer.bake.well.net.Queued
 import computer.bake.well.net.State
+import computer.bake.well.net.Stream
 import computer.bake.well.net.WellException
 import computer.bake.well.text.Phrase
 import computer.bake.well.text.directoryOf
@@ -31,7 +33,7 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
     var queued by mutableStateOf(emptyList<Queued>())
         private set
 
-    var live by mutableStateOf(emptyList<Live>())
+    var active by mutableStateOf<Pair<Stream, String>?>(null)
         private set
 
     override var running by mutableStateOf(false)
@@ -58,17 +60,22 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
     private var transcript = Transcript()
     private var streaming = emptyList<Live>()
     private var offset = 0L
-    private var dirty = false
     private var seenQueued = false
 
     suspend fun run() = coroutineScope {
+        var scheduled = false
         while (true) {
             try {
                 host.server.follow(path, offset).collect { event ->
                     apply(event)
-                    if (!dirty) {
-                        dirty = true
-                        launch { publish() }
+                    if (!scheduled) {
+                        scheduled = true
+                        launch {
+                            withFrameNanos {
+                                scheduled = false
+                                publish()
+                            }
+                        }
                     }
                 }
             } catch (e: WellException) {
@@ -101,9 +108,8 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
     }
 
     private fun publish() {
-        dirty = false
         rows = transcript.rows(streaming, running)
-        live = streaming
+        active = streaming.lastOrNull()?.let { it.kind to it.name }
         state = transcript.state
         usage = transcript.usage
         settings = transcript.settings.let { it.copy(model = it.model ?: transcript.replied) }

@@ -8,6 +8,8 @@ well - session files and the conventions around them
 
 _name_.well
 
+_directory_/.well/icon.json
+
 $XDG_STATE_HOME/well/inbox/_path_/{tmp,new,cur}/
 
 $XDG_STATE_HOME/well/sessions/_hash_
@@ -452,6 +454,10 @@ file is gone, at any time. Removing it discards whatever was still queued.
 A session's _color_, for clients that tell sessions apart, is base16 color
 1 + _h_ mod 6, where _h_ is the 64-bit FNV-1a hash of _path_: one of red, green,
 yellow, blue, magenta and cyan, as the terminal or theme has them.
+
+A directory's _icon_, for clients that tell directories apart, is a JSON object
+in .well/icon.json under it: an Iconify "name" such as
+solar:waterdrops-bold-duotone and, optionally, an ARGB "tint" as a number.
 
 # ENVIRONMENT
 

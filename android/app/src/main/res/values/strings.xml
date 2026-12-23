@@ -148,6 +148,7 @@
     <string name="unreachable">Unreachable</string>
 
     <string name="icon">Icon</string>
+    <string name="change_icon">Change icon</string>
     <string name="search_icons">Search icons</string>
     <string name="no_icons_match">No icons match “%1$s”</string>
     <string name="icon_credit">Solar Icons by 480 Design</string>

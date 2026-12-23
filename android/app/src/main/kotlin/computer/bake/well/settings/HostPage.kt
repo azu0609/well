@@ -26,12 +26,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import computer.bake.well.R
+import computer.bake.well.design.HostIcon
 import computer.bake.well.design.Mono
 import computer.bake.well.design.PictogramBadge
 import computer.bake.well.design.Solar
 import computer.bake.well.design.Trouble
 import computer.bake.well.model.Host
 import computer.bake.well.model.Well
+import computer.bake.well.net.Pictogram
 import computer.bake.well.text.count
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -126,7 +128,14 @@ fun HostPage(well: Well, host: Host, onBack: () -> Unit) {
             }
     }
     val below = with(LocalDensity.current) { (window - head).coerceAtLeast(window / 2).toDp() }
-    IconSheet(picking, well, host, height = below - 48.dp) { picking = false }
+    IconSheet(
+        picking,
+        host.icon ?: Pictogram(HostIcon),
+        height = below - 48.dp,
+        onPick = { well.launch { host.depict(it) } },
+    ) {
+        picking = false
+    }
     TextDialog(
         renaming,
         stringResource(R.string.name),

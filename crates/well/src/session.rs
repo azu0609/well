@@ -5,7 +5,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
     fs::{self, File},
-    io::{self, Read, Seek, SeekFrom},
+    io::{self, BufRead, BufReader, Read, Seek, SeekFrom},
     os::unix::fs::{FileExt, MetadataExt},
     path::{Path, PathBuf},
 };
@@ -132,6 +132,12 @@ pub fn load(path: &Path) -> io::Result<Vec<Value>> {
         Change::Reset => None,
     });
     Ok(lines.collect())
+}
+
+pub fn opening(path: &Path) -> Option<String> {
+    let lines = BufReader::new(File::open(path).ok()?).split(b'\n').map_while(Result::ok);
+    let mut lines = lines.filter_map(|line| serde_json::from_slice(&line).ok());
+    lines.find(is_user).map(|line| text(&line))
 }
 
 pub fn ending(path: &Path, enough: impl Fn(&[Value]) -> bool) -> io::Result<Vec<Value>> {

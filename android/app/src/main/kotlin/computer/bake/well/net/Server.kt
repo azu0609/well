@@ -85,6 +85,11 @@ class Server(address: String) {
             call("PUT", "/host", change.toString().encodeToByteArray(), "application/json")
         )
 
+    suspend fun depict(dir: String, icon: Pictogram) {
+        val body = json.encodeToString(icon).encodeToByteArray()
+        call("PUT", "/icon?dir=${query(dir)}", body, "application/json")
+    }
+
     suspend fun send(session: String, text: String) =
         deliver(session, text, "text/plain; charset=utf-8")
 

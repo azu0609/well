@@ -3,6 +3,7 @@ mod attach;
 pub mod clock;
 pub mod command;
 mod follow;
+mod icon;
 mod inbox;
 mod listing;
 pub mod mention;
@@ -15,6 +16,7 @@ mod tree;
 
 pub use attach::{Brought, Kind, brought};
 pub use follow::{Event, Follow};
+pub use icon::{Icon, depict};
 pub use inbox::{Entry, Queued};
 pub use listing::{Listed, Listing};
 pub use model::{Model, models};
@@ -54,6 +56,14 @@ fn dot_well(path: &Path) -> Option<&Path> {
 
 pub fn dir(session: &Path) -> &Path {
     dot_well(session).unwrap_or(session).parent().unwrap()
+}
+
+fn dig(well: &Path) -> io::Result<()> {
+    match fs::create_dir(well) {
+        Ok(()) => fs::write(well.join(".gitignore"), "*\n"),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+        Err(e) => Err(e),
+    }
 }
 
 fn stem(session: &Path) -> String {
@@ -145,6 +155,8 @@ pub fn var(name: &str) -> Result<Option<String>> {
     Ok(None)
 }
 
+const CLIP: usize = 500;
+
 fn slug(message: &str) -> String {
     let words = message
         .split_whitespace()
@@ -158,6 +170,17 @@ fn slug(message: &str) -> String {
         slug += &format!("-{word}");
     }
     slug.trim_matches('-').into()
+}
+
+fn clip(text: &str) -> String {
+    text.chars().take(CLIP).collect()
+}
+
+fn opening(session: &Path) -> Option<String> {
+    let opening = session::opening(session)?;
+    let slug = slug(&opening);
+    let named = session.file_stem()? != &*slug && stem(session) != slug;
+    (!named).then(|| clip(&opening))
 }
 
 pub struct Session {
@@ -196,10 +219,8 @@ impl Session {
     }
 
     pub fn begin(folder: &Path, message: &str) -> io::Result<Session> {
-        if let Some(well) = dot_well(folder)
-            && fs::create_dir(well).is_ok()
-        {
-            fs::write(well.join(".gitignore"), "*\n")?;
+        if let Some(well) = dot_well(folder) {
+            dig(well)?;
         }
         fs::create_dir_all(folder)?;
         let stem = Some(slug(message))
@@ -310,12 +331,14 @@ pub struct Summary {
     pub state: State,
     pub running: bool,
     pub unread: bool,
+    pub opening: Option<String>,
     pub last: Option<String>,
+    pub icon: Option<Icon>,
 }
 
 pub fn sessions() -> Vec<Summary> {
     let links = fs::read_dir(links()).into_iter().flatten().flatten();
-    recent(links.filter_map(|link| summary(fs::read_link(link.path()).ok()?)).collect())
+    recent(links.filter_map(|link| summary(fs::read_link(link.path()).ok()?, None)).collect())
 }
 
 pub fn sessions_in(dir: &Path) -> Vec<Summary> {
@@ -330,7 +353,7 @@ fn gather(dir: &Path, deep: bool, found: &mut Vec<Summary>) {
         if deep && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             gather(&entry.path(), deep, found);
         }
-        found.extend(summary(entry.path()));
+        found.extend(summary(entry.path(), None));
     }
 }
 
@@ -339,20 +362,22 @@ fn recent(mut found: Vec<Summary>) -> Vec<Summary> {
     found
 }
 
-fn summary(path: PathBuf) -> Option<Summary> {
+fn summary(path: PathBuf, known: Option<&Summary>) -> Option<Summary> {
     let meta =
         fs::metadata(&path).ok().filter(|meta| meta.is_file() && path.extension().is_some_and(|ext| ext == "well"))?;
     let said = |line: &Value| session::kind(line) == "message";
     let mark = |line: &Value| matches!(session::kind(line), "well.step" | "well.seen");
     let lines = session::ending(&path, |lines| lines.iter().any(said) && lines.iter().any(mark)).unwrap_or_default();
-    let last = lines.iter().rfind(|line| said(line)).map(session::text);
+    let last = lines.iter().rfind(|line| said(line)).map(|line| clip(&session::text(line)));
     Some(Summary {
         size: meta.len(),
         mtime: meta.mtime(),
         state: session::state(&lines),
         running: runner::find(&path).is_some(),
         unread: session::unread(&lines),
+        opening: known.and_then(|known| known.opening.clone()).or_else(|| opening(&path)),
         last,
+        icon: icon::of(&path),
         path,
     })
 }

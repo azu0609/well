@@ -34,7 +34,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import computer.bake.well.R
-import computer.bake.well.design.HostIcon
 import computer.bake.well.design.Hues
 import computer.bake.well.design.Pictograms
 import computer.bake.well.design.SearchField
@@ -45,8 +44,6 @@ import computer.bake.well.design.color
 import computer.bake.well.design.fill
 import computer.bake.well.design.icon
 import computer.bake.well.design.modal
-import computer.bake.well.model.Host
-import computer.bake.well.model.Well
 import computer.bake.well.net.Pictogram
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -62,14 +59,18 @@ import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-fun IconSheet(show: Boolean, well: Well, host: Host, height: Dp, onDismiss: () -> Unit) {
+fun IconSheet(
+    show: Boolean,
+    icon: Pictogram,
+    height: Dp,
+    onPick: (Pictogram) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val search = rememberTextFieldState()
     var tinting by remember { mutableStateOf(false) }
     val tints = rememberGlassPopupAnchor()
     val opener = remember { FocusRequester() }
-    val icon = host.icon ?: Pictogram(HostIcon)
-    val color = host.icon.color
-    fun pick(picked: Pictogram) = well.launch { host.depict(picked) }
+    val color = icon.color
     Sheet(
         show,
         title = { SheetTitle(stringResource(R.string.icon)) },
@@ -100,9 +101,9 @@ fun IconSheet(show: Boolean, well: Well, host: Host, height: Dp, onDismiss: () -
                 backdrop = null,
                 anchorContent = { Palette(color) },
             ) {
-                Tints(host.icon?.tint) {
+                Tints(icon.tint) {
                     tinting = false
-                    pick(icon.copy(tint = it))
+                    onPick(icon.copy(tint = it))
                 }
             }
         },
@@ -131,7 +132,7 @@ fun IconSheet(show: Boolean, well: Well, host: Host, height: Dp, onDismiss: () -
                                 else GlassCardDefaults.color()
                             )
                             .clickable(onClickLabel = entry.label) {
-                                pick(icon.copy(name = entry.name))
+                                onPick(icon.copy(name = entry.name))
                             },
                         contentAlignment = Alignment.Center,
                     ) {

@@ -57,7 +57,6 @@ import computer.bake.well.net.Live
 import computer.bake.well.net.State
 import computer.bake.well.net.Stream
 import computer.bake.well.settings.AddHostDialog
-import computer.bake.well.text.stem
 import computer.bake.well.text.tilde
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
@@ -176,7 +175,7 @@ fun ChatPage(
                                 }
                             ) {
                                 when (page) {
-                                    is Chat -> Heading(stem(page.path), page.status())
+                                    is Chat -> Heading(page.host.title(page.path), page.status())
                                     is Draft ->
                                         Heading(
                                             stringResource(R.string.new_session),

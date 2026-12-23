@@ -47,3 +47,7 @@ fun period(seconds: Long): Phrase {
         else -> Dated(date.withDayOfMonth(1), "yMMMM")
     }
 }
+
+private val Whitespace = Regex("\\s+")
+
+fun oneLine(text: String): String = text.replace(Whitespace, " ").trim()

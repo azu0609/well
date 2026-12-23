@@ -88,13 +88,14 @@ fun PictogramBadge(
     modifier: Modifier = Modifier,
     size: Dp = 96.dp,
     shape: Shape = CircleShape,
+    background: Color = MiuixTheme.colorScheme.surfaceContainerHigh,
     onClick: (() -> Unit)? = null,
 ) {
     Box(
         modifier
             .size(size)
             .clip(shape)
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+            .background(background)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {

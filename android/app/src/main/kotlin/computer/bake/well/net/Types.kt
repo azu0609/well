@@ -1,5 +1,7 @@
 package computer.bake.well.net
 
+import computer.bake.well.text.oneLine
+import computer.bake.well.text.stem
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -19,8 +21,13 @@ data class Summary(
     val state: State = State.Idle,
     val running: Boolean = false,
     val unread: Boolean = false,
+    val opening: String? = null,
     val last: String? = null,
-)
+    val icon: Pictogram? = null,
+) {
+    val title
+        get() = opening?.let(::oneLine)?.ifEmpty { null } ?: stem(path)
+}
 
 @Serializable
 data class Brought(

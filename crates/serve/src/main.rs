@@ -12,7 +12,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use well::{Entry, Event, Listed, Listing, Session, command};
+use well::{Entry, Event, Icon, Listed, Listing, Session, command};
 
 const REMEMBERED: usize = 1000;
 const MENTIONS: usize = 100;
@@ -226,6 +226,16 @@ fn valid(key: &str, value: &Value) -> bool {
     }
 }
 
+fn set_icon(request: &Request) -> io::Result<Reply> {
+    let Some(dir) = directory(request) else { return Ok(Reply::text(400, "dir must be a directory")) };
+    let icon = serde_json::from_slice::<Value>(&request.body).ok().filter(|icon| valid("icon", icon));
+    let Some(Ok(icon)) = icon.map(serde_json::from_value::<Option<Icon>>) else {
+        return Ok(Reply::text(400, "expected an Iconify icon or null"));
+    };
+    well::depict(&dir, icon.as_ref())?;
+    Ok(Reply::done())
+}
+
 fn set_host(request: &Request) -> io::Result<Reply> {
     let changes = match serde_json::from_slice(&request.body) {
         Ok(Value::Object(changes)) if changes.iter().all(|(key, value)| valid(key, value)) => changes,
@@ -334,7 +344,8 @@ fn route(request: &Request, out: &mut TcpStream) -> io::Result<Option<Reply>> {
         ("GET", "/models") => models(),
         ("GET", "/host") => host()?,
         ("PUT", "/host") => set_host(request)?,
-        (_, "/sessions" | "/mentions" | "/commands" | "/files" | "/models" | "/host") => {
+        ("PUT", "/icon") => set_icon(request)?,
+        (_, "/sessions" | "/mentions" | "/commands" | "/files" | "/models" | "/host" | "/icon") => {
             Reply::text(405, "method not allowed")
         }
         (_, path) => {

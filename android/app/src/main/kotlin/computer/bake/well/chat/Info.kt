@@ -16,7 +16,6 @@ import computer.bake.well.design.Sheet
 import computer.bake.well.model.Chat
 import computer.bake.well.model.Well
 import computer.bake.well.text.compact
-import computer.bake.well.text.stem
 import computer.bake.well.text.tilde
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
@@ -35,7 +34,7 @@ fun InfoSheet(
 ) {
     val settings = chat.settings
     val usage = chat.usage
-    Sheet(show, stem(chat.path), opener, onDismiss) {
+    Sheet(show, chat.host.title(chat.path), opener, onDismiss) {
         GlassCard(Modifier.fillMaxWidth()) {
             BasicComponent(title = stringResource(R.string.host), summary = chat.host.name)
             BasicComponent(title = stringResource(R.string.directory), summary = tilde(chat.dir))

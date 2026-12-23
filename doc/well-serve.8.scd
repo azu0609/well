@@ -31,7 +31,10 @@ that exists.
 *GET /sessions*
 	The session list as server-sent events. A summary of a session is a JSON
 	object of its path, size, mtime, state as well(5) defines it, whether a
-	runner holds it, whether it is unread, and the text of its last message.
+	runner holds it, whether it is unread, its "opening" and "last", the first
+	500 characters of its first and last messages, and its directory's icon as
+	in well(5), or null. The opening is null if the session's name was not
+	made from it, so was chosen.
 	The first event, *sessions*, is an array of the summaries of every session, newest first.
 	Then *session* is a summary, of a session that is new or has changed, and
 	*gone* the path of one that is no longer served. A comment every 15
@@ -91,6 +94,10 @@ that exists.
 	Changes the keys the body's JSON object holds, leaving the rest, and
 	answers as *GET /host* does. A "name" is a line of up to 64 characters,
 	empty to go back to the hostname; an "icon" is null or as above.
+
+*PUT /icon?dir=*_dir_
+	Makes the body the icon of _dir_, as in well(5), or removes it if the body
+	is null.
 
 *GET /session/*_path_
 	The session as server-sent events; see *EVENTS*. A client resuming sends

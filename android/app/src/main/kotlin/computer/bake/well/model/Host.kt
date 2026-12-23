@@ -11,6 +11,8 @@ import computer.bake.well.net.Server
 import computer.bake.well.net.Summary
 import computer.bake.well.net.WellException
 import computer.bake.well.text.Phrase
+import computer.bake.well.text.directoryOf
+import computer.bake.well.text.stem
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -71,6 +73,8 @@ class Host(val id: String, address: String, profile: Profile) {
         }
     }
 
+    fun title(path: String): String = sessions?.find { it.path == path }?.title ?: stem(path)
+
     suspend fun loadModels() {
         try {
             models = server.models()
@@ -91,6 +95,21 @@ class Host(val id: String, address: String, profile: Profile) {
             profile = before
             throw e
         }
+    }
+
+    suspend fun depict(dir: String, icon: Pictogram) {
+        val before = sessions?.find { directoryOf(it.path) == dir }?.icon
+        show(dir, icon)
+        try {
+            server.depict(dir, icon)
+        } catch (e: WellException) {
+            show(dir, before)
+            throw e
+        }
+    }
+
+    private fun show(dir: String, icon: Pictogram?) {
+        sessions = sessions?.map { if (directoryOf(it.path) == dir) it.copy(icon = icon) else it }
     }
 
     internal fun forget() {

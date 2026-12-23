@@ -53,13 +53,13 @@ internal fun Welcome(
     well: Well,
     draft: Draft,
     picker: FocusRequester,
+    hostsOpener: FocusRequester,
     onPick: () -> Unit,
     onAddHost: () -> Unit,
 ) {
     val greetings = stringArrayResource(R.array.greetings)
     val greeting = remember { greetings.indices.random() }
     var hosts by remember { mutableStateOf(false) }
-    val hostsOpener = remember { FocusRequester() }
     Column(
         Modifier.readable().fillMaxHeight().padding(horizontal = 28.dp),
         verticalArrangement = Arrangement.Center,
@@ -156,7 +156,7 @@ private fun Chip(
 }
 
 @Composable
-internal fun Hostless(onAddHost: () -> Unit) {
+internal fun Hostless(opener: FocusRequester, onAddHost: () -> Unit) {
     Column(
         Modifier.readable().fillMaxHeight().padding(horizontal = 28.dp),
         verticalArrangement = Arrangement.Center,
@@ -175,7 +175,7 @@ internal fun Hostless(onAddHost: () -> Unit) {
         TextButton(
             stringResource(R.string.add_host),
             onClick = onAddHost,
-            modifier = Modifier.padding(top = 16.dp),
+            modifier = Modifier.padding(top = 16.dp).focusRequester(opener),
         )
     }
 }

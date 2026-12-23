@@ -14,9 +14,14 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -61,6 +66,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
@@ -109,11 +115,12 @@ fun Sheet(
     bottomAction: (@Composable Foot.() -> Unit)? = null,
     onDismissFinished: (() -> Unit)? = null,
     endAction: (@Composable () -> Unit)? = null,
-    menu: (@Composable BoxScope.() -> Unit)? = null,
+    menu: (@Composable BoxScope.(room: Dp) -> Unit)? = null,
     dim: Boolean = true,
     body: @Composable SheetBody.(viewport: Modifier) -> Unit,
 ) {
     val sheet = remember { SheetBody() }
+    val cover = remember { Cover() }
     // miuix puts the header after the body, so Tab would reach it last; focus it explicitly.
     val head = remember { FocusRequester() }
     GlassBottomSheet(
@@ -126,12 +133,24 @@ fun Sheet(
         scrollOffset = { if (sheet.scroll.canScrollBackward) 1f else 0f },
         onDismissRequest = onDismiss,
         onDismissFinished = onDismissFinished,
-        startAction = { Header(title, head, onBack, onDismiss, endAction, menu) },
+        startAction = {
+            Header(
+                title,
+                head,
+                cover,
+                onBack,
+                onDismiss,
+                endAction,
+                menu?.let { { it(sheet.menuRoom()) } },
+            )
+        },
     ) { padding ->
-        Footed(bottomAction, sheet.scroll.canScrollForward) { viewport, room ->
-            sheet.padding = padding
-            sheet.room = room
-            sheet.body(viewport)
+        Box(Modifier.beneath(cover)) {
+            Footed(bottomAction, sheet.scroll.canScrollForward) { viewport, room ->
+                sheet.padding = padding
+                sheet.room = room
+                sheet.body(viewport.onSizeChanged { sheet.tall = it.height })
+            }
         }
     }
 }
@@ -141,8 +160,19 @@ class SheetBody internal constructor() {
     internal var padding: PaddingValues = PaddingValues()
     internal var room: Dp = 0.dp
     internal var scroll by mutableStateOf<ScrollableState>(ScrollState(0))
+    internal var tall by mutableIntStateOf(0)
     private var height by mutableIntStateOf(0)
     private var limit = Int.MAX_VALUE
+
+    // The sheet clips its menus, and miuix flips one upward out of it unless it fits below the
+    // header button it covers, so leave a little slack for rounding.
+    @Composable
+    internal fun menuRoom(): Dp {
+        val bars = WindowInsets.navigationBars.exclude(WindowInsets.ime).asPaddingValues()
+        val below = with(LocalDensity.current) { tall.toDp() } - padding.calculateTopPadding()
+        return (below + GlassBottomSheetDefaults.ButtonSize - bars.calculateBottomPadding() - 2.dp)
+            .coerceAtLeast(0.dp)
+    }
 
     @Composable
     fun Page(
@@ -306,6 +336,7 @@ private val Push =
 private fun Header(
     title: @Composable () -> Unit,
     head: FocusRequester,
+    cover: Cover,
     onBack: (() -> Unit)?,
     onClose: () -> Unit,
     endAction: (@Composable () -> Unit)?,
@@ -313,32 +344,39 @@ private fun Header(
 ) {
     val colors = MiuixTheme.colorScheme
     val beside = 12.dp + GlassBottomSheetDefaults.ButtonSize + 8.dp
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        GlassIconButton(
-            onClick = onBack ?: onClose,
-            modifier =
-                Modifier.align(Alignment.CenterStart).padding(start = 12.dp).focusRequester(head),
-        ) {
-            Crossfade(onBack != null) { back ->
-                Icon(
-                    if (back) Solar.AltArrowLeftLinear else Solar.CloseLinear,
-                    stringResource(if (back) R.string.back else R.string.close),
-                    Modifier.size(24.dp),
-                    tint = colors.onSurface,
-                )
-            }
-        }
-        Box(Modifier.padding(horizontal = beside)) { title() }
-        if (endAction != null)
-            Box(
-                Modifier.fillMaxWidth().padding(start = beside, end = 12.dp),
-                contentAlignment = Alignment.CenterEnd,
+    Box {
+        Box(Modifier.fillMaxWidth().beneath(cover), contentAlignment = Alignment.Center) {
+            GlassIconButton(
+                onClick = onBack ?: onClose,
+                modifier =
+                    Modifier.align(Alignment.CenterStart)
+                        .padding(start = 12.dp)
+                        .focusRequester(head),
             ) {
-                endAction()
+                Crossfade(onBack != null) { back ->
+                    Icon(
+                        if (back) Solar.AltArrowLeftLinear else Solar.CloseLinear,
+                        stringResource(if (back) R.string.back else R.string.close),
+                        Modifier.size(24.dp),
+                        tint = colors.onSurface,
+                    )
+                }
             }
+            Box(Modifier.padding(horizontal = beside)) { title() }
+            if (endAction != null)
+                Box(
+                    Modifier.fillMaxWidth().padding(start = beside, end = 12.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    endAction()
+                }
+        }
         // miuix draws the header over the body, so menus opened from it hang from here to stay on
         // top.
-        if (menu != null) Box(Modifier.align(Alignment.TopStart).spanWindow(), content = menu)
+        if (menu != null)
+            CompositionLocalProvider(LocalCover provides cover) {
+                Box(Modifier.align(Alignment.TopStart).spanWindow(), content = menu)
+            }
     }
 }
 

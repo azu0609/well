@@ -9,6 +9,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import computer.bake.well.R
 import computer.bake.well.design.Solar
@@ -21,9 +24,11 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 fun DictationPage(models: DictationModels, onBack: () -> Unit, onBrowse: () -> Unit) {
     val model = models.selected
     var choosing by remember { mutableStateOf(false) }
+    val chooser = remember { FocusRequester() }
     var removal by remember { mutableStateOf<VoiceModel?>(null) }
     var inUse by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
+    var remover by remember { mutableStateOf<FocusRequester?>(null) }
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             uri?.let(models::importFile)
@@ -40,6 +45,7 @@ fun DictationPage(models: DictationModels, onBack: () -> Unit, onBrowse: () -> U
         Section {
             ArrowPreference(
                 title = stringResource(R.string.language),
+                modifier = Modifier.focusRequester(chooser),
                 summary = Language(models.language, stringResource(R.string.automatic)).name,
                 enabled = model == null || model.languages.size > 1,
                 onClick = { choosing = true },
@@ -59,8 +65,9 @@ fun DictationPage(models: DictationModels, onBack: () -> Unit, onBrowse: () -> U
                         first = false,
                         last = installed == models.installed.last() && models.transfers.isEmpty(),
                         onClick = { models.select(installed) },
-                        onRemove = {
+                        onRemove = { opener ->
                             removal = installed
+                            remover = opener
                             inUse = installed == model
                             removing = true
                         },
@@ -85,10 +92,11 @@ fun DictationPage(models: DictationModels, onBack: () -> Unit, onBrowse: () -> U
             ArrowPreference(title = stringResource(R.string.browse_all_models), onClick = onBrowse)
         }
     }
-    LanguageSheet(choosing, models) { choosing = false }
+    LanguageSheet(choosing, chooser, models) { choosing = false }
     removal?.let { removed ->
         ConfirmDialog(
             removing,
+            remover,
             stringResource(R.string.remove_named, removed.name),
             stringResource(R.string.remove),
             onDismiss = { removing = false },

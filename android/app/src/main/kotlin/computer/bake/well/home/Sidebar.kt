@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -111,9 +113,16 @@ fun Sidebar(
     var bar by remember { mutableIntStateOf(0) }
     var picked by remember { mutableStateOf<Pair<Host, Summary>?>(null) }
     var picking by remember { mutableStateOf(false) }
+    var pickedBottom by remember { mutableFloatStateOf(0f) }
+    val half = LocalWindowInfo.current.containerSize.height / 2
+    val covered =
+        if (picking) (pickedBottom + with(density) { 12.dp.toPx() } - half).coerceAtLeast(0f)
+        else 0f
+    val lift by animateFloatAsState(covered)
     var removal by remember { mutableStateOf<Pair<Host, Summary>?>(null) }
     var removing by remember { mutableStateOf(false) }
     var nested by remember { mutableStateOf(false) }
+    var opener by remember { mutableStateOf<FocusRequester?>(null) }
     val position = pager::position
     val raised = {
         val from = position().toInt()
@@ -129,6 +138,7 @@ fun Sidebar(
             Modifier.fillMaxSize()
                 .layerBackdrop(backdrop)
                 .background(MiuixTheme.colorScheme.surface)
+                .offset { IntOffset(0, -lift.roundToInt()) }
         ) {
             // Declared before the lists so Tab reaches it first; zIndex keeps it drawn on top.
             Carousel(
@@ -236,7 +246,8 @@ fun Sidebar(
                                                     last = i == section.lines.lastIndex,
                                                 )
                                             val show = { onOpen(host, session.path) }
-                                            val delete = {
+                                            val delete = { row: FocusRequester ->
+                                                opener = row
                                                 val nest = nestOf(session.path)
                                                 removal = host to session
                                                 nested =
@@ -262,8 +273,10 @@ fun Sidebar(
                                                     current = current,
                                                     shape = shape,
                                                     onClick = show,
-                                                    onChangeIcon = {
+                                                    onChangeIcon = { row, bottom ->
+                                                        opener = row
                                                         picked = host to session
+                                                        pickedBottom = bottom
                                                         picking = true
                                                     },
                                                     onDelete = delete,
@@ -281,7 +294,7 @@ fun Sidebar(
         val shade = remember(surface) { GlassTopAppBarDefaults.bandBrush(surface) }
         val band by
             animateFloatAsState(
-                if (list.canScrollBackward) 1f else 0f,
+                if (list.canScrollBackward || covered > 0f) 1f else 0f,
                 tween(100, easing = LinearEasing),
             )
         Box(
@@ -317,11 +330,11 @@ fun Sidebar(
         }
     }
     picked?.let { (host, session) ->
-        val half = with(density) { (LocalWindowInfo.current.containerSize.height / 2).toDp() }
         IconSheet(
             picking,
+            opener,
             picture(host.sessions?.find { it.path == session.path } ?: session),
-            height = half,
+            height = with(density) { half.toDp() },
             onPick = { well.launch { host.depict(directoryOf(session.path), it) } },
         ) {
             picking = false
@@ -330,6 +343,7 @@ fun Sidebar(
     removal?.let { (host, session) ->
         ConfirmDialog(
             removing,
+            opener,
             stringResource(R.string.delete_named, stem(session.path)),
             stringResource(R.string.delete),
             onDismiss = { removing = false },

@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
@@ -108,10 +109,11 @@ internal fun SettingsLayout(
 internal fun BarButton(
     icon: ImageVector,
     label: String,
+    modifier: Modifier = Modifier,
     tint: Color = MiuixTheme.colorScheme.onSurface,
     onClick: () -> Unit,
 ) {
-    GlassIconButton(onClick = onClick) {
+    GlassIconButton(onClick = onClick, modifier = modifier) {
         Icon(icon, label, Modifier.size(24.dp), tint = tint)
     }
 }
@@ -134,7 +136,7 @@ internal fun RemovableRow(
     first: Boolean,
     last: Boolean,
     onClick: () -> Unit,
-    onRemove: () -> Unit,
+    onRemove: (opener: FocusRequester) -> Unit,
     row: @Composable (Modifier) -> Unit,
 ) {
     val menu = rememberContextMenuState()
@@ -152,7 +154,7 @@ internal fun RemovableRow(
     )
     ContextMenu(
         menu,
-        listOf(DropdownItem(remove, onClick = onRemove)),
+        listOf(DropdownItem(remove, onClick = { onRemove(menu.opener) })),
         plate =
             Modifier.squircleSurface(CardDefaults.defaultColors().color, top, top, bottom, bottom),
     )

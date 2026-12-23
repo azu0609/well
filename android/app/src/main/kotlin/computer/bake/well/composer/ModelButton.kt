@@ -45,6 +45,8 @@ internal fun ModelButton(destination: Destination) {
                 }
             )
         },
+        innerTitle = stringResource(R.string.model),
+        outerTitle = stringResource(R.string.effort),
         enabled = enabled,
     ) {
         Icon(

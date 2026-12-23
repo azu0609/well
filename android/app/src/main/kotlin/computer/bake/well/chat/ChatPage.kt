@@ -92,6 +92,7 @@ fun ChatPage(
     val plunge = with(LocalDensity.current) { 4000.dp.toPx() }
     var sheet by remember(chat ?: draft) { mutableStateOf<String?>(null) }
     val opener = remember { FocusRequester() }
+    val hostsOpener = remember { FocusRequester() }
     val onTop by remember(feed) { derivedStateOf { feed.list.canScrollBackward } }
     val behind by remember(feed) { derivedStateOf { feed.list.canScrollForward } }
     val colors = MiuixTheme.colorScheme
@@ -232,7 +233,7 @@ fun ChatPage(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(colors.surface)) {
-            if (pages.isEmpty()) Hostless { adding = true }
+            if (pages.isEmpty()) Hostless(hostsOpener) { adding = true }
             for (page in pages) {
                 key(page) {
                     Box(
@@ -258,6 +259,7 @@ fun ChatPage(
                                     well,
                                     page,
                                     opener,
+                                    hostsOpener,
                                     onPick = { sheet = "directory" },
                                     onAddHost = { adding = true },
                                 )
@@ -267,7 +269,7 @@ fun ChatPage(
             }
         }
     }
-    AddHostDialog(adding, well) { adding = false }
+    AddHostDialog(adding, hostsOpener, well) { adding = false }
     if (chat != null) {
         InfoSheet(
             sheet == "info",

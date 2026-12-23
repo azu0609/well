@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import computer.bake.well.R
@@ -26,11 +28,19 @@ fun HostsPage(well: Well, onBack: () -> Unit, onHost: (Host) -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var removal by remember { mutableStateOf<Host?>(null) }
     var removing by remember { mutableStateOf(false) }
+    var remover by remember { mutableStateOf<FocusRequester?>(null) }
+    val adder = remember { FocusRequester() }
     SettingsLayout(
         stringResource(R.string.hosts),
         onBack,
         actions = {
-            BarButton(Solar.AddLinear, stringResource(R.string.add_host)) { adding = true }
+            BarButton(
+                Solar.AddLinear,
+                stringResource(R.string.add_host),
+                Modifier.focusRequester(adder),
+            ) {
+                adding = true
+            }
         },
     ) {
         if (well.hosts.isEmpty())
@@ -49,8 +59,9 @@ fun HostsPage(well: Well, onBack: () -> Unit, onHost: (Host) -> Unit) {
                             first = host == well.hosts.first(),
                             last = host == well.hosts.last(),
                             onClick = { onHost(host) },
-                            onRemove = {
+                            onRemove = { opener ->
                                 removal = host
+                                remover = opener
                                 removing = true
                             },
                         ) { modifier ->
@@ -77,8 +88,10 @@ fun HostsPage(well: Well, onBack: () -> Unit, onHost: (Host) -> Unit) {
                 }
             }
     }
-    AddHostDialog(adding, well) { adding = false }
+    AddHostDialog(adding, adder, well) { adding = false }
     removal?.let { host ->
-        RemoveHostDialog(removing, host, onDismiss = { removing = false }) { well.remove(host) }
+        RemoveHostDialog(removing, remover, host, onDismiss = { removing = false }) {
+            well.remove(host)
+        }
     }
 }

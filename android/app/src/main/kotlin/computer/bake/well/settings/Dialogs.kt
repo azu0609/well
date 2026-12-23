@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import computer.bake.well.R
 import computer.bake.well.design.Mono
 import computer.bake.well.design.StageBackdrop
+import computer.bake.well.design.modal
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
@@ -31,6 +32,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 internal fun TextDialog(
     show: Boolean,
+    opener: FocusRequester?,
     title: String,
     label: String,
     onDismiss: () -> Unit,
@@ -51,15 +53,8 @@ internal fun TextDialog(
             onDismiss()
         }
     }
-    GlassDialog(
-        onDismissRequest = onDismiss,
-        show = show,
-        backdrop = StageBackdrop,
-        title = title,
-        summary = summary,
-    ) {
-        val focus = remember { FocusRequester() }
-        LaunchedEffect(focus) { focus.requestFocus() }
+    val focus = remember { FocusRequester() }
+    Dialog(show, opener, title, summary, onDismiss, first = focus) {
         GlassTextField(
             field,
             Modifier.fillMaxWidth().padding(bottom = 16.dp).focusRequester(focus),
@@ -84,19 +79,14 @@ internal fun TextDialog(
 @Composable
 internal fun ConfirmDialog(
     show: Boolean,
+    opener: FocusRequester?,
     title: String,
     confirm: String,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
     summary: String? = null,
 ) {
-    GlassDialog(
-        onDismissRequest = onDismiss,
-        show = show,
-        backdrop = StageBackdrop,
-        title = title,
-        summary = summary,
-    ) {
+    Dialog(show, opener, title, summary, onDismiss) {
         DialogButtons(
             confirm,
             onDismiss,
@@ -107,6 +97,27 @@ internal fun ConfirmDialog(
             role = GlassDialogButtonRole.Destructive,
         )
     }
+}
+
+@Composable
+private fun Dialog(
+    show: Boolean,
+    opener: FocusRequester?,
+    title: String,
+    summary: String?,
+    onDismiss: () -> Unit,
+    first: FocusRequester? = null,
+    content: @Composable () -> Unit,
+) {
+    GlassDialog(
+        onDismissRequest = onDismiss,
+        show = show,
+        modifier = Modifier.modal(show, opener, first = first, onDismiss = onDismiss),
+        backdrop = StageBackdrop,
+        title = title,
+        summary = summary,
+        content = content,
+    )
 }
 
 @Composable

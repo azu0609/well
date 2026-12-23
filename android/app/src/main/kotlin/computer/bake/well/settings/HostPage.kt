@@ -16,6 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -50,6 +52,10 @@ fun HostPage(well: Well, host: Host, onBack: () -> Unit) {
     var renaming by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
+    val picker = remember { FocusRequester() }
+    val renamer = remember { FocusRequester() }
+    val mover = remember { FocusRequester() }
+    val remover = remember { FocusRequester() }
     val colors = MiuixTheme.colorScheme
     SettingsLayout(
         "",
@@ -58,6 +64,7 @@ fun HostPage(well: Well, host: Host, onBack: () -> Unit) {
             BarButton(
                 Solar.TrashBinTrashBoldDuotone,
                 stringResource(R.string.remove_host),
+                Modifier.focusRequester(remover),
                 colors.error,
             ) {
                 removing = true
@@ -70,10 +77,15 @@ fun HostPage(well: Well, host: Host, onBack: () -> Unit) {
             },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            PictogramBadge(host.icon, onClick = if (host.online) ({ picking = true }) else null)
+            PictogramBadge(
+                host.icon,
+                Modifier.focusRequester(picker),
+                onClick = if (host.online) ({ picking = true }) else null,
+            )
             Row(
                 Modifier.padding(top = 12.dp)
                     .clip(RoundedCornerShape(12.dp))
+                    .focusRequester(renamer)
                     .clickable(enabled = host.online) { renaming = true }
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -103,6 +115,7 @@ fun HostPage(well: Well, host: Host, onBack: () -> Unit) {
         Section() {
             ArrowPreference(
                 title = stringResource(R.string.address),
+                modifier = Modifier.focusRequester(mover),
                 endActions = {
                     Text(
                         host.address,
@@ -130,6 +143,7 @@ fun HostPage(well: Well, host: Host, onBack: () -> Unit) {
     val below = with(LocalDensity.current) { (window - head).coerceAtLeast(window / 2).toDp() }
     IconSheet(
         picking,
+        picker,
         host.icon ?: Pictogram(HostIcon),
         height = below - 48.dp,
         onPick = { well.launch { host.depict(it) } },
@@ -138,6 +152,7 @@ fun HostPage(well: Well, host: Host, onBack: () -> Unit) {
     }
     TextDialog(
         renaming,
+        renamer,
         stringResource(R.string.name),
         host.hostname,
         onDismiss = { renaming = false },
@@ -147,6 +162,7 @@ fun HostPage(well: Well, host: Host, onBack: () -> Unit) {
     )
     TextDialog(
         moving,
+        mover,
         stringResource(R.string.address),
         stringResource(R.string.address),
         onDismiss = { moving = false },
@@ -154,7 +170,7 @@ fun HostPage(well: Well, host: Host, onBack: () -> Unit) {
         initial = host.address,
         address = true,
     )
-    RemoveHostDialog(removing, host, onDismiss = { removing = false }) {
+    RemoveHostDialog(removing, remover, host, onDismiss = { removing = false }) {
         onBack()
         well.remove(host)
     }
@@ -163,12 +179,14 @@ fun HostPage(well: Well, host: Host, onBack: () -> Unit) {
 @Composable
 internal fun RemoveHostDialog(
     show: Boolean,
+    opener: FocusRequester?,
     host: Host,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
     ConfirmDialog(
         show,
+        opener,
         stringResource(R.string.remove_named, host.name),
         stringResource(R.string.remove),
         onDismiss,

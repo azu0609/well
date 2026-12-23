@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -56,7 +57,12 @@ internal class Language(val code: String, automatic: String) {
 }
 
 @Composable
-internal fun LanguageSheet(show: Boolean, models: DictationModels, onDismiss: () -> Unit) {
+internal fun LanguageSheet(
+    show: Boolean,
+    opener: FocusRequester,
+    models: DictationModels,
+    onDismiss: () -> Unit,
+) {
     val model = models.selected
     val automatic = stringResource(R.string.automatic)
     val languages =
@@ -75,7 +81,7 @@ internal fun LanguageSheet(show: Boolean, models: DictationModels, onDismiss: ()
     Sheet(
         show,
         title = { SheetTitle(stringResource(R.string.language)) },
-        opener = null,
+        opener = opener,
         onDismiss = onDismiss,
         onBack = null,
         bottomAction = { SearchField(search, stringResource(R.string.search_languages), backdrop) },

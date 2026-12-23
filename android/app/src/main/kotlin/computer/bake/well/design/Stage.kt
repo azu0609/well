@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -53,6 +55,27 @@ private class Stage(val backdrop: LayerBackdrop) {
         get() = veils.values.maxOfOrNull { it() }?.coerceIn(0f, 1f) ?: 0f
 }
 
+// TODO: use Modifier.enableUserInteraction here once Compose ships it (absent in 1.13.0). It also
+// blocks focus, so `modal` could likely drop its focus trap, and Shift+Tab would wrap.
+// Counts the modals over some content, to hide it from accessibility services beneath them.
+internal class Cover {
+    var modals by mutableIntStateOf(0)
+}
+
+internal val LocalCover = staticCompositionLocalOf<Cover?> { null }
+
+internal fun Modifier.beneath(cover: Cover) =
+    then(if (cover.modals > 0) Modifier.clearAndSetSemantics {} else Modifier)
+
+@Composable
+internal fun CoverBeneath() {
+    val cover = LocalCover.current ?: return
+    DisposableEffect(cover) {
+        cover.modals++
+        onDispose { cover.modals-- }
+    }
+}
+
 private val Blur = 24.dp
 private const val Wash = 0.5f
 
@@ -66,11 +89,12 @@ internal val StageBackdrop: Backdrop?
 fun Stage(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val backdrop = rememberLayerBackdrop()
     val stage = remember(backdrop) { Stage(backdrop) }
+    val cover = remember { Cover() }
     val surface = MiuixTheme.colorScheme.surface
-    CompositionLocalProvider(LocalStage provides stage) {
+    CompositionLocalProvider(LocalStage provides stage, LocalCover provides cover) {
         Box(modifier) {
             Box(
-                Modifier.veiled(surface) { stage.veil }.layerBackdrop(backdrop),
+                Modifier.veiled(surface) { stage.veil }.layerBackdrop(backdrop).beneath(cover),
                 propagateMinConstraints = true,
                 content = { content() },
             )
@@ -95,29 +119,35 @@ fun Menu(veil: () -> Float = { 0f }, menu: @Composable BoxScope.(backdrop: Backd
     }
 }
 
-// miuix draws sheets in the same window, so trap keyboard focus inside while shown and give it back
-// to `opener` afterward. On touch, focus stays on the container until a key moves it in.
+// miuix draws sheets in the same window, so while shown, hide what's beneath from accessibility
+// services and trap keyboard focus inside, giving it back to `opener` afterward. On touch, focus
+// stays on the container, or `first` if given, until a key moves it in.
 @Composable
 fun Modifier.modal(
     shown: Boolean,
     opener: FocusRequester?,
+    first: FocusRequester? = null,
     last: FocusRequester? = null,
     onDismiss: () -> Unit,
 ): Modifier {
     val self = remember { FocusRequester() }
+    val home = first ?: self
     val focus = LocalFocusManager.current
     val input = LocalInputModeManager.current
     val scope = rememberCoroutineScope()
     var held by remember { mutableStateOf(false) }
     var handing by remember { mutableStateOf(false) }
     var back by remember { mutableStateOf(false) }
+    var fresh by remember { mutableStateOf(false) }
     val holding = { held && input.inputMode == InputMode.Keyboard }
+    if (shown) CoverBeneath()
     LaunchedEffect(shown) {
         if (shown) {
             held = true
+            fresh = false
             // The focus target may not exist until a frame after shown.
             repeat(10) {
-                if (self.requestFocus(FocusDirection.Enter)) return@LaunchedEffect
+                if (home.requestFocus(FocusDirection.Enter)) return@LaunchedEffect
                 withFrameNanos {}
             }
             held = false
@@ -138,7 +168,7 @@ fun Modifier.modal(
                         handing = false
                         back = false
                     }
-                !it.hasFocus -> scope.launch { self.requestFocus(FocusDirection.Enter) }
+                !it.hasFocus -> scope.launch { home.requestFocus(FocusDirection.Enter) }
             }
         }
         .focusProperties {
@@ -149,9 +179,14 @@ fun Modifier.modal(
                 }
             }
         }
+        // The key that opened this may still be held, and its repeats would press whatever has
+        // focus.
         .onPreviewKeyEvent {
-            if (it.key == Key.Tab && it.type == KeyEventType.KeyDown) back = it.isShiftPressed
-            false
+            if (it.type == KeyEventType.KeyDown) {
+                if (it.nativeKeyEvent.repeatCount == 0) fresh = true
+                if (it.key == Key.Tab) back = it.isShiftPressed
+            }
+            !fresh
         }
         // Compose consumes Escape as clear-focus, so handle it here before it becomes Back.
         .onKeyEvent {

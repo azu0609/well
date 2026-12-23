@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -52,6 +52,7 @@ import top.yukonga.miuix.kmp.glass.GlassBottomSheetDefaults
 import top.yukonga.miuix.kmp.glass.GlassCardDefaults
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
@@ -61,6 +62,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 fun IconSheet(
     show: Boolean,
+    opener: FocusRequester?,
     icon: Pictogram,
     height: Dp,
     onPick: (Pictogram) -> Unit,
@@ -69,12 +71,12 @@ fun IconSheet(
     val search = rememberTextFieldState()
     var tinting by remember { mutableStateOf(false) }
     val tints = rememberGlassPopupAnchor()
-    val opener = remember { FocusRequester() }
+    val tinter = remember { FocusRequester() }
     val color = icon.color
     Sheet(
         show,
         title = { SheetTitle(stringResource(R.string.icon)) },
-        opener = null,
+        opener,
         onDismiss = onDismiss,
         onBack = null,
         bottomAction = { SearchField(search, stringResource(R.string.search_icons), backdrop) },
@@ -87,19 +89,20 @@ fun IconSheet(
                             tints,
                             cornerRadius = GlassBottomSheetDefaults.ButtonSize / 2,
                         )
-                        .focusRequester(opener),
+                        .focusRequester(tinter),
             ) {
                 Palette(color, Modifier.glassPopupAnchorContent(tints))
             }
         },
-        menu = {
+        menu = { room ->
             GlassTransformPopup(
                 show = tinting,
                 onDismissRequest = { tinting = false },
-                modifier = Modifier.modal(tinting, opener) { tinting = false },
+                modifier = Modifier.modal(tinting, tinter) { tinting = false },
                 anchor = tints,
                 backdrop = null,
                 anchorContent = { Palette(color) },
+                sizing = GlassPopupSizing(maxHeight = room),
             ) {
                 Tints(icon.tint) {
                     tinting = false
@@ -117,7 +120,7 @@ fun IconSheet(
                     .filter { entry -> words.all { it in entry.words } }
                     .groupBy { it.category }
             }
-        GridPage(GridCells.Adaptive(56.dp), viewport.heightIn(max = height)) {
+        GridPage(GridCells.Adaptive(56.dp), viewport.height(height)) {
             matches.forEach { (category, entries) ->
                 line("category $category") {
                     SmallTitle(category, insideMargin = PaddingValues(start = 16.dp, top = 8.dp))

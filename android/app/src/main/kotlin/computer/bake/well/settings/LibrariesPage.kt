@@ -13,6 +13,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -44,6 +46,7 @@ fun LibrariesPage(onBack: () -> Unit) {
     val list = rememberLazyListState()
     var picked by remember { mutableStateOf<Library?>(null) }
     var viewing by remember { mutableStateOf(false) }
+    var opener by remember { mutableStateOf<FocusRequester?>(null) }
     SettingsScaffold(
         stringResource(R.string.open_source_libraries),
         onBack,
@@ -55,25 +58,33 @@ fun LibrariesPage(onBack: () -> Unit) {
             padding + PaddingValues(12.dp),
         ) {
             cardItems(libraries, key = { it.uniqueId }) { library ->
+                val row = remember { FocusRequester() }
                 ArrowPreference(
                     title = library.name,
+                    modifier = Modifier.focusRequester(row),
                     summary =
                         (listOfNotNull(library.artifactVersion) + library.licenses.map { it.name })
                             .joinToString(" · "),
                     onClick = {
                         picked = library
+                        opener = row
                         viewing = true
                     },
                 )
             }
         }
     }
-    LibrarySheet(viewing, picked) { viewing = false }
+    LibrarySheet(viewing, opener, picked) { viewing = false }
 }
 
 @Composable
-private fun LibrarySheet(show: Boolean, library: Library?, onDismiss: () -> Unit) {
-    Sheet(show, library?.name.orEmpty(), null, onDismiss) {
+private fun LibrarySheet(
+    show: Boolean,
+    opener: FocusRequester?,
+    library: Library?,
+    onDismiss: () -> Unit,
+) {
+    Sheet(show, library?.name.orEmpty(), opener, onDismiss) {
         if (library == null) return@Sheet
         library.website?.let { website ->
             GlassCard { LinkRow(stringResource(R.string.website), website, website) }

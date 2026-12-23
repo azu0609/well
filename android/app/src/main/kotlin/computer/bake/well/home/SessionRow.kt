@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
@@ -32,6 +33,7 @@ import computer.bake.well.R
 import computer.bake.well.chat.Avatar
 import computer.bake.well.chat.hue
 import computer.bake.well.design.ContextMenu
+import computer.bake.well.design.ContextMenuState
 import computer.bake.well.design.PictogramBadge
 import computer.bake.well.design.PictogramIcon
 import computer.bake.well.design.Solar
@@ -78,16 +80,24 @@ internal fun SessionRow(
     current: Boolean,
     shape: Shape,
     onClick: () -> Unit,
-    onChangeIcon: () -> Unit,
-    onDelete: () -> Unit,
+    onChangeIcon: (opener: FocusRequester, bottom: Float) -> Unit,
+    onDelete: (opener: FocusRequester) -> Unit,
 ) {
     val gray = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val dir = directoryOf(session.path)
     val icon = picture(session)
+    val menu = rememberContextMenuState()
     MenuRow(
+        menu,
         listOf(
-            DropdownItem(stringResource(R.string.change_icon), onClick = onChangeIcon),
-            DropdownItem(stringResource(R.string.delete_session), onClick = onDelete),
+            DropdownItem(
+                stringResource(R.string.change_icon),
+                onClick = { onChangeIcon(menu.opener, menu.bounds.bottom) },
+            ),
+            DropdownItem(
+                stringResource(R.string.delete_session),
+                onClick = { onDelete(menu.opener) },
+            ),
         ),
         current,
         shape,
@@ -156,10 +166,17 @@ internal fun SubagentRow(
     current: Boolean,
     shape: Shape,
     onClick: () -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (opener: FocusRequester) -> Unit,
 ) {
+    val menu = rememberContextMenuState()
     MenuRow(
-        listOf(DropdownItem(stringResource(R.string.delete_session), onClick = onDelete)),
+        menu,
+        listOf(
+            DropdownItem(
+                stringResource(R.string.delete_session),
+                onClick = { onDelete(menu.opener) },
+            )
+        ),
         current,
         shape,
         onClick,
@@ -189,6 +206,7 @@ internal fun SubagentRow(
 
 @Composable
 private fun MenuRow(
+    menu: ContextMenuState,
     items: List<DropdownItem>,
     current: Boolean,
     shape: Shape,
@@ -197,7 +215,6 @@ private fun MenuRow(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val menu = rememberContextMenuState()
     BasicComponent(
         modifier =
             modifier

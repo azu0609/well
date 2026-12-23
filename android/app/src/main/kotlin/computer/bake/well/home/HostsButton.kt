@@ -141,5 +141,5 @@ internal fun HostsButton(
             collapseOnSelection = false,
         )
     }
-    AddHostDialog(adding, well) { adding = false }
+    AddHostDialog(adding, opener, well) { adding = false }
 }

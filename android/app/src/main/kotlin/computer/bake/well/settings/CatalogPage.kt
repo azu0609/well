@@ -21,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -53,9 +55,11 @@ fun CatalogPage(models: DictationModels, onBack: () -> Unit) {
     val list = rememberLazyListState()
     var picked by remember { mutableStateOf(emptyList<Download>()) }
     var viewing by remember { mutableStateOf(false) }
+    var opener by remember { mutableStateOf<FocusRequester?>(null) }
     val row: @Composable (List<Download>) -> Unit = { files ->
-        ModelRow(models, files) {
+        ModelRow(models, files) { row ->
             picked = files
+            opener = row
             viewing = true
         }
     }
@@ -125,7 +129,7 @@ fun CatalogPage(models: DictationModels, onBack: () -> Unit) {
             }
         }
     }
-    ModelSheet(viewing, picked, models) { viewing = false }
+    ModelSheet(viewing, opener, picked, models) { viewing = false }
 }
 
 private fun LazyListScope.section(
@@ -141,30 +145,37 @@ private fun LazyListScope.section(
 }
 
 @Composable
-private fun ModelRow(models: DictationModels, files: List<Download>, onClick: () -> Unit) {
+private fun ModelRow(
+    models: DictationModels,
+    files: List<Download>,
+    onClick: (opener: FocusRequester) -> Unit,
+) {
     val item = files.first()
+    val opener = remember { FocusRequester() }
     ArrowPreference(
         title = item.name,
+        modifier = Modifier.focusRequester(opener),
         summary =
             stringResource(
                 R.string.starting_from,
                 details(null, item.size, item.languages, item.streaming),
             ),
         endActions = { Check(files.any { it.filename == models.selected?.filename }) },
-        onClick = onClick,
+        onClick = { onClick(opener) },
     )
 }
 
 @Composable
 private fun ModelSheet(
     show: Boolean,
+    opener: FocusRequester?,
     files: List<Download>,
     models: DictationModels,
     onDismiss: () -> Unit,
 ) {
     val item = files.firstOrNull()
     val colors = MiuixTheme.colorScheme
-    Sheet(show, item?.name.orEmpty(), null, onDismiss) {
+    Sheet(show, item?.name.orEmpty(), opener, onDismiss) {
         if (item == null) return@Sheet
         GlassCard {
             LinkRow(

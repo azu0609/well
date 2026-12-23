@@ -27,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -34,6 +36,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
@@ -58,6 +67,7 @@ private const val Fade = 0.2f
 
 @Stable
 class ContextMenuState internal constructor(internal val layer: GraphicsLayer) {
+    val opener = FocusRequester()
     internal val lift = Animatable(0f)
     internal var placed: LayoutCoordinates? = null
 
@@ -131,11 +141,21 @@ fun Modifier.contextMenuTrigger(state: ContextMenuState, enabled: Boolean = true
             state.placed = it
             if (state.lifted) state.track(it)
         }
-        .then(if (enabled) Modifier.onSecondaryPress(state::openAtPointer) else Modifier)
+        .focusRequester(state.opener)
+        .then(
+            if (enabled)
+                Modifier.onSecondaryPress(state::openAtPointer).onKeyEvent {
+                    it.opensMenu.also { opens -> if (opens) state.open() }
+                }
+            else Modifier
+        )
         .drawWithContent {
             if (state.lifted) state.layer.record { this@drawWithContent.drawContent() }
             if (state.solid < 1f) drawContent()
         }
+
+private val KeyEvent.opensMenu
+    get() = type == KeyEventType.KeyDown && (key == Key.Menu || key == Key.F10 && isShiftPressed)
 
 // Consumed on the way down, since clickables on Android take any mouse button for a tap.
 private fun Modifier.onSecondaryPress(onPress: (Offset) -> Unit) =
@@ -166,7 +186,7 @@ fun ContextMenu(
         GlassPopup(
             show = state.open,
             onDismissRequest = state::close,
-            modifier = Modifier.modal(state.open, null, onDismiss = state::close),
+            modifier = Modifier.modal(state.open, state.opener, onDismiss = state::close),
             anchorBounds = anchor(state, items.size),
             backdrop = backdrop,
             horizontalAlignment = if (state.atPointer) Alignment.Start else alignment,

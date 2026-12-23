@@ -29,6 +29,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -76,10 +78,25 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CollectionInfo
+import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.ScrollAxisRange
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.collectionItemInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.getScrollViewportLength
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.scrollBy
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.semantics.verticalScrollAxisRange
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,6 +105,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.center
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.util.lerp
 import kotlin.math.PI
@@ -100,7 +118,6 @@ import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
@@ -134,6 +151,7 @@ private val FadeBlur = 6.dp
 
 private val InnerSlotAngle = degrees(RowArcHeight / InnerRadius)
 private val OuterSlotAngle = degrees(RowArcHeight / OuterRadius)
+private val InnerSlots = SweepAngle / InnerSlotAngle
 
 private data class Hit(val outer: Boolean, val index: Int)
 
@@ -165,7 +183,7 @@ private class ArcMenuState(private val density: Density) {
         get() = hubInWindow - overlayBounds.topLeft
 
     val maxScroll
-        get() = max(0f, inner.size - SweepAngle / InnerSlotAngle)
+        get() = max(0f, inner.size - InnerSlots)
 
     val outerMaxAngle: Float
         get() {
@@ -226,13 +244,19 @@ private class ArcMenuState(private val density: Density) {
         latchedInner = null
         keyed = null
         flingVelocity = 0f
-        scroll = (selected + 0.5f - SweepAngle / InnerSlotAngle / 2f).coerceIn(0f, maxScroll)
+        scroll = (selected + 0.5f - InnerSlots / 2f).coerceIn(0f, maxScroll)
     }
 
     fun pick(hit: Hit, stay: Boolean) {
         val latched = latchedInner
         if (hit.outer && latched != null) onPick(latched, hit.index) else onPick(hit.index, null)
         if (hit.outer || !stay) close()
+    }
+
+    fun activate(hit: Hit) {
+        aim(hit)
+        pick(hit, stay = true)
+        if (!hit.outer) aimOuter()
     }
 
     fun key(key: Key): Boolean {
@@ -249,8 +273,7 @@ private class ArcMenuState(private val density: Density) {
                 val step = if (key == Key.DirectionDown) 1 else -1
                 aim(Hit(at.outer, at.index + step))
             }
-            Key.DirectionRight ->
-                if (!at.outer) aim(Hit(true, outer.indexOfFirst { it.selected }.coerceAtLeast(0)))
+            Key.DirectionRight -> if (!at.outer) aimOuter()
             Key.DirectionLeft -> if (at.outer) aim(Hit(false, latchedInner ?: selected))
             in Activators -> if (slice(at) != null) pick(at, stay = false)
             Key.Escape -> close()
@@ -260,13 +283,15 @@ private class ArcMenuState(private val density: Density) {
         return true
     }
 
+    private fun aimOuter() = aim(Hit(true, outer.indexOfFirst { it.selected }.coerceAtLeast(0)))
+
     private fun aim(hit: Hit) {
         if (slice(hit) == null) return
         keyed = hit
         if (hit.outer) return
         latch(hit.index)
-        val shown = SweepAngle / InnerSlotAngle
-        scroll = scroll.coerceIn(hit.index + 1 - shown, hit.index.toFloat()).coerceIn(0f, maxScroll)
+        scroll =
+            scroll.coerceIn(hit.index + 1 - InnerSlots, hit.index.toFloat()).coerceIn(0f, maxScroll)
     }
 
     fun wheel(notches: Float) {
@@ -296,7 +321,20 @@ private class ArcMenuState(private val density: Density) {
 
     fun dragBy(from: Offset, to: Offset) {
         val delta = (angleAlong(to) - angleAlong(from) + 180f).mod(360f) - 180f
-        scroll = (scroll - delta / InnerSlotAngle).coerceIn(0f, maxScroll)
+        scrollBy(-delta / InnerSlotAngle)
+    }
+
+    fun scrollBy(slots: Float): Boolean {
+        val before = scroll
+        scroll = (before + slots).coerceIn(0f, maxScroll)
+        return scroll != before
+    }
+
+    fun SemanticsPropertyReceiver.innerScroll() {
+        val slot = RowArcHeight.px
+        verticalScrollAxisRange = ScrollAxisRange({ scroll * slot }, { maxScroll * slot })
+        getScrollViewportLength { InnerSlots * slot }
+        scrollBy { _, y -> scrollBy(y / slot) }
     }
 
     fun advanceScroll(seconds: Float) {
@@ -328,6 +366,8 @@ fun ArcMenu(
     inner: List<Slice>,
     outer: List<Slice>,
     onPick: (inner: Int, outer: Int?) -> Unit,
+    innerTitle: String,
+    outerTitle: String,
     enabled: Boolean = true,
     trigger: @Composable () -> Unit,
 ) {
@@ -342,6 +382,15 @@ fun ArcMenu(
     val interaction = remember { MutableInteractionSource() }
     Box(
         Modifier.size(36.dp)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                stateDescription = (inner + outer).filter { it.selected }.joinToString { it.label }
+                if (!enabled) disabled()
+                onClick {
+                    state.open()
+                    true
+                }
+            }
             .then(
                 if (enabled)
                     Modifier.clip(CircleShape)
@@ -364,13 +413,6 @@ fun ArcMenu(
                         }
                         .onKeyEvent { it.type == KeyEventType.KeyDown && state.key(it.key) }
                         .focusable(interactionSource = interaction)
-                        .semantics(mergeDescendants = true) {
-                            role = Role.Button
-                            onClick {
-                                state.open()
-                                true
-                            }
-                        }
                 else Modifier
             ),
         Alignment.Center,
@@ -378,12 +420,21 @@ fun ArcMenu(
         trigger()
     }
     val shown = animateFloatAsState(if (state.open) 1f else 0f, spring(0.7f, 600f))
-    Menu(veil = { shown.value }) { backdrop -> ArcOverlay(state, shown.value, backdrop) }
+    Menu(veil = { shown.value }) { backdrop ->
+        ArcOverlay(state, innerTitle, outerTitle, shown.value, backdrop)
+    }
 }
 
 @Composable
-private fun BoxScope.ArcOverlay(state: ArcMenuState, shown: Float, backdrop: Backdrop?) {
+private fun BoxScope.ArcOverlay(
+    state: ArcMenuState,
+    innerTitle: String,
+    outerTitle: String,
+    shown: Float,
+    backdrop: Backdrop?,
+) {
     if (!state.open && shown == 0f) return
+    if (state.open) CoverBeneath()
     val outerOpen by animateFloatAsState(if (state.open && state.latchedInner != null) 1f else 0f)
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
@@ -451,7 +502,13 @@ private fun BoxScope.ArcOverlay(state: ArcMenuState, shown: Float, backdrop: Bac
             )
     ) {
         val hub = state.hub
+        // Compose drops accessibility nodes whose bounds a later sibling covers, as the outer
+        // band's bounds do the inner slices, so expose one band at a time.
+        val onOuter = state.keyed?.outer == true
         ArcBand(
+            title = innerTitle,
+            exposed = state.open && !onOuter,
+            onActivate = { state.activate(Hit(false, it)) },
             hub = hub,
             slices = state.inner,
             inner = InnerRadius * shown,
@@ -466,11 +523,15 @@ private fun BoxScope.ArcOverlay(state: ArcMenuState, shown: Float, backdrop: Bac
             labelWidth = OuterRadius - InnerRadius - BandPadding * 2,
             fadeStart = state.scroll > 0f,
             fadeEnd = state.scroll < state.maxScroll,
+            scrolling = { with(state) { innerScroll() } },
         )
         if (outerOpen > 0f) {
             val outerStart by animateFloatAsState(state.outerStartAngle)
             val outerEnd = outerStart + state.outer.size * OuterSlotAngle
             ArcBand(
+                title = outerTitle,
+                exposed = state.open && onOuter,
+                onActivate = { state.activate(Hit(true, it)) },
                 hub = hub,
                 slices = state.outer,
                 inner = OuterRadius,
@@ -492,6 +553,9 @@ private fun BoxScope.ArcOverlay(state: ArcMenuState, shown: Float, backdrop: Bac
 
 @Composable
 private fun ArcBand(
+    title: String,
+    exposed: Boolean,
+    onActivate: (Int) -> Unit,
     hub: Offset,
     slices: List<Slice>,
     inner: Dp,
@@ -507,6 +571,7 @@ private fun ArcBand(
     fadeStart: Boolean = false,
     fadeEnd: Boolean = false,
     centered: Boolean = false,
+    scrolling: SemanticsPropertyReceiver.() -> Unit = {},
 ) {
     val bandFrom = if (fadeStart) startAngle - slotAngle / 2f else startAngle
     val bandTo = if (fadeEnd) endAngle + slotAngle / 2f else endAngle
@@ -531,14 +596,11 @@ private fun ArcBand(
     val labelRadius = if (centered) innerPx else innerPx + padPx
     val blurPx = with(density) { FadeBlur.toPx() }
 
-    val (outline, bounds, shape) =
+    val band =
         remember(innerPx, outerPx, bandFrom, bandTo, cornerPx, spread) {
-            val path = sectorPath(Offset.Zero, innerPx, outerPx, bandFrom, bandTo, cornerPx)
-            val rect = path.getBounds().inflate(spread)
-            path.translate(-rect.topLeft)
-            Triple(path, rect, GenericShape { _, _ -> addPath(path) })
+            Sector(innerPx, outerPx, bandFrom, bandTo, cornerPx, spread)
         }
-    val center = -bounds.topLeft
+    val center = band.center
     val shadowPaint =
         remember(shadow, scale) {
             shadow?.let {
@@ -551,24 +613,17 @@ private fun ArcBand(
         }
     val blurEffect = remember(blurPx) { BlurEffect(blurPx, blurPx, TileMode.Decal) }
 
-    Spacer(
-        Modifier.layout { measurable, _ ->
-                val placeable =
-                    measurable.measure(
-                        Constraints.fixed(
-                            ceil(bounds.width).toInt().coerceAtLeast(1),
-                            ceil(bounds.height).toInt().coerceAtLeast(1),
-                        )
-                    )
-                layout(0, 0) {
-                    placeable.placeWithLayer(
-                        (hub.x + bounds.left).roundToInt(),
-                        (hub.y + bounds.top).roundToInt(),
-                    ) {
-                        this.alpha = alpha.coerceIn(0f, 1f)
-                        compositingStrategy = CompositingStrategy.Offscreen
-                    }
-                }
+    Box(
+        Modifier.place(band, hub)
+            .graphicsLayer {
+                this.alpha = alpha.coerceIn(0f, 1f)
+                compositingStrategy = CompositingStrategy.Offscreen
+            }
+            .semantics {
+                if (!exposed) return@semantics
+                paneTitle = title
+                collectionInfo = CollectionInfo(rowCount = slices.size, columnCount = 1)
+                scrolling()
             }
             .drawWithContent {
                 drawContent()
@@ -600,12 +655,12 @@ private fun ArcBand(
                 if (shadow != null && shadowPaint != null) {
                     translate(shadow.offsetX * scale, shadow.offsetY * scale) {
                         drawIntoCanvas {
-                            it.nativeCanvas.drawPath(outline.asAndroidPath(), shadowPaint)
+                            it.nativeCanvas.drawPath(band.outline.asAndroidPath(), shadowPaint)
                         }
                     }
                 }
             }
-            .clip(shape)
+            .clip(band.shape)
             .then(
                 if (backdrop == null) Modifier.background(visuals.containerColor)
                 else
@@ -679,10 +734,64 @@ private fun ArcBand(
                     }
                 }
                 visuals.stroke?.let {
-                    drawPath(outline, it.color, style = Stroke(it.width.toPx() * 2f))
+                    drawPath(band.outline, it.color, style = Stroke(it.width.toPx() * 2f))
                 }
             }
-    )
+    ) {
+        if (!exposed) return@Box
+        slices.forEachIndexed { index, slice ->
+            val from = firstSliceAngle + index * slotAngle
+            if (from + slotAngle / 2f !in startAngle..endAngle) return@forEachIndexed
+            key(index) {
+                val sector =
+                    remember(innerPx, outerPx, from, slotAngle) {
+                        Sector(innerPx, outerPx, from, from + slotAngle)
+                    }
+                Spacer(
+                    Modifier.place(sector, center).clip(sector.shape).semantics {
+                        contentDescription = slice.label
+                        selected = slice.selected
+                        traversalIndex = index.toFloat()
+                        collectionItemInfo = CollectionItemInfo(index, 1, 0, 1)
+                        onClick {
+                            onActivate(index)
+                            true
+                        }
+                    }
+                )
+            }
+        }
+    }
+}
+
+private class Sector(
+    inner: Float,
+    outer: Float,
+    from: Float,
+    to: Float,
+    corner: Float = 0f,
+    spread: Float = 0f,
+) {
+    val outline = sectorPath(Offset.Zero, inner, outer, from, to, corner)
+    private val bounds = outline.getBounds().inflate(spread)
+    val size = bounds.size
+    val center = -bounds.topLeft
+    val shape = GenericShape { _, _ -> addPath(outline) }
+
+    init {
+        outline.translate(center)
+    }
+}
+
+private fun Modifier.place(sector: Sector, center: Offset) = layout { measurable, _ ->
+    val placeable =
+        measurable.measure(
+            Constraints.fixed(
+                ceil(sector.size.width).toInt().coerceAtLeast(1),
+                ceil(sector.size.height).toInt().coerceAtLeast(1),
+            )
+        )
+    layout(0, 0) { placeable.place((center - sector.center).round()) }
 }
 
 private suspend fun AwaitPointerEventScope.trackGesture(

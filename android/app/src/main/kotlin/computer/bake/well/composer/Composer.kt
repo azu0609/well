@@ -87,10 +87,11 @@ fun Composer(
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(state, destination) { state.compose(destination) }
+    val focus = rememberRequestedFocus(state)
     Sheet(
         state.output != null,
         stringResource(R.string.command_output),
-        null,
+        focus,
         { state.output = null },
     ) {
         Text(state.output.orEmpty(), fontFamily = Mono)
@@ -117,7 +118,7 @@ fun Composer(
             shape = remember { GlassShape(Bar / 2, smoothing = 0f) },
             outSidePadding = PaddingValues(0.dp),
         ) {
-            Prompt(state, well, destination, brought, offers, stopping, onStop, submit)
+            Prompt(state, focus, well, destination, brought, offers, stopping, onStop, submit)
         }
     }
 }
@@ -138,6 +139,7 @@ private fun rememberRequestedFocus(state: ComposerState): FocusRequester {
 @Composable
 private fun Prompt(
     state: ComposerState,
+    focus: FocusRequester,
     well: Well,
     destination: Destination,
     brought: Map<String, Brought>,
@@ -146,7 +148,6 @@ private fun Prompt(
     onStop: () -> Unit,
     onSubmit: () -> Unit,
 ) {
-    val focus = rememberRequestedFocus(state)
     val focusManager = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
     val ime = WindowInsets.isImeVisible

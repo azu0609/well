@@ -151,7 +151,7 @@ fn call_block(call: &Value, status: Status) -> Block {
 }
 
 pub fn describe(set: &Value) -> String {
-    let keys = ["model", "effort", "context"].into_iter();
+    let keys = ["model", "effort", "context", "exts"].into_iter();
     let given = keys.filter_map(|key| match set.get(key)? {
         Value::Null => Some(format!("no {key}")),
         value => Some(format!("{key} {}", value.as_str().map_or_else(|| value.to_string(), Into::into))),

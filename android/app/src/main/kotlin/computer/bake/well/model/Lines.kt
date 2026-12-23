@@ -113,6 +113,7 @@ private val Knobs =
         Knob("model", R.string.model_set, R.string.model_unset),
         Knob("effort", R.string.effort_set, R.string.effort_unset),
         Knob("context", R.string.context_set, R.string.context_unset),
+        Knob("exts", R.string.exts_set, R.string.exts_unset),
     )
 
 fun describe(set: JsonObject): Phrase? =

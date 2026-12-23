@@ -107,6 +107,8 @@
     <string name="effort_unset">no effort</string>
     <string name="context_set">context %1$s</string>
     <string name="context_unset">no context</string>
+    <string name="exts_set">extensions %1$s</string>
+    <string name="exts_unset">no extensions</string>
     <string name="empty_directory">Nothing in here</string>
     <plurals name="lines">
         <item quantity="one">%1$d line</item>

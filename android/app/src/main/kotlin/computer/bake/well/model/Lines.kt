@@ -64,22 +64,14 @@ fun args(call: JsonObject): String {
     }
 }
 
-fun attached(message: JsonObject): List<Attached> {
-    val parts = message["content"].parts().drop(1)
-    return parts.mapIndexedNotNull { i, part ->
-        val text = part.string("text") ?: return@mapIndexedNotNull null
-        val next = parts.getOrNull(i + 1)
-        when {
-            text.startsWith("Image: ") ->
-                Attached.Image(text.removePrefix("Image: "), next?.string("image_url").orEmpty())
-            text.startsWith("Audio: ") -> Attached.Audio(text.removePrefix("Audio: "))
-            text.startsWith("File: ") -> {
-                val head = text.substringBefore('\n')
-                Attached.Text(
-                    head.removePrefix("File: "),
-                    text.substringAfter('\n', "").lines().size,
-                )
-            }
+fun attached(message: JsonObject, step: JsonObject): List<Attached> {
+    val images = message["content"].parts().mapNotNull { it.string("image_url") }.iterator()
+    return step["brought"].parts().mapNotNull { file ->
+        val path = file.string("path").orEmpty()
+        when (file.string("kind")) {
+            "image" -> Attached.Image(path, if (images.hasNext()) images.next() else "")
+            "audio" -> Attached.Audio(path)
+            "text" -> Attached.Text(path, file.long("lines")?.toInt() ?: 0)
             else -> null
         }
     }

@@ -6,6 +6,7 @@ mod term;
 mod text;
 mod transcript;
 mod tui;
+mod view;
 
 use std::{env, path::Path, process::ExitCode};
 use well::Session;

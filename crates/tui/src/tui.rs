@@ -5,6 +5,7 @@ use crate::{
     term::{self, Input, Key, Keyboard, Mods},
     text::{ACCENT, Color, GRAY, Line, clean, colored},
     transcript,
+    view::{Block, Kind, Status, Usage, View, describe},
 };
 use base64::{Engine, prelude::BASE64_STANDARD};
 use rustix::process::{Pid, Signal, WaitOptions, getpid, kill_process, waitpid};
@@ -21,10 +22,9 @@ use std::{
 };
 use unicode_width::UnicodeWidthStr;
 use well::{
-    Entry, Event, Follow, Queued, Result, Session, command, process,
+    Entry, Event, Follow, Live, Queued, Result, Session, Stream, command, process,
     session::{self, Settings, State},
 };
-use well_view::{Block, Kind, Live, Status, Stream, Usage, View, describe};
 
 const OFFERS: usize = 8;
 

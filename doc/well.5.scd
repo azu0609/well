@@ -106,7 +106,10 @@ and a step is one of:
 *a message*
 	The user message a runner took from the inbox. A message from another
 	session comes after a developer message telling the model so, and its
-	well.step names the sender's _path_ as "from".
+	well.step names the sender's _path_ as "from". When the message brings
+	files along, "brought" lists them in the order of their parts, each with
+	its "path" as the message wrote it, its "kind", one of "image", "audio" and
+	"text", and, for text, its number of "lines"; see *MENTIONS*.
 
 *a model reply*
 	The items of the reply. Its well.step names the model that gave it, as

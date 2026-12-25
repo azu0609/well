@@ -1,5 +1,6 @@
 use crate::{
     Result,
+    live::Stream,
     process::{self, Exit},
     runner::Server,
     session::{self, Settings},
@@ -8,7 +9,6 @@ use crate::{
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, collections::HashSet, process::Command, time::Duration};
-use well_view::Stream;
 
 pub struct Reply {
     pub items: Vec<Value>,

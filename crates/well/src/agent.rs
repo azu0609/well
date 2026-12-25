@@ -1,8 +1,9 @@
 use crate::{
     Result,
-    attach::{MEDIA, MIB, media, message},
+    attach::{Brought, MEDIA, MIB, brought, media, message},
     clock,
     inbox::{Entry, Inbox},
+    live::Stream,
     model,
     process::{self, Exit},
     runner::Server,
@@ -21,7 +22,6 @@ use std::{
     thread,
     time::Duration,
 };
-use well_view::Stream;
 
 struct Brief {
     instructions: String,
@@ -163,7 +163,11 @@ impl Run {
                     items.push(sender(&from));
                     step["from"] = from.into();
                 }
-                items.push(message(&text, &self.dir, settings.exts.as_deref()));
+                let brought = brought(&text, &self.dir, settings.exts.as_deref());
+                if !brought.is_empty() {
+                    step["brought"] = brought.iter().map(Brought::summary).collect();
+                }
+                items.push(message(&text, brought));
                 self.commit(items, step)?;
             }
             _ => {}

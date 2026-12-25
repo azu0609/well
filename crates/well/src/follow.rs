@@ -1,5 +1,6 @@
 use crate::{
     inbox::{Inbox, Queued},
+    live::Live,
     runner::{self, Note},
     session::{self, Change, Tail},
 };
@@ -15,7 +16,6 @@ use std::{
     },
     path::{Path, PathBuf},
 };
-use well_view::Live;
 
 const CHANGES: WatchFlags = WatchFlags::CREATE
     .union(WatchFlags::MOVED_TO)

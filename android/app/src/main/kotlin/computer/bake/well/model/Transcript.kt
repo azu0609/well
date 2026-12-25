@@ -91,7 +91,14 @@ class Transcript {
                     }
                     item.isUser ->
                         items +=
-                            Said(key, text(item), attached(item), done.string("from"), time, end)
+                            Said(
+                                key,
+                                text(item),
+                                attached(item, done),
+                                done.string("from"),
+                                time,
+                                end,
+                            )
                     item.kind == "message" && item.isAgent ->
                         items += Reply(key, text(item), time, end)
                     item.kind == "reasoning" -> {

@@ -31,6 +31,14 @@ pub enum Kind {
     Text { lines: usize, head: String },
 }
 
+impl Brought {
+    pub(crate) fn summary(&self) -> Value {
+        let mut summary = json!(self);
+        summary.as_object_mut().unwrap().retain(|key, _| !matches!(key.as_str(), "file" | "head"));
+        summary
+    }
+}
+
 pub fn brought(text: &str, dir: &Path, exts: Option<&str>) -> Vec<Brought> {
     let (mut found, mut views, mut room, mut seen) = (vec![], 0, 4 * MIB, HashSet::new());
     for path in mention::parse(text) {
@@ -59,9 +67,9 @@ pub fn brought(text: &str, dir: &Path, exts: Option<&str>) -> Vec<Brought> {
     found
 }
 
-pub(crate) fn message(text: &str, dir: &Path, exts: Option<&str>) -> Value {
-    let brought = brought(text, dir, exts).into_iter().flat_map(|brought| brought.parts);
-    let content: Vec<_> = [json!({"type": "input_text", "text": text})].into_iter().chain(brought).collect();
+pub(crate) fn message(text: &str, brought: Vec<Brought>) -> Value {
+    let parts = brought.into_iter().flat_map(|brought| brought.parts);
+    let content: Vec<_> = [json!({"type": "input_text", "text": text})].into_iter().chain(parts).collect();
     json!({"type": "message", "role": "user", "content": content})
 }
 

@@ -1,11 +1,11 @@
 use crate::{
     markdown,
     text::{ACCENT, Color, GRAY, Line, clean, colored, plain, wrap},
+    view::{Block, Kind, Status},
 };
 use std::time::{SystemTime, UNIX_EPOCH};
 use unicode_width::UnicodeWidthStr;
 use well::clock;
-use well_view::{Block, Kind, Status};
 
 const PREVIEW: usize = 12;
 const SPINNER: [char; 10] = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];

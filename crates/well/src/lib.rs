@@ -6,6 +6,7 @@ mod follow;
 mod icon;
 mod inbox;
 mod listing;
+mod live;
 pub mod mention;
 mod model;
 pub mod process;
@@ -19,6 +20,7 @@ pub use follow::{Event, Follow};
 pub use icon::{Icon, depict};
 pub use inbox::{Entry, Queued};
 pub use listing::{Listed, Listing};
+pub use live::{Live, Stream};
 pub use model::{Model, models};
 pub use tree::{Node, ends, tree};
 

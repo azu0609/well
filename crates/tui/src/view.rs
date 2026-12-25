@@ -1,9 +1,9 @@
-use crate::{
-    Live, Stream,
-    line::{self, State, kind},
-};
 use serde_json::Value;
 use std::mem;
+use well::{
+    Live, Stream,
+    session::{self, State, kind},
+};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Status {
@@ -54,7 +54,7 @@ impl Call {
                 (if output.is_empty() { Status::Waiting } else { Status::Running }, output)
             }
         };
-        [(Kind::Call(status), line::summary(&self.item))].into_iter().chain(output).collect()
+        [(Kind::Call(status), session::summary(&self.item))].into_iter().chain(output).collect()
     }
 
     fn streams(&self, live: &Live) -> bool {
@@ -109,12 +109,12 @@ impl View {
     fn commit(&mut self, step: &Value) -> Vec<Block> {
         let status = if step["code"] == 0 { Status::Passed } else { Status::Failed };
         let mut blocks = vec![];
-        for item in mem::take(&mut self.step).into_iter().filter(|item| !line::is_well(item)) {
-            self.owes = line::owes(&item);
+        for item in mem::take(&mut self.step).into_iter().filter(|item| !session::is_well(item)) {
+            self.owes = session::owes(&item);
             match kind(&item) {
                 "function_call" => self.calls.push(Call { item, answer: None }),
                 "function_call_output" => {
-                    let output = line::output(&item);
+                    let output = session::output(&item);
                     match self.calls.iter_mut().find(|call| call.item["call_id"] == item["call_id"]) {
                         Some(call) => call.answer = Some((status, output)),
                         None => blocks.push((Kind::Output(status), output)),
@@ -122,7 +122,7 @@ impl View {
                     let answered = self.calls.iter().take_while(|call| call.answer.is_some()).count();
                     blocks.extend(self.release(answered));
                 }
-                _ => blocks.extend(blocks_of(&item, step["from"].as_str())),
+                _ => blocks.extend(blocks_of(&item, step)),
             }
         }
         if step.get("input_tokens").is_some() {
@@ -165,7 +165,7 @@ fn streaming(live: &Live) -> Block {
         Stream::Output => Kind::Output(Status::Running),
     };
     let text = match live.kind {
-        Stream::Call => line::joined(&live.name, &live.text),
+        Stream::Call => session::joined(&live.name, &live.text),
         _ => live.text.clone(),
     };
     (kind, text)
@@ -180,28 +180,30 @@ pub fn describe(set: &Value) -> String {
     given.collect::<Vec<_>>().join(", ")
 }
 
-fn brought(part: &Value) -> Option<String> {
-    let text = part["text"].as_str()?;
-    if let Some(path) = text.strip_prefix("Image: ").or_else(|| text.strip_prefix("Audio: ")) {
-        return Some(path.into());
-    }
-    let (head, body) = text.split_once('\n').unwrap_or((text, ""));
-    let lines = body.lines().count();
-    Some(format!("{} · {lines} line{}", head.strip_prefix("File: ")?, if lines == 1 { "" } else { "s" }))
+fn hue(session: &str) -> u8 {
+    1 + (session::fnv(session.as_bytes()) % 6) as u8
 }
 
-fn blocks_of(line: &Value, from: Option<&str>) -> Vec<Block> {
+fn brought(file: &Value) -> String {
+    let path = file["path"].as_str().unwrap_or("");
+    match file["lines"].as_u64() {
+        Some(lines) => format!("{path} · {lines} line{}", if lines == 1 { "" } else { "s" }),
+        None => path.into(),
+    }
+}
+
+fn blocks_of(line: &Value, step: &Value) -> Vec<Block> {
     match kind(line) {
-        _ if line::is_user(line) => {
-            let hue = from.map(line::hue);
-            let parts = line["content"].as_array().into_iter().flatten().skip(1);
-            let brought: Vec<_> = parts.filter_map(brought).collect();
+        _ if session::is_user(line) => {
+            let from = step["from"].as_str();
+            let hue = from.map(hue);
+            let brought: Vec<_> = step["brought"].as_array().into_iter().flatten().map(brought).collect();
             let brought = (!brought.is_empty()).then(|| (Kind::Brought(hue), brought.join("\n")));
             let sender = from.zip(hue).map(|(from, hue)| (Kind::From(hue), from.into()));
-            sender.into_iter().chain([(Kind::User(hue), line::text(line))]).chain(brought).collect()
+            sender.into_iter().chain([(Kind::User(hue), session::text(line))]).chain(brought).collect()
         }
-        "message" if line::is_agent(line) => vec![(Kind::Agent, line::text(line))],
-        "reasoning" => vec![(Kind::Thought, line::texts(&line["summary"], "summary_text"))],
+        "message" if session::is_agent(line) => vec![(Kind::Agent, session::text(line))],
+        "reasoning" => vec![(Kind::Thought, session::texts(&line["summary"], "summary_text"))],
         _ => vec![],
     }
 }

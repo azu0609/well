@@ -1,4 +1,7 @@
-use crate::process;
+use crate::{
+    live::{Live, Stream},
+    process,
+};
 use rustix::net::{self, Shutdown, sockopt};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -12,7 +15,6 @@ use std::{
     sync::{Arc, Mutex},
     thread,
 };
-use well_view::{Live, Stream};
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

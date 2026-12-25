@@ -40,13 +40,35 @@ pub struct Usage {
     pub context: u64,
 }
 
+struct Call {
+    item: Value,
+    answer: Option<(Status, String)>,
+}
+
+impl Call {
+    fn blocks(&self, live: &[Live]) -> Vec<Block> {
+        let (status, output) = match &self.answer {
+            Some((status, output)) => (*status, vec![(Kind::Output(*status), output.clone())]),
+            None => {
+                let output: Vec<_> = live.iter().filter(|live| self.streams(live)).map(streaming).collect();
+                (if output.is_empty() { Status::Waiting } else { Status::Running }, output)
+            }
+        };
+        [(Kind::Call(status), line::summary(&self.item))].into_iter().chain(output).collect()
+    }
+
+    fn streams(&self, live: &Live) -> bool {
+        self.item["call_id"] == live.id.as_str()
+    }
+}
+
 #[derive(Default)]
 pub struct View {
     pub state: State,
     pub usage: Option<Usage>,
     pub sets: Vec<Value>,
     pub unread: bool,
-    calls: Vec<Value>,
+    calls: Vec<Call>,
     step: Vec<Value>,
     owes: bool,
 }
@@ -72,20 +94,16 @@ impl View {
     }
 
     pub fn pending(&self, live: &[Live]) -> Vec<Block> {
-        let call = |live: &Live| self.calls.iter().position(|call| call["call_id"] == live.id.as_str());
-        let mut blocks = vec![];
-        for (i, held) in self.calls.iter().enumerate() {
-            let output: Vec<_> = live.iter().filter(|live| call(live) == Some(i)).map(streaming).collect();
-            let status = if output.is_empty() { Status::Waiting } else { Status::Running };
-            blocks.push(call_block(held, status));
-            blocks.extend(output);
-        }
-        blocks.extend(live.iter().filter(|live| call(live).is_none()).map(streaming));
-        blocks
+        let stray = live.iter().filter(|live| !self.calls.iter().any(|call| call.streams(live)));
+        self.calls.iter().flat_map(|call| call.blocks(live)).chain(stray.map(streaming)).collect()
     }
 
     pub fn finish(&mut self) -> Vec<Block> {
-        self.calls.drain(..).map(|call| call_block(&call, Status::Waiting)).collect()
+        self.release(self.calls.len())
+    }
+
+    fn release(&mut self, count: usize) -> Vec<Block> {
+        self.calls.drain(..count).flat_map(|call| call.blocks(&[])).collect()
     }
 
     fn commit(&mut self, step: &Value) -> Vec<Block> {
@@ -94,11 +112,15 @@ impl View {
         for item in mem::take(&mut self.step).into_iter().filter(|item| !line::is_well(item)) {
             self.owes = line::owes(&item);
             match kind(&item) {
-                "function_call" => self.calls.push(item),
+                "function_call" => self.calls.push(Call { item, answer: None }),
                 "function_call_output" => {
-                    let call = self.calls.iter().position(|call| call["call_id"] == item["call_id"]);
-                    blocks.extend(call.map(|i| call_block(&self.calls.remove(i), status)));
-                    blocks.push((Kind::Output(status), line::output(&item)));
+                    let output = line::output(&item);
+                    match self.calls.iter_mut().find(|call| call.item["call_id"] == item["call_id"]) {
+                        Some(call) => call.answer = Some((status, output)),
+                        None => blocks.push((Kind::Output(status), output)),
+                    }
+                    let answered = self.calls.iter().take_while(|call| call.answer.is_some()).count();
+                    blocks.extend(self.release(answered));
                 }
                 _ => blocks.extend(blocks_of(&item, step["from"].as_str())),
             }
@@ -109,6 +131,9 @@ impl View {
         let owed = !self.calls.is_empty() || self.owes;
         self.state = State::ended(step).unwrap_or(if owed { State::Owed } else { State::Idle });
         blocks.extend(step["failed"].as_str().map(|failed| (Kind::Error, failed.into())));
+        if !self.calls.is_empty() {
+            return blocks;
+        }
         if step["stopped"] == true {
             blocks.push((Kind::Note, "stopped".into()));
         }
@@ -144,10 +169,6 @@ fn streaming(live: &Live) -> Block {
         _ => live.text.clone(),
     };
     (kind, text)
-}
-
-fn call_block(call: &Value, status: Status) -> Block {
-    (Kind::Call(status), line::summary(call))
 }
 
 pub fn describe(set: &Value) -> String {

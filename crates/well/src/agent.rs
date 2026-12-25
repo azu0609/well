@@ -176,6 +176,8 @@ impl Run {
     }
 
     fn work(&mut self, brief: &mut Option<Brief>) -> Result<()> {
+        let _awake =
+            (session::state(&self.lines) == State::Owed).then(|| process::stay_awake("well", "An agent is working"));
         while !process::stopped() && session::state(&self.lines) == State::Owed {
             let step = self.step(brief);
             self.live.clear();

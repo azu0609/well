@@ -20,6 +20,9 @@ whether it runs at all.
 It listens on _address_, 127.0.0.1:7070 unless given, and neither
 authenticates nor encrypts. Give it an address only you can reach.
 
+A machine that is asleep answers nobody, so well-serve keeps it from suspending
+for as long as it runs, the way a runner does; see *RUNNER* in well(5).
+
 Below, _path_ is a session's canonical path, as in well(5), without its
 leading slash. A session is served if it has an inbox. A POST to its inbox,
 for a path that ends in .well in a directory that exists, creates the session

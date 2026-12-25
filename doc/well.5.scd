@@ -260,6 +260,10 @@ A runner:
   closes the connections it still has. It checks again: if the inbox is not
   empty, it starts over; otherwise it exits.
 
+While the session is owed, the runner keeps the machine from suspending, with
+systemd-inhibit(1) where there is one that lets it. Closing a laptop's lid
+still suspends it, unless logind.conf(5) says otherwise.
+
 To steer a running session, deliver to it: the runner takes the message
 after the reply or calls under way, and the model's next reply sees it.
 
@@ -572,4 +576,4 @@ a separate user.
 
 # SEE ALSO
 
-well(1), well-tui(1), well-serve(8), flock(2), maildir(5), environment.d(5), systemd-run(1)
+well(1), well-tui(1), well-serve(8), flock(2), maildir(5), environment.d(5), systemd-run(1), systemd-inhibit(1)

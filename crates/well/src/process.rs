@@ -93,7 +93,7 @@ pub enum Exit {
     Stopped,
 }
 
-struct Group {
+pub struct Group {
     child: Child,
 }
 
@@ -102,6 +102,17 @@ impl Drop for Group {
         kill(self.child.id());
         let _ = self.child.wait();
     }
+}
+
+pub fn stay_awake(who: &str, why: &str) -> io::Result<Group> {
+    let child = Command::new("systemd-inhibit")
+        .args(["--what=sleep", "--who", who, "--why", why, "--no-ask-password", "cat"])
+        .process_group(0)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    Ok(Group { child })
 }
 
 pub fn run(

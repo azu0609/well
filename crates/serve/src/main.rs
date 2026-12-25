@@ -397,6 +397,7 @@ fn main() {
         eprintln!("well-serve: {address}: {e}");
         process::exit(1);
     });
+    let _awake = well::process::stay_awake("well-serve", "Serving sessions");
     for stream in listener.incoming().flatten() {
         thread::spawn(move || serve(stream));
     }

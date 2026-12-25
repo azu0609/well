@@ -13,20 +13,15 @@ check-read-linear
 checklist-minimalistic-linear
 clock-circle-linear
 close-linear
-cloud-x-bold-duotone
 cup-hot-bold-duotone
 danger-triangle-bold-duotone
-download-minimalistic-bold-duotone
 file-audio-bold-duotone
 file-stack-bold-duotone
 file-terminal-bold-duotone
 file-text-bold-duotone
 folder-2-bold-duotone
-global-bold-duotone
 history-bold-duotone
 inbox-bold-duotone
-magic-stick-3-bold-duotone
-magnifier-bold-duotone
 magnifier-linear
 mention-circle-bold-duotone
 palette-round-bold-duotone
@@ -35,5 +30,4 @@ server-2-bold-duotone
 slash-circle-bold-duotone
 trash-bin-trash-bold-duotone
 trash-bin-trash-linear
-upload-minimalistic-bold-duotone
 wi-fi-high-line-duotone

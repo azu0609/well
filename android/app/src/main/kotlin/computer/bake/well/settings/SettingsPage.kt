@@ -11,7 +11,6 @@ fun SettingsPage(
     well: Well,
     onBack: () -> Unit,
     onHosts: () -> Unit,
-    onDictation: () -> Unit,
     onLibraries: () -> Unit,
 ) {
     SettingsLayout(stringResource(R.string.settings), onBack) {
@@ -23,12 +22,6 @@ fun SettingsPage(
                         .joinToString { it.name }
                         .ifEmpty { stringResource(R.string.none_yet) },
                 onClick = onHosts,
-            )
-            ArrowPreference(
-                title = stringResource(R.string.dictation),
-                summary =
-                    well.dictation.models.selected?.name ?: stringResource(R.string.system_speech),
-                onClick = onDictation,
             )
         }
         Section {

@@ -20,8 +20,6 @@ import computer.bake.well.dictation.Dictation
 import computer.bake.well.home.Home
 import computer.bake.well.model.Well
 import computer.bake.well.platform.Platform
-import computer.bake.well.settings.CatalogPage
-import computer.bake.well.settings.DictationPage
 import computer.bake.well.settings.HostPage
 import computer.bake.well.settings.HostsPage
 import computer.bake.well.settings.LibrariesPage
@@ -45,10 +43,6 @@ sealed interface Route : NavKey {
 
     @Serializable data class Host(val id: String) : Route
 
-    @Serializable data object Dictation : Route
-
-    @Serializable data object Catalog : Route
-
     @Serializable data object Libraries : Route
 }
 
@@ -67,7 +61,6 @@ fun App(platform: Platform, dictation: Dictation) {
                 }
             }
         }
-        LaunchedEffect(well) { dictation.models.errors.collect { well.toast(it) } }
         val stack = rememberNavBackStack<Route>(Route.Home)
         val back: () -> Unit = { stack.removeLastOrNull() }
         LaunchedEffect(platform.shared) {
@@ -98,7 +91,6 @@ fun App(platform: Platform, dictation: Dictation) {
                             well,
                             onBack = back,
                             onHosts = { go(Route.Settings, Route.Hosts) },
-                            onDictation = { go(Route.Settings, Route.Dictation) },
                             onLibraries = { go(Route.Settings, Route.Libraries) },
                         )
                     }
@@ -111,16 +103,6 @@ fun App(platform: Platform, dictation: Dictation) {
                     }
                     entry<Route.Host>(swipeDismiss = NavSwipeDirection.LeftToRight) { route ->
                         well.host(route.id)?.let { HostPage(well, it, onBack = back) }
-                    }
-                    entry<Route.Dictation>(swipeDismiss = NavSwipeDirection.LeftToRight) {
-                        DictationPage(
-                            dictation.models,
-                            onBack = back,
-                            onBrowse = { go(Route.Dictation, Route.Catalog) },
-                        )
-                    }
-                    entry<Route.Catalog>(swipeDismiss = NavSwipeDirection.LeftToRight) {
-                        CatalogPage(dictation.models, onBack = back)
                     }
                     entry<Route.Libraries>(swipeDismiss = NavSwipeDirection.LeftToRight) {
                         LibrariesPage(onBack = back)

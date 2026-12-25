@@ -6,9 +6,7 @@ import android.view.Menu
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.lifecycle.lifecycleScope
 import computer.bake.well.dictation.Dictation
-import computer.bake.well.dictation.DictationModels
 import computer.bake.well.platform.Platform
 import computer.bake.well.platform.Shortcut
 
@@ -17,9 +15,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val platform = Platform(this)
-        val models = DictationModels(applicationContext, platform.prefs, lifecycleScope)
-        val dictation =
-            Dictation(applicationContext, models, lifecycleScope, platform::askMicrophone)
+        val dictation = Dictation(this, platform::askMicrophone)
         if (savedInstanceState == null) platform.receive(intent)
         addOnNewIntentListener(platform::receive)
         setContent { App(platform, dictation) }

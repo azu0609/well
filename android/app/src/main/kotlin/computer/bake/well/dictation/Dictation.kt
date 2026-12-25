@@ -1,47 +1,39 @@
 package computer.bake.well.dictation
 
+import android.app.Activity
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
 import android.os.Bundle
+import android.os.IBinder
+import android.provider.Settings
 import android.speech.RecognitionListener
+import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import computer.bake.well.R
 import computer.bake.well.net.WellException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withTimeoutOrNull
 
 class Dictation(
-    private val context: Context,
-    val models: DictationModels,
-    scope: CoroutineScope,
+    private val activity: Activity,
     private val permit: suspend () -> Boolean,
 ) {
-    private val transcriber = Transcriber(scope)
     val level = MutableStateFlow(0f)
     val partial = MutableStateFlow("")
 
     suspend fun listen(released: Deferred<*>): String {
         if (!permit() || released.isCompleted) return ""
-        try {
-            val model = models.selected
-            if (model == null) return androidSpeech(released)
-            return transcriber.listen(models.file(model), models.language, released, this)
-        } finally {
-            level.value = 0f
-            partial.value = ""
-        }
-    }
-
-    private suspend fun androidSpeech(released: Deferred<*>): String {
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+        if (!SpeechRecognizer.isRecognitionAvailable(activity)) {
             throw WellException(R.string.no_recognizer)
         }
         val heard = CompletableDeferred<String>()
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(activity)
+        val binding = bindWhileVisible()
         try {
             recognizer.setRecognitionListener(Listener(heard))
             recognizer.startListening(
@@ -51,16 +43,39 @@ class Dictation(
                         RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
                     )
                     .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                    .apply {
-                        if (models.language.isNotEmpty())
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, models.language)
-                    }
+                    .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 300_000)
             )
             released.await()
-            recognizer.stopListening()
-            return withTimeoutOrNull(4_000) { heard.await() } ?: partial.value
+            if (!heard.isCompleted) recognizer.stopListening()
+            return withTimeoutOrNull(60_000) { heard.await() }
+                ?: throw WellException(R.string.recognition_timeout)
         } finally {
             recognizer.destroy()
+            if (binding != null) activity.unbindService(binding)
+            level.value = 0f
+            partial.value = ""
+        }
+    }
+
+    // The system brokers SpeechRecognizer, so its binding doesn't carry our activity's priority
+    // while the service finishes decoding after the mic closes.
+    private fun bindWhileVisible(): ServiceConnection? {
+        val component =
+            Settings.Secure.getString(activity.contentResolver, "voice_recognition_service")
+                ?.let(ComponentName::unflattenFromString) ?: return null
+        val intent = Intent(RecognitionService.SERVICE_INTERFACE).setComponent(component)
+        val connection =
+            object : ServiceConnection {
+                override fun onServiceConnected(name: ComponentName, service: IBinder) = Unit
+
+                override fun onServiceDisconnected(name: ComponentName) = Unit
+            }
+        val flags =
+            Context.BIND_AUTO_CREATE or Context.BIND_ADJUST_WITH_ACTIVITY or Context.BIND_IMPORTANT
+        return try {
+            connection.also { activity.bindService(intent, it, flags) }
+        } catch (_: SecurityException) {
+            null
         }
     }
 
@@ -75,11 +90,11 @@ class Dictation(
         }
 
         override fun onResults(results: Bundle) {
-            heard.complete(best(results) ?: partial.value)
+            heard.complete(best(results).orEmpty())
         }
 
         override fun onError(error: Int) {
-            if (partial.value.isNotEmpty() || error in Silent) heard.complete(partial.value)
+            if (error in Silent && partial.value.isEmpty()) heard.complete("")
             else heard.completeExceptionally(WellException(R.string.recognition_failed, error))
         }
 

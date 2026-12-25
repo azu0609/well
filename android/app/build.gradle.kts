@@ -7,22 +7,13 @@ plugins {
     alias(libs.plugins.aboutlibraries)
 }
 
-val transcribeCpp = providers.environmentVariable("TRANSCRIBE_CPP")
 val api = nix.versions.api.get().toInt()
 
 android {
     namespace = "computer.bake.well"
     compileSdk { version = release(api) { minorApiLevel = nix.versions.minorApi.get().toInt() } }
     buildToolsVersion = nix.versions.buildTools.get()
-    ndkVersion = nix.versions.ndk.get()
-    externalNativeBuild.cmake {
-        path = file("src/main/cpp/CMakeLists.txt")
-        version = nix.versions.cmake.get()
-    }
-
     defaultConfig {
-        ndk.abiFilters += "arm64-v8a"
-        externalNativeBuild.cmake.arguments += "-DTRANSCRIBE_CPP=${transcribeCpp.get()}"
         applicationId = "computer.bake.well"
         minSdk = 33
         targetSdk = api
@@ -47,8 +38,6 @@ android {
     buildFeatures {
         compose = true
     }
-
-    lint { disable += "ChromeOsAbiSupport" }
 }
 
 dependencies {
@@ -72,7 +61,6 @@ val knownLicenses = setOf("Apache-2.0", "CC-BY-4.0")
 
 val attributions =
     tasks.register<Attributions>("attributions") {
-        transcribe.fileProvider(transcribeCpp.map(::File))
         iconify.fileProvider(providers.environmentVariable("SOLAR_ICONS").map(::File))
         spdx.fileProvider(providers.environmentVariable("SPDX_LICENSES").map(::File))
         notices.fileProvider(providers.environmentVariable("NOTICES").map(::File))
@@ -94,13 +82,7 @@ aboutLibraries {
     license {
         strictMode = StrictMode.FAIL
         allowedLicenses = knownLicenses
-        // MIT requires each library's own notice, so Attributions has to have it.
-        allowedLicensesMap =
-            mapOf(
-                "MIT" to
-                    Attributions.vendored.map { it.name } +
-                        "com.materialkolor:material-color-utilities"
-            )
+        allowedLicensesMap = mapOf("MIT" to listOf("com.materialkolor:material-color-utilities"))
     }
 }
 

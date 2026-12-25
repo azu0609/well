@@ -187,14 +187,3 @@ internal fun LinkRow(title: String, summary: String, url: String) {
         onClick = { browser.openUri(url) },
     )
 }
-
-@Composable
-internal fun Check(checked: Boolean) {
-    if (checked)
-        Icon(
-            Solar.CheckCircleLineDuotone,
-            stringResource(R.string.checked),
-            Modifier.size(24.dp),
-            tint = MiuixTheme.colorScheme.primary,
-        )
-}

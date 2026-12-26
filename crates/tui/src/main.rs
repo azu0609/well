@@ -1,3 +1,4 @@
+mod clipboard;
 mod complete;
 mod editor;
 mod markdown;

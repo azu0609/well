@@ -135,7 +135,6 @@ private fun rememberRequestedFocus(state: ComposerState): FocusRequester {
     return focus
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Prompt(
     state: ComposerState,
@@ -162,7 +161,7 @@ private fun Prompt(
     val previews = state.previews.toMap()
     val tiles =
         remember(text, selection, brought, previews) { tiles(text, selection, brought, previews) }
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().receiveFiles(state, well, destination.host)) {
         if (tiles.isNotEmpty()) AttachmentStrip(state, text, tiles)
         Unfolding(
             progress = { progress.value },

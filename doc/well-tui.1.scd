@@ -53,6 +53,11 @@ the new width.
 *Alt-Enter*, *Shift-Enter*, *Ctrl-J*
 	Starts a new line.
 
+*Ctrl-V*
+	Pastes the image on the clipboard: saves it and mentions the file. This
+	takes wl-paste or xclip, and a display for them. Text is pasted with
+	the terminal's own key.
+
 *Up*, *Down*
 	Choose among the offers, if there are any; see *COMPLETION*. Otherwise
 	move between the lines of what is typed, and past the first or last

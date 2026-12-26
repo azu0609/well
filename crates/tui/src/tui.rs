@@ -1,4 +1,5 @@
 use crate::{
+    clipboard,
     complete::{Completer, Offer},
     editor::Editor,
     screen::{self, Screen},
@@ -7,7 +8,6 @@ use crate::{
     transcript,
     view::{Block, Kind, Status, Usage, View, describe},
 };
-use base64::{Engine, prelude::BASE64_STANDARD};
 use rustix::process::{Pid, Signal, WaitOptions, getpid, kill_process, waitpid};
 use serde_json::Value;
 use std::{
@@ -17,12 +17,12 @@ use std::{
     os::fd::AsFd,
     panic,
     path::{Path, PathBuf},
-    process::{Command, ExitCode, Stdio},
+    process::{ExitCode, Stdio},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use unicode_width::UnicodeWidthStr;
 use well::{
-    Entry, Event, Follow, Live, Queued, Result, Session, Stream, command, process,
+    Entry, Event, Follow, Live, Queued, Result, Session, Stream, command, mention, process,
     session::{self, Settings, State},
 };
 
@@ -80,23 +80,6 @@ pub fn run(session: Option<Session>) -> Result<ExitCode> {
     tui.leave();
     term::leave()?;
     result.map(|()| ExitCode::SUCCESS)
-}
-
-fn copy(text: &str) -> io::Result<()> {
-    let tools: [(&str, &[&str]); 2] =
-        [("WAYLAND_DISPLAY", &["wl-copy"]), ("DISPLAY", &["xclip", "-selection", "clipboard"])];
-    for (_, argv) in tools.into_iter().filter(|(display, _)| env::var_os(display).is_some()) {
-        let mut tool = Command::new(argv[0]);
-        tool.args(&argv[1..]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
-        let Ok(mut child) = tool.spawn() else { continue };
-        let written = child.stdin.take().unwrap().write_all(text.as_bytes());
-        if child.wait()?.success() && written.is_ok() {
-            return Ok(());
-        }
-    }
-    let mut out = io::stdout();
-    write!(out, "\x1b]52;c;{}\x07", BASE64_STANDARD.encode(text))?;
-    out.flush()
 }
 
 impl Tui {
@@ -212,6 +195,7 @@ impl Tui {
             Key::Char('c') if ctrl => return Ok(true),
             Key::Char('d') if ctrl && e.text.is_empty() => return Ok(true),
             Key::Char('d') if ctrl => e.delete(e.at..e.right()),
+            Key::Char('v') if ctrl => self.paste(),
             Key::Char('z') if ctrl => self.away(|| kill_process(getpid(), Signal::TSTP))??,
             Key::Char('l') if ctrl => self.repaint(),
             Key::Char('o') if ctrl => {
@@ -246,6 +230,20 @@ impl Tui {
             _ => {}
         }
         Ok(false)
+    }
+
+    fn paste(&mut self) {
+        let Some(image) = clipboard::image() else {
+            return self.blocks.push((Kind::Error, "no image to paste".into()));
+        };
+        match well::upload("pasted.png", &image) {
+            Ok(path) => {
+                let e = &mut self.editor;
+                let lead = if e.text[..e.at].ends_with(|c: char| !c.is_whitespace()) { " " } else { "" };
+                e.insert(&format!("{lead}@{} ", mention::quote(&path.to_string_lossy())));
+            }
+            Err(error) => self.blocks.push((Kind::Error, error.to_string())),
+        }
     }
 
     fn submit(&mut self) -> io::Result<()> {
@@ -292,7 +290,7 @@ impl Tui {
             self.blocks.push((Kind::Said(Status::Passed), effect.output.trim_end_matches('\n').to_owned()));
         }
         if let Some(text) = effect.clipboard {
-            copy(&text)?;
+            clipboard::copy(&text)?;
         }
         self.quit |= effect.quit;
         Ok(())

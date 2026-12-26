@@ -100,8 +100,8 @@ Lines whose type begins with "well." are never sent to the model.
 # STEPS
 
 Every item belongs to a step: the items since the well.step before it, up to
-the well.step that ends them. A runner writes a step whole, with one write,
-and a step is one of:
+the well.step that ends them. A runner prepares the whole step before
+appending it; see *CAVEATS*. A step is one of:
 
 *a message*
 	The user message a runner took from the inbox. A message from another
@@ -245,8 +245,10 @@ A runner:
   binds the socket;
 . finishes what a runner that died left: ends a step not yet whole with a
   well.step of its own, then answers every function_call without output
-  with "[interrupted]" and the error "interrupted". A call is only ever run
-  by the runner whose model reply asked for it;
+  with "[interrupted]" and the error "interrupted". If the session was
+  stopped, it finishes cancelling the calls instead, leaving the session
+  stopped. A call is only ever run by the runner whose model reply asked
+  for it;
 . drains the inbox: moves each entry in new/, in name order, into cur/,
   appends what it carries, and deletes it. Entries already in cur/ were left
   by a runner that died, and go first. A well.seen on a session already read
@@ -559,6 +561,11 @@ Renaming a session leaves its inbox behind, along with anything queued in it,
 and its link dangling; the renamed session is listed once it next runs. Rename
 one that is neither running nor waiting for a message, and move its children
 along.
+
+If a write stops after one or more items but before their well.step, the
+next runner keeps the complete lines and ends the step with a well.step of
+its own. A reply can therefore end a turn even if only its reasoning made
+it to disk.
 
 Delivery is at least once: a runner killed between appending a message and
 deleting it from cur/ appends it again next time.

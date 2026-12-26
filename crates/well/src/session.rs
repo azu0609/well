@@ -75,11 +75,17 @@ pub fn committed(lines: &[Value]) -> &[Value] {
     &lines[..end.map_or(0, |end| end + 1)]
 }
 
+pub(crate) fn ended(lines: &[Value]) -> Option<State> {
+    lines.iter().rfind(|line| kind(line) == "well.step").and_then(State::ended)
+}
+
 pub fn state(lines: &[Value]) -> State {
     let lines = committed(lines);
-    let ended = lines.iter().rfind(|line| kind(line) == "well.step").and_then(State::ended);
+    if let Some(state) = ended(lines) {
+        return state;
+    }
     let owed = !open_calls(lines).is_empty() || lines.iter().rfind(|line| !is_well(line)).is_some_and(owes);
-    ended.unwrap_or(if owed { State::Owed } else { State::Idle })
+    if owed { State::Owed } else { State::Idle }
 }
 
 pub fn unread(lines: &[Value]) -> bool {
@@ -87,9 +93,14 @@ pub fn unread(lines: &[Value]) -> bool {
     mark.is_some_and(|line| kind(line) == "well.step")
 }
 
-pub fn texts(parts: &Value, kind: &str) -> String {
-    let parts = parts.as_array().into_iter().flatten().filter(|part| part["type"] == kind);
-    parts.filter_map(|part| part["text"].as_str()).collect::<Vec<_>>().join("\n\n")
+pub fn texts(parts: &Value, wanted: &str) -> String {
+    let parts = parts.as_array().into_iter().flatten();
+    let texts = parts.filter_map(|part| match kind(part) {
+        "refusal" if wanted == "output_text" => part["refusal"].as_str(),
+        ty if ty == wanted => part["text"].as_str(),
+        _ => None,
+    });
+    texts.collect::<Vec<_>>().join("\n\n")
 }
 
 pub fn text(line: &Value) -> String {

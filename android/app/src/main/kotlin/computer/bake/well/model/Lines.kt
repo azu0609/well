@@ -36,8 +36,13 @@ fun owes(item: JsonObject): Boolean = item.isUser || item.kind == "function_call
 fun texts(parts: JsonElement?, kind: String): String =
     parts
         .parts()
-        .filter { it.string("type") == kind }
-        .mapNotNull { it.string("text") }
+        .mapNotNull {
+            when {
+                it.kind == kind -> it.string("text")
+                kind == "output_text" && it.kind == "refusal" -> it.string("refusal")
+                else -> null
+            }
+        }
         .joinToString("\n\n")
 
 fun text(message: JsonObject): String =

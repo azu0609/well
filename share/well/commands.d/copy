@@ -8,6 +8,6 @@ esac
 jq -Rnj --arg role "$role" '
   [inputs | fromjson? | select(.role == $role)] | last // empty |
   .content | if $role == "user" then .[0].text // empty
-    else map(select(.type == "output_text").text) | join("\n\n")
+    else map(if .type == "output_text" then .text elif .type == "refusal" then .refusal else empty end) | join("\n\n")
     end' "$WELL_SESSION" >"${WELL_CLIENT:?}/clipboard" || exit 1
 [ -s "${WELL_CLIENT:?}/clipboard" ] || { echo 'nothing to copy' >&2; exit 1; }

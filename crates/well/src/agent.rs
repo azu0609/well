@@ -94,11 +94,18 @@ impl Run {
         self.write(items.into_iter().chain([step]).collect())
     }
 
-    fn close_unfinished(&mut self) -> Result<()> {
-        match session::committed(&self.lines).len() < self.lines.len() {
-            true => self.commit(vec![], json!({})),
-            false => Ok(()),
+    fn recover(&mut self) -> Result<()> {
+        let committed = session::committed(&self.lines);
+        let stopped = session::ended(committed) == Some(State::Stopped);
+        if let Some(item) = self.lines.get(committed.len()) {
+            let cancelled = stopped && session::kind(item) == "function_call_output";
+            self.commit(vec![], if cancelled { json!({"stopped": true}) } else { json!({}) })?;
         }
+        if stopped { self.cancel_calls() } else { self.answer("[interrupted]", json!({"error": "interrupted"})) }
+    }
+
+    fn cancel_calls(&mut self) -> Result<()> {
+        self.answer("[cancelled by user]", json!({"stopped": true}))
     }
 
     fn answer(&mut self, output: &str, ran: Value) -> Result<()> {
@@ -194,7 +201,7 @@ impl Run {
         if !process::stopped() {
             return Ok(());
         }
-        self.answer("[cancelled by user]", json!({"stopped": true}))?;
+        self.cancel_calls()?;
         match session::state(&self.lines) {
             State::Owed => self.commit(vec![], json!({"stopped": true})),
             _ => Ok(()),
@@ -380,8 +387,7 @@ pub fn run(path: &Path) -> Result<bool> {
     loop {
         let Some(mut run) = Run::lock(path)? else { return Ok(ran) };
         ran = true;
-        run.close_unfinished()?;
-        run.answer("[interrupted]", json!({"error": "interrupted"}))?;
+        run.recover()?;
         run.drain()?;
         run.work(&mut brief)?;
         drop(run);

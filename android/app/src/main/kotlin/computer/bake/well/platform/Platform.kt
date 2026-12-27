@@ -1,6 +1,5 @@
 package computer.bake.well.platform
 
-import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -37,7 +36,6 @@ class Platform(activity: ComponentActivity) {
 
     var shared by mutableStateOf<Shared?>(null)
 
-    private val microphone = Asking(activity, ActivityResultContracts.RequestPermission())
     private val camera = Asking(activity, ActivityResultContracts.TakePicture())
     private val images = Asking(activity, ActivityResultContracts.PickMultipleVisualMedia(8))
     private val documents = Asking(activity, ActivityResultContracts.OpenMultipleDocuments())
@@ -45,8 +43,6 @@ class Platform(activity: ComponentActivity) {
     fun receive(intent: Intent) {
         intent.shared()?.let { shared = it }
     }
-
-    suspend fun askMicrophone(): Boolean = microphone.ask(Manifest.permission.RECORD_AUDIO)
 
     fun copy(text: String) {
         context

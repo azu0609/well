@@ -15,7 +15,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val platform = Platform(this)
-        val dictation = Dictation(this, platform::askMicrophone)
+        val dictation = Dictation(this)
         if (savedInstanceState == null) platform.receive(intent)
         addOnNewIntentListener(platform::receive)
         setContent { App(platform, dictation) }

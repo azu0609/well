@@ -28,7 +28,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
 class ComposerState(private val well: Well, private val scope: CoroutineScope) {
-    private val dictation = well.dictation
+    val dictation = well.dictation
     private val prompts = well.platform.prefs
 
     val field = TextFieldState()

@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -200,7 +199,10 @@ private fun Prompt(
                                 Solar.WiFiHighLineDuotone,
                                 stringResource(R.string.hold_to_dictate),
                                 Modifier.size(24.dp).graphicsLayer { rotationZ = 90f },
-                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                tint =
+                                    MiuixTheme.colorScheme.onSurfaceVariantSummary.ifEnabled(
+                                        state.dictation.permitted
+                                    ),
                             )
                         }
                     }

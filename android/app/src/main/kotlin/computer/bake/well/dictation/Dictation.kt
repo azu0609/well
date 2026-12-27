@@ -1,10 +1,11 @@
 package computer.bake.well.dictation
 
-import android.app.Activity
+import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.IBinder
 import android.provider.Settings
@@ -12,6 +13,12 @@ import android.speech.RecognitionListener
 import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.LifecycleEventObserver
 import computer.bake.well.R
 import computer.bake.well.net.WellException
 import kotlinx.coroutines.CompletableDeferred
@@ -19,15 +26,32 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withTimeoutOrNull
 
-class Dictation(
-    private val activity: Activity,
-    private val permit: suspend () -> Boolean,
-) {
+// Must be constructed with the activity: registerForActivityResult requires it during creation.
+class Dictation(private val activity: ComponentActivity) {
+    var permitted by mutableStateOf(false)
+        private set
+
+    private val permission =
+        activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            permitted = it
+        }
+
+    init {
+        activity.lifecycle.addObserver(
+            LifecycleEventObserver { _, _ ->
+                permitted =
+                    activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                        PackageManager.PERMISSION_GRANTED
+            }
+        )
+    }
+
+    fun askPermission() = permission.launch(Manifest.permission.RECORD_AUDIO)
+
     val level = MutableStateFlow(0f)
     val partial = MutableStateFlow("")
 
     suspend fun listen(released: Deferred<*>): String {
-        if (!permit() || released.isCompleted) return ""
         if (!SpeechRecognizer.isRecognitionAvailable(activity)) {
             throw WellException(R.string.no_recognizer)
         }

@@ -162,6 +162,10 @@ internal fun Modifier.holdToDictate(
                     if (ended != null) return@awaitEachGesture
                 }
                 if (state.transcribing || state.dictating) return@awaitEachGesture
+                if (!state.dictation.permitted) {
+                    state.dictation.askPermission()
+                    return@awaitEachGesture
+                }
                 val coordinates = placed ?: return@awaitEachGesture
                 fun PointerInputChange.inRoot() = coordinates.localToRoot(position)
                 val held = currentEvent.changes.firstOrNull { it.id == down.id } ?: down

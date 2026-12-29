@@ -31,14 +31,21 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private val HeadingInset =
     GlassTopAppBarDefaults.HorizontalPadding + GlassTopAppBarDefaults.ButtonSize + 8.dp
 
+// Without a status bar above it, sets the buttons as far from the top as from the sides.
+private val TopInset =
+    GlassTopAppBarDefaults.HorizontalPadding -
+        (TopAppBarDefaults.CollapsedHeight - GlassTopAppBarDefaults.ButtonSize) / 2
+
 @Composable
 fun TopBar(
     backdrop: Backdrop,
     scrolled: Boolean,
+    inset: Boolean = false,
     navigation: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     heading: @Composable () -> Unit,
 ) {
+    val top = Modifier.padding(top = if (inset) TopInset else 0.dp)
     Box {
         GlassTopAppBar(
             title = "",
@@ -46,11 +53,12 @@ fun TopBar(
             expandable = false,
             progressiveBlur = true,
             backdrop = backdrop,
+            contentModifier = top,
             navigationIcon = navigation,
             actions = actions,
         )
         Box(
-            Modifier.fillMaxWidth()
+            top.fillMaxWidth()
                 .windowInsetsPadding(
                     WindowInsets.displayCutout
                         .union(WindowInsets.navigationBars)

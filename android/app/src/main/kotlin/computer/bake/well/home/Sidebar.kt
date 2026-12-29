@@ -71,6 +71,7 @@ import computer.bake.well.R
 import computer.bake.well.design.Empty
 import computer.bake.well.design.Solar
 import computer.bake.well.design.Trouble
+import computer.bake.well.design.backdrop
 import computer.bake.well.model.Host
 import computer.bake.well.model.Target
 import computer.bake.well.model.Well
@@ -155,7 +156,7 @@ fun Sidebar(
         Box(
             Modifier.fillMaxSize()
                 .layerBackdrop(backdrop)
-                .background(MiuixTheme.colorScheme.surface)
+                .background(MiuixTheme.colorScheme.backdrop)
                 .offset { IntOffset(0, -lift.roundToInt()) }
                 .overscroll(pull)
         ) {
@@ -191,7 +192,12 @@ fun Sidebar(
                     hosts.forEach { host ->
                         val error = host.error ?: return@forEach
                         item(key = "error.${host.id}") {
-                            Trouble(host.name, error.read(), sides.padding(bottom = 8.dp))
+                            Trouble(
+                                host.name,
+                                error.read(),
+                                sides.padding(bottom = 8.dp),
+                                MiuixTheme.colorScheme.surface,
+                            )
                         }
                     }
                     val vacancy =
@@ -231,7 +237,7 @@ fun Sidebar(
                                 modifier =
                                     sides
                                         .clip(RoundedCornerShape(CardRadius))
-                                        .background(MiuixTheme.colorScheme.surfaceContainer),
+                                        .background(MiuixTheme.colorScheme.surface),
                             ) {
                                 Column {
                                     section.lines.forEachIndexed { i, line ->
@@ -298,8 +304,8 @@ fun Sidebar(
                 }
             }
         }
-        val surface = MiuixTheme.colorScheme.surface
-        val shade = remember(surface) { GlassTopAppBarDefaults.bandBrush(surface) }
+        val behind = MiuixTheme.colorScheme.backdrop
+        val shade = remember(behind) { GlassTopAppBarDefaults.bandBrush(behind) }
         val band by
             animateFloatAsState(
                 if (list.canScrollBackward || covered > 0f) 1f else 0f,

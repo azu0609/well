@@ -94,6 +94,7 @@ fun Home(well: Well, onSettings: () -> Unit) {
             ChatPage(
                 well,
                 composer,
+                inset = dock != null,
                 onMenu = drawer::toggle,
             )
         }

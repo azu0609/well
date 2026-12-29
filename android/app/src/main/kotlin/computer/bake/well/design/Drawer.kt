@@ -18,11 +18,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.separatingVerticalHingeBounds
@@ -34,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -57,15 +61,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.max
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.util.lerp
 import androidx.window.core.layout.WindowSizeClass.Companion.HEIGHT_DP_MEDIUM_LOWER_BOUND
 import androidx.window.core.layout.WindowSizeClass.Companion.WIDTH_DP_EXPANDED_LOWER_BOUND
 import computer.bake.well.R
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.DividerDefaults
-import top.yukonga.miuix.kmp.basic.VerticalDivider
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
 import top.yukonga.miuix.kmp.nav.gesture.PredictiveBackHandler
 import top.yukonga.miuix.kmp.squircle.squircleClip
@@ -103,7 +106,11 @@ fun rememberDrawerState(): DrawerState {
     return remember { DrawerState(scope) }
 }
 
-data class Dock(val width: Dp, val seam: Dp)
+data class Dock(val width: Dp, val seam: Dp = 0.dp)
+
+private val InsetGap = 8.dp
+private val InsetCorner = 20.dp
+private val InsetElevation = 4.dp
 
 @Composable
 fun currentDock(): Dock? {
@@ -111,19 +118,15 @@ fun currentDock(): Dock? {
     val hinge = window.windowPosture.separatingVerticalHingeBounds.firstOrNull()
     val size = window.windowSizeClass
     return when {
-        hinge != null ->
-            with(LocalDensity.current) {
-                Dock(hinge.left.toDp(), max(hinge.width.toDp(), DividerDefaults.Thickness))
-            }
+        hinge != null -> with(LocalDensity.current) { Dock(hinge.left.toDp(), hinge.width.toDp()) }
         size.isWidthAtLeastBreakpoint(WIDTH_DP_EXPANDED_LOWER_BOUND) &&
-            size.isHeightAtLeastBreakpoint(HEIGHT_DP_MEDIUM_LOWER_BOUND) ->
-            Dock(360.dp, DividerDefaults.Thickness)
+            size.isHeightAtLeastBreakpoint(HEIGHT_DP_MEDIUM_LOWER_BOUND) -> Dock(360.dp)
         else -> null
     }
 }
 
 // The drawer only translates layers, so the inactive pane must have input, focus and semantics
-// hidden. Docked, the sidebar instead animates its width.
+// hidden. Docked, the sidebar instead animates its width beside the elevated, inset content.
 @Composable
 fun Drawer(
     state: DrawerState,
@@ -140,14 +143,18 @@ fun Drawer(
     val sidebarFocus = remember { FocusRequester() }
     val contentFocus = remember { FocusRequester() }
     val surface = MiuixTheme.colorScheme.surface
+    val backdrop = MiuixTheme.colorScheme.backdrop
     val dim = MiuixTheme.colorScheme.surfaceContainerHighest
-    val corner = rememberNavSystemCornerRadius()
+    val corner = if (dock == null) rememberNavSystemCornerRadius() else InsetCorner
     val fling = AnchoredDraggableDefaults.flingBehavior(anchored)
     val spill = remember(fling) { Spill(anchored, fling) }
 
     BoxWithConstraints(
         modifier
-            .background(surface)
+            // At rest, a modal page's clipped corners must blend in with the page.
+            .drawBehind {
+                drawRect(if (dock != null || anchored.offset > 0f) backdrop else surface)
+            }
             .anchoredDraggable(
                 anchored,
                 Orientation.Horizontal,
@@ -197,36 +204,23 @@ fun Drawer(
                 )
         )
 
-        if (dock != null)
-            VerticalDivider(
-                Modifier.padding(start = dock.width).graphicsLayer {
-                    translationX = (progress() - 1f) * dock.width.toPx()
-                    alpha = progress()
-                },
-                dock.seam,
-            )
-
         Box(
             Modifier.fillMaxSize()
-                .then(
-                    if (dock == null)
-                        Modifier.graphicsLayer {
-                                translationX = offset()
-                                shape = RoundedCornerShape(corner)
-                                shadowElevation = 16.dp.toPx() * scrim()
-                            }
-                            .squircleClip(corner)
-                    else
-                        Modifier.dockInset(dock, progress)
-                            .consumeWindowInsets(Sides.only(WindowInsetsSides.Start))
-                )
+                .then(if (dock == null) Modifier else Modifier.inset(dock, progress))
+                .graphicsLayer {
+                    if (dock == null) translationX = offset()
+                    shape = RoundedCornerShape(corner)
+                    shadowElevation =
+                        if (dock == null) 16.dp.toPx() * scrim() else InsetElevation.toPx()
+                }
+                .squircleClip(corner)
                 .graphicsLayer {
                     val blur = blur().toPx()
                     renderEffect = if (blur > 0f) BlurEffect(blur, blur, TileMode.Decal) else null
                 }
                 .drawWithContent {
                     drawContent()
-                    drawRect(dim, alpha = 0.4f * scrim())
+                    drawRect(dim, alpha = 0.2f * scrim())
                 }
                 .background(surface)
                 // Consume pointer events: otherwise taps on empty content fall through to the
@@ -270,18 +264,22 @@ private fun Modifier.dock(width: Dp, progress: () -> Float) =
         }
         .graphicsLayer { translationX = (progress() - 1f) * width.toPx() }
 
-private fun Modifier.dockInset(dock: Dock, progress: () -> Float) =
-    layout { measurable, constraints ->
-        val start = (dock.width.toPx() * progress()).roundToInt() + dock.seam.roundToPx()
-        val placeable =
-            measurable.measure(
-                constraints.copy(
-                    minWidth = (constraints.minWidth - start).coerceAtLeast(0),
-                    maxWidth = (constraints.maxWidth - start).coerceAtLeast(0),
-                )
-            )
-        layout(placeable.width + start, placeable.height) { placeable.place(start, 0) }
-    }
+@Composable
+private fun Modifier.inset(dock: Dock, progress: () -> Float): Modifier {
+    val frame =
+        WindowInsets.systemBars
+            .union(WindowInsets.displayCutout)
+            .union(WindowInsets(InsetGap, InsetGap, InsetGap, InsetGap))
+    return layout { measurable, constraints ->
+            val closed = frame.getLeft(this, layoutDirection)
+            val open = (dock.width + dock.seam).roundToPx()
+            val start = lerp(closed, open, progress())
+            val placeable = measurable.measure(constraints.offset(horizontal = -start))
+            layout(placeable.width + start, placeable.height) { placeable.place(start, 0) }
+        }
+        .consumeWindowInsets(frame.only(WindowInsetsSides.Start))
+        .windowInsetsPadding(frame.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))
+}
 
 private class Spill(
     val anchored: AnchoredDraggableState<DrawerValue>,

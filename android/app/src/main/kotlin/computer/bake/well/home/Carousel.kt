@@ -114,7 +114,7 @@ internal fun Carousel(
                         .clip(CircleShape)
                         .background(
                             if (focused) MiuixTheme.colorScheme.surfaceContainerHighest
-                            else MiuixTheme.colorScheme.surfaceContainer
+                            else MiuixTheme.colorScheme.surface
                         )
                 )
                 Icon(

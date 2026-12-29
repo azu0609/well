@@ -254,7 +254,7 @@ private fun MenuRow(
     ContextMenu(
         menu,
         items,
-        modifier = Modifier.clip(shape).background(MiuixTheme.colorScheme.surfaceContainer),
+        modifier = Modifier.clip(shape).background(MiuixTheme.colorScheme.surface),
     )
 }
 

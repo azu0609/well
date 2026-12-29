@@ -79,6 +79,7 @@ private val Rise = spring(stiffness = Spring.StiffnessMediumLow, visibilityThres
 fun ChatPage(
     well: Well,
     composer: ComposerState,
+    inset: Boolean,
     onMenu: () -> Unit,
 ) {
     var adding by remember { mutableStateOf(false) }
@@ -126,6 +127,7 @@ fun ChatPage(
             TopBar(
                 backdrop,
                 scrolled = onTop,
+                inset = inset,
                 navigation = {
                     GlassIconButton(onClick = onMenu) {
                         Icon(

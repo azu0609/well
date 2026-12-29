@@ -4,6 +4,7 @@ import computer.bake.well.text.oneLine
 import computer.bake.well.text.stem
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 @Serializable
@@ -47,6 +48,8 @@ data class Brought(
         @SerialName("text") Text,
     }
 }
+
+@Serializable data class Board(val html: String?, val data: JsonElement)
 
 @Serializable data class Model(val model: String, val context: Long? = null)
 

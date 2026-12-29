@@ -13,12 +13,16 @@ import android.webkit.WebMessagePort
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.graphics.createBitmap
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 @Serializable internal data class Field(val top: Float, val bottom: Float)
 
@@ -40,7 +44,7 @@ internal class Browser(context: Context, private val hear: (Word) -> Unit) {
     private val ready = CompletableDeferred<Unit>()
     private var written = CompletableDeferred<Unit>()
 
-    var gone = false
+    var gone by mutableStateOf(false)
         private set
 
     init {
@@ -108,6 +112,10 @@ internal class Browser(context: Context, private val hear: (Word) -> Unit) {
         written = CompletableDeferred()
         call("write", id, html, done)
         written.await()
+    }
+
+    suspend fun home(state: JsonObject, html: String?) {
+        if (html == null) call("home", state.toString()) else call("home", state.toString(), html)
     }
 
     suspend fun dress(css: String) = call("dress", css)

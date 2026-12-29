@@ -1,0 +1,3 @@
+#!/bin/sh
+[ $# -eq 0 ] || exit 0
+printf 'demo\tInstall a sample home without replacing yours\noff\tPut the greeting back\non\tRestore your home\n'

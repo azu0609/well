@@ -1,0 +1,88 @@
+<style>
+  main { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  button.tile { position: relative; overflow: hidden; color: var(--text); text-align: left; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; line-height: 1.2 }
+  button:active { transform: scale(.98) }
+  .tile strong { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums }
+  .tile span { font-size: 13px; opacity: .8 }
+  #sky { grid-column: 1 / -1; min-height: 146px; color: white; background: linear-gradient(155deg, #253461, #8468ad 64%, #ffa477); justify-content: start; gap: 2px }
+  #sky.day { background: linear-gradient(145deg, #17628c, #60b5cd 65%, #fce4ab) }
+  #sky strong { font-size: 42px; font-weight: 500; letter-spacing: -1.6px }
+  #sky svg { position: absolute; right: 0; bottom: 0; width: 100%; height: 100% }
+  #sky :is(strong,span) { z-index: 1; text-shadow: 0 1px 8px #1233 }
+  #sky.day .night { display: none }
+  #activity { background: color-mix(in srgb, var(--accent) 12%, var(--surface-container)) }
+  #activity svg { color: var(--accent); width: 58px; align-self: flex-end }
+  #activity.busy .eyes { stroke-width: 5; stroke-dasharray: .1 10 }
+  #activity.busy svg { animation: hop .8s ease-in-out infinite alternate }
+  @keyframes hop { to { transform: translateY(-5px) } }
+  #focus svg { width: 46px; align-self: flex-end; color: var(--accent); transform: rotate(-90deg) }
+  .tile div { display: grid; gap: 3px }
+  @media (min-width: 490px) {
+    main { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)) }
+    #sky { grid-column: auto }
+  }
+  @media (prefers-reduced-motion: reduce) { #activity.busy svg { animation: none } }
+</style>
+<main class="grid">
+  <button class="tile" id="sky" aria-label="Switch sky">
+    <svg viewBox="0 0 320 150" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+      <circle cx="253" cy="54" r="39" fill="#fff6d2" opacity=".12"/>
+      <circle cx="253" cy="54" r="24" fill="#fff6d2"/>
+      <g class="night" fill="white">
+        <path d="M197 25l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM289 72l1 4 4 1-4 1-1 4-1-4-4-1 4-1z"/>
+        <circle cx="166" cy="51" r="1.4"/><circle cx="287" cy="18" r="1"/><circle cx="226" cy="16" r="1.6"/>
+      </g>
+      <path fill="#312c64" opacity=".4" d="M0 112L43 99L97 119L154 85L169 92L221 58L270 96L320 75V150H0Z"/>
+      <path fill="#242c58" opacity=".6" d="M0 92L82 127L148 113L178 119L282 80L320 95V150H0Z"/>
+      <path fill="#182044" d="M0 118Q58 143 137 134T320 102V150H0Z"/>
+      <path fill="#ffdf99" d="M245 123h4v3h-4zm9-2h3v3h-3zm-22 6h3v2h-3zm48-12h3v2h-3z"/>
+    </svg>
+    <strong id="time"></strong><span id="date"></span>
+  </button>
+  <button class="tile" id="activity">
+    <svg viewBox="0 0 64 50" aria-hidden="true">
+      <path fill="currentColor" d="M5 30L7 6Q8 2 12 5L24 14Q32 12 40 14L53 5Q57 2 58 7L60 32Q60 48 32 48T5 30Z"/>
+      <path class="eyes" d="M17 30h6m18 0h6" stroke="var(--on-accent)" stroke-width="3" stroke-linecap="round"/>
+      <path d="M28 35q2 3 4 0 2 3 4 0" stroke="var(--on-accent)" fill="none" stroke-width="2"/>
+    </svg>
+    <div><strong id="count"></strong><span id="label"></span></div>
+  </button>
+  <button class="tile" id="focus">
+    <svg viewBox="0 0 48 48" fill="none" stroke-width="5" aria-hidden="true">
+      <circle cx="24" cy="24" r="20" stroke="var(--line)"/>
+      <circle id="ring" cx="24" cy="24" r="20" stroke="currentColor" pathLength="1" stroke-dasharray="1" stroke-linecap="round"/>
+    </svg>
+    <div><strong id="timer">25:00</strong><span id="action">Start focus</span></div>
+  </button>
+</main>
+<script>
+  const el = id => document.getElementById(id)
+  let unread = false, day, until = 0, left = 1500
+  function render() {
+    const { sessions, host, online, data } = well
+    el('activity').classList.toggle('busy', online && sessions.running > 0)
+    el('count').textContent = !online ? 'Offline' : unread ? `${sessions.unread} unread` : `${sessions.running} running`
+    el('label').textContent = host
+    const now = new Date()
+    el('sky').classList.toggle('day', day ?? (now.getHours() >= 6 && now.getHours() < 18))
+    el('time').textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+    el('date').textContent = data?.message ?? now.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })
+  }
+  el('activity').onclick = () => { unread = !unread; render() }
+  el('sky').onclick = () => { day = !el('sky').classList.contains('day'); render() }
+  function tick() {
+    if (until) left = Math.max(0, Math.ceil((until - Date.now()) / 1000))
+    if (!left) until = 0
+    el('ring').style.strokeDashoffset = 1 - left / 1500
+    el('timer').textContent = [Math.floor(left / 60), left % 60].map(n => String(n).padStart(2, '0')).join(':')
+    el('action').textContent = until ? 'Pause' : !left ? 'Start again' : left < 1500 ? 'Resume' : 'Start focus'
+  }
+  el('focus').onclick = () => {
+    until = until ? 0 : Date.now() + (left || 1500) * 1000
+    tick()
+  }
+  addEventListener('wellchange', render)
+  render()
+  setInterval(render, 10000)
+  setInterval(() => { if (until) tick() }, 1000)
+</script>

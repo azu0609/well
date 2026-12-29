@@ -1,3 +1,4 @@
+mod home;
 mod http;
 
 use http::{Reply, Request};
@@ -338,6 +339,10 @@ fn ndjson(values: impl Iterator<Item = Value>) -> Reply {
 fn route(request: &Request, out: &mut TcpStream) -> io::Result<Option<Reply>> {
     let method = request.method.as_str();
     Ok(Some(match (method, request.path.as_str()) {
+        ("GET", "/home") => {
+            let _ = home::watch(out);
+            return Ok(None);
+        }
         ("GET", "/sessions") => {
             let _ = list(out, Listing::new()?);
             return Ok(None);
@@ -352,7 +357,7 @@ fn route(request: &Request, out: &mut TcpStream) -> io::Result<Option<Reply>> {
         ("GET", "/host") => host()?,
         ("PUT", "/host") => set_host(request)?,
         ("PUT", "/icon") => set_icon(request)?,
-        (_, "/sessions" | "/mentions" | "/commands" | "/files" | "/models" | "/host" | "/icon") => {
+        (_, "/home" | "/sessions" | "/mentions" | "/commands" | "/files" | "/models" | "/host" | "/icon") => {
             Reply::text(405, "method not allowed")
         }
         (_, path) => {

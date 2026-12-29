@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+home=${XDG_CONFIG_HOME:-$HOME/.config}/well/home
+assets=$(dirname "$(dirname "$0")")/home
+case "$*" in
+  demo)
+    mkdir -p "$home"
+    tmp=$(mktemp "$home/.demo.XXXXXX")
+    trap 'rm -f "$tmp"' EXIT
+    cat "$assets/demo.html" >"$tmp"
+    mv -T --update=none-fail "$tmp" "$home/index.html" ;;
+  off) mv -T --update=none-fail "$home/index.html" "$home/index.html.off" ;;
+  on) mv -T --update=none-fail "$home/index.html.off" "$home/index.html" ;;
+  *) printf 'Customize my Well home following @"%s/guide.md"\n%s' "$assets" "$*" >"${WELL_CLIENT:?}/input" ;;
+esac

@@ -87,6 +87,15 @@ that exists.
 	its name as "model", and as "context" the input tokens it takes, if the
 	endpoint says. Fails with 502 if the endpoint cannot be asked.
 
+*GET /home*
+	The Android new-session home as server-sent events. The first event,
+	*home*, is a JSON object with "html" and "data", the contents of
+	index.html as a string and data.json as a JSON value, respectively.
+	Missing, unreadable or invalid files give null, as does blank HTML.
+	Another *home* replaces the document when index.html changes; a *data*
+	event replaces just the JSON value when data.json changes. A comment
+	every 15 seconds keeps the connection honest.
+
 *GET /host*
 	Who this host is, as a JSON object: its "hostname", its "name", which
 	falls back to the hostname, and its "icon", an Iconify "name" such as
@@ -196,6 +205,11 @@ serve- and the client's _id_, by which a client finds its own entries.
 well-serve remembers the last thousand ids it delivered to each session.
 
 # FILES
+
+$XDG_CONFIG_HOME/well/home/index.html, $XDG_CONFIG_HOME/well/home/data.json
+	Optional home layout and live data, each up to 1 MiB of UTF-8. Publish
+	by renaming into place. Anyone who can reach the server can read both.
+	See */home* in well-tui(1).
 
 $XDG_CONFIG_HOME/well/host.json
 	What *PUT /host* stored.

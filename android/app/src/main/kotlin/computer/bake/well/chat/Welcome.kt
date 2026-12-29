@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +37,10 @@ import computer.bake.well.model.Draft
 import computer.bake.well.model.Well
 import computer.bake.well.text.baseName
 import computer.bake.well.text.tilde
+import computer.bake.well.widget.HomeGap
+import computer.bake.well.widget.HomeMargin
+import computer.bake.well.widget.HomePadding
+import computer.bake.well.widget.HomeSurface
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -52,29 +58,41 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun Welcome(
     well: Well,
     draft: Draft,
+    padding: PaddingValues,
     picker: FocusRequester,
     hostsOpener: FocusRequester,
     onPick: () -> Unit,
     onAddHost: () -> Unit,
 ) {
     val greetings = stringArrayResource(R.array.greetings)
-    val greeting = remember { greetings.indices.random() }
-    var hosts by remember { mutableStateOf(false) }
+    val greeting = remember(draft) { greetings.indices.random() }
+    var hosts by remember(draft) { mutableStateOf(false) }
+    val active = well.chat == null
     Column(
-        Modifier.readable().fillMaxHeight().padding(horizontal = 28.dp),
+        Modifier.readable()
+            .fillMaxHeight()
+            .padding(padding)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = HomeMargin, vertical = HomePadding),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(
-            stringResource(R.string.app_name),
-            style = MiuixTheme.textStyles.title1,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            greetings[greeting],
-            style = MiuixTheme.textStyles.title1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
-        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        HomeSurface(draft, active) {
+            Text(
+                stringResource(R.string.app_name),
+                style = MiuixTheme.textStyles.title1,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                greetings[greeting],
+                style = MiuixTheme.textStyles.title1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+        if (!active) return@Column
+        Row(
+            Modifier.padding(top = HomePadding),
+            horizontalArrangement = Arrangement.spacedBy(HomeGap),
+        ) {
             val anchor = rememberGlassPopupAnchor()
             Chip(
                 draft.host.name,

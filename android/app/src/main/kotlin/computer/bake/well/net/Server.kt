@@ -17,6 +17,7 @@ import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -48,6 +49,18 @@ class Server(address: String) {
     private val base = address.trim().trimEnd('/').let { if ("://" in it) it else "http://$it" }
 
     fun sessions(): Flow<Listed> = stream("/sessions", 0) { name, _, data -> listed(name, data) }
+
+    fun home(): Flow<Board> = flow {
+        var board: Board? = null
+        stream("/home", 0) { name, _, data ->
+                when (name) {
+                    "home" -> json.decodeFromString<Board>(data)
+                    "data" -> board?.copy(data = json.parseToJsonElement(data))
+                    else -> null
+                }?.also { board = it }
+            }
+            .collect { emit(it) }
+    }
 
     suspend fun begin(dir: String, text: String): String =
         call("POST", "/sessions?dir=${query(dir)}", text.encodeToByteArray())

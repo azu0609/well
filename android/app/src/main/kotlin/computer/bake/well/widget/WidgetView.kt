@@ -46,12 +46,13 @@ fun rememberWidgets(key: Any): Widgets {
 private fun Color.css() = toArgb().let { "#%06x%02x".format(it and 0xffffff, it ushr 24) }
 
 @Composable
-private fun look(): String {
+internal fun look(home: Boolean = false): String {
     val colors = MiuixTheme.colorScheme
     val scheme = if (colors.surface.luminance() < 0.5f) "dark" else "light"
     val variables =
         mapOf(
-            "surface" to colors.surfaceContainer,
+            "surface" to if (home) colors.surface else colors.surfaceContainer,
+            "surface-container" to colors.surfaceContainer,
             "fill" to colors.onSurface.copy(alpha = 0.07f),
             "line" to colors.dividerLine,
             "text" to colors.onSurface,

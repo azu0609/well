@@ -61,7 +61,7 @@
     })
     addEventListener('focusout', () => say({ field: null }))
   }
-  const hear = ({ source, data: { head, css, html, done } }) => {
+  const hear = ({ source, data: { head, css, html, done, state } }) => {
     if (source !== parent) return
     if (head) {
       document.open()
@@ -71,6 +71,10 @@
       new ResizeObserver(() => say({ height: height() })).observe(document.body)
     }
     if (css) look.textContent = css
+    if (state) {
+      window.well = state
+      if (html === undefined) dispatchEvent(new Event('wellchange'))
+    }
     if (html) document.write(html)
     if (done) document.close()
     if (html !== undefined) say({ height: height(), written: true })
@@ -110,6 +114,14 @@
   }
 
   const write = (id, html, done) => void tell(frames.get(id) ?? create(id), { html, done })
+
+  const home = (state, html) => {
+    if (html !== undefined) {
+      frames.get(0)?.remove()
+      create(0).classList.add('shown')
+    }
+    tell(frames.get(0), { state: JSON.parse(state), html, done: html !== undefined })
+  }
 
   const show = id => frames.forEach((frame, key) => frame.classList.toggle('shown', key === id))
 

@@ -154,6 +154,13 @@ These ship with well:
 	a reply by itself. The runner does the same automatically at 95% of the
 	context window, if known.
 
+*/home* [demo|off|on|_request_]
+	Without an argument or with a request, prepares a message to edit this
+	host's Android home, with the authoring guide attached. Edit and send it
+	as usual. *demo* installs an example, never replacing an existing home.
+	*off* renames index.html to index.html.off to restore the greeting;
+	*on* reverses it. See well-serve(8).
+
 */copy* [agent|user]
 	Copies the last agent message, or with *user*, the last message you sent.
 	Tab offers both.

@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-private const val TALLEST = 4000f
+internal const val TALLEST = 4000f
 private const val SETTLE = 300L
 private const val YIELD = 1000L
 

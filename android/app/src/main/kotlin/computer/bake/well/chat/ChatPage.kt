@@ -36,6 +36,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -235,37 +236,37 @@ fun ChatPage(
     ) { padding ->
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(colors.surface)) {
             if (pages.isEmpty()) Hostless(hostsOpener) { adding = true }
-            for (page in pages) {
-                key(page) {
-                    Box(
+            val conversation = chat ?: moving?.from
+            if (conversation != null) {
+                key(conversation) {
+                    Messages(
+                        well,
+                        conversation,
+                        composer,
+                        moving?.feed ?: feed,
+                        padding,
+                        go,
+                        onNewSession = { speed -> newSession(conversation, speed) },
+                    )
+                }
+            }
+            if (draft != null) {
+                Box(
+                    if (chat != null) Modifier.layout { _, _ -> layout(0, 0) {} }
+                    else
                         Modifier.fillMaxSize()
-                            .graphicsLayer {
-                                if (page == moving?.to) translationY = -size.height * rise(page)
-                            }
+                            .graphicsLayer { translationY = -size.height * rise(draft) }
                             .background(colors.surface)
-                    ) {
-                        when (page) {
-                            is Chat ->
-                                Messages(
-                                    well,
-                                    page,
-                                    composer,
-                                    if (page == moving?.from) moving.feed else feed,
-                                    padding,
-                                    go,
-                                    onNewSession = { speed -> newSession(page, speed) },
-                                )
-                            is Draft ->
-                                Welcome(
-                                    well,
-                                    page,
-                                    opener,
-                                    hostsOpener,
-                                    onPick = { sheet = "directory" },
-                                    onAddHost = { adding = true },
-                                )
-                        }
-                    }
+                ) {
+                    Welcome(
+                        well,
+                        draft,
+                        padding,
+                        opener,
+                        hostsOpener,
+                        onPick = { sheet = "directory" },
+                        onAddHost = { adding = true },
+                    )
                 }
             }
         }

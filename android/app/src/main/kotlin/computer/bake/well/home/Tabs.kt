@@ -1,13 +1,12 @@
 package computer.bake.well.home
 
 import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +34,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -69,6 +77,29 @@ private val CardShape = RoundedCornerShape(CardRadius)
 private val CardHeight = 208.dp
 private val Gap = 12.dp
 private val Compact = 56.dp
+private const val Tilt = -4f
+
+private fun Modifier.receding(distance: () -> Float) = graphicsLayer {
+    val away = distance()
+    scaleX = 1f - 0.08f * away
+    scaleY = scaleX
+    val blur = 20.dp.toPx() * away
+    renderEffect = if (blur > 0f) BlurEffect(blur, blur, TileMode.Decal) else null
+}
+
+// While it morphs, the card is shorter than its bounds, so only ring it as the two meet.
+private fun Modifier.ring(color: Color, presence: () -> Float) = drawWithContent {
+    drawContent()
+    val stroke = 2.dp.toPx()
+    inset(stroke / 2) {
+        drawRoundRect(
+            color,
+            cornerRadius = CornerRadius(CardRadius.toPx() - stroke / 2),
+            style = Stroke(stroke),
+            alpha = ((presence() - 0.8f) / 0.2f).coerceIn(0f, 1f),
+        )
+    }
+}
 
 @Composable
 internal fun AnimatedVisibilityScope.Tabs(
@@ -79,9 +110,12 @@ internal fun AnimatedVisibilityScope.Tabs(
 ) {
     val tabs = well.opened
     val behind = MiuixTheme.colorScheme.backdrop
-    val tilt by transition.animateFloat { if (it == EnterExitState.Visible) -4f else 0f }
+    val presence by presence()
     BoxWithConstraints(
-        Modifier.fillMaxSize().background(behind).windowInsetsPadding(WindowInsets.systemBars)
+        Modifier.fillMaxSize()
+            .background(behind)
+            .receding { 1f - presence }
+            .windowInsetsPadding(WindowInsets.systemBars)
     ) {
         val columns = ((maxWidth - 32.dp + Gap) / (152.dp + Gap)).toInt().coerceAtLeast(1)
         val rows = (tabs.size + columns - 1) / columns
@@ -117,11 +151,19 @@ internal fun AnimatedVisibilityScope.Tabs(
                     tab,
                     current,
                     live,
-                    tilt = { if (current) tilt else -4f },
+                    presence = { if (current) presence else 1f },
                     onOpen = { onOpen(tab) },
                     onClose = { well.close { it === tab } },
                     Modifier.animateItem(placementSpec = spring(0.83f, 420f))
-                        .morph(shared, tab, this@Tabs),
+                        .morph(
+                            shared,
+                            tab,
+                            this@Tabs,
+                            zIndex = 1f,
+                            scale = ContentScale.Fit,
+                            enter = fadeIn(during(0.3f, 0.6f)),
+                            exit = fadeOut(during(0f, 0.3f)),
+                        ),
                 )
             }
         }
@@ -155,7 +197,7 @@ private fun TabCard(
     tab: Tab,
     current: Boolean,
     live: Boolean,
-    tilt: () -> Float,
+    presence: () -> Float,
     onOpen: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier,
@@ -170,7 +212,7 @@ private fun TabCard(
             .height(CardHeight)
             .clip(CardShape)
             .background(colors.surface)
-            .then(if (current) Modifier.border(2.dp, colors.primary, CardShape) else Modifier)
+            .then(if (current) Modifier.ring(colors.primary, presence) else Modifier)
             .semantics { selected = current }
             .clickable(role = Role.Button, onClick = onOpen)
     ) {
@@ -194,7 +236,7 @@ private fun TabCard(
             session,
             tab.composer.field.text.toString(),
             icon.color,
-            tilt,
+            tilt = { Tilt * presence() },
             Modifier.weight(1f).padding(horizontal = 11.dp),
         )
         Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {

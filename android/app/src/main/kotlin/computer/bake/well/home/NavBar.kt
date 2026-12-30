@@ -135,12 +135,11 @@ private fun NewButton(selected: () -> Float, onClick: () -> Unit) {
             }
             .clip(CircleShape)
             .background(colors.surfaceContainer)
-            .border(1.dp, colors.dividerLine, CircleShape)
             .drawWithContent {
                 drawContent()
-                val stroke = 2.dp.toPx()
+                val stroke = 1.dp.toPx()
                 drawRoundRect(
-                    colors.primary,
+                    colors.dividerLine,
                     Offset(stroke / 2, stroke / 2),
                     Size(size.width - stroke, size.height - stroke),
                     CornerRadius((size.height - stroke) / 2),

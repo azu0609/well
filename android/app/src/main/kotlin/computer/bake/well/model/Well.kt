@@ -14,6 +14,7 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -123,7 +124,8 @@ class Well(
                         .toMap()
             }
         if (home == null) home = blank()
-        scope.launch(Dispatchers.Default) {
+        // Off the main thread, this could read, and save, before composition applies these states.
+        scope.launch {
             snapshotFlow {
                     val pages = opened + listOfNotNull(home)
                     Shelf(
@@ -133,7 +135,9 @@ class Well(
                         unsent.values.map(::keep),
                     )
                 }
-                .collect { prefs[TABS] = Json.encodeToString(it) }
+                .collect {
+                    withContext(Dispatchers.Default) { prefs[TABS] = Json.encodeToString(it) }
+                }
         }
     }
 

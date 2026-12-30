@@ -4,13 +4,12 @@ import android.view.KeyEvent
 import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.rememberTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -155,10 +154,7 @@ fun Home(well: Well, onSettings: () -> Unit) {
     val places = rememberTransition(nav.state)
     val visibility = places.visibility(Place.Session)
     val tabsVisibility = places.visibility(Place.Tabs)
-    val sessionAlpha by
-        visibility.transition.animateFloat({ tween(180) }) {
-            if (it == EnterExitState.Visible) 1f else 0f
-        }
+    val sessionAlpha by visibility.presence(until = 0.5f)
     val selected by animateFloatAsState(if (nav.place == Place.Session) 1f else 0f)
     val blur by animateDpAsState(if (composer?.dictating == true) 24.dp else 0.dp)
     val corner = if (docked) InsetCorner else rememberNavSystemCornerRadius()
@@ -210,7 +206,11 @@ fun Home(well: Well, onSettings: () -> Unit) {
                     }
                 }
             SharedTransitionLayout(Modifier.fillMaxSize()) {
-                places.AnimatedVisibility({ it == Place.Tabs }, enter = Appear, exit = Vanish) {
+                places.AnimatedVisibility(
+                    { it == Place.Tabs },
+                    enter = EnterTransition.None,
+                    exit = ExitTransition.None,
+                ) {
                     Tabs(
                         well,
                         this@SharedTransitionLayout,
@@ -223,13 +223,7 @@ fun Home(well: Well, onSettings: () -> Unit) {
                 if (places.shows(Place.Session)) {
                     val morph =
                         if (tab == null) Modifier
-                        else
-                            Modifier.morph(
-                                this@SharedTransitionLayout,
-                                tab,
-                                visibility,
-                                zIndex = 1f,
-                            )
+                        else Modifier.morph(this@SharedTransitionLayout, tab, visibility)
                     Box(
                         Modifier.fillMaxSize()
                             .graphicsLayer { alpha = sessionAlpha }

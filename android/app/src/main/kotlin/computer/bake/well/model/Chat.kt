@@ -54,6 +54,9 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
     var error by mutableStateOf<Phrase?>(null)
         private set
 
+    var unseen by mutableStateOf(false)
+        private set
+
     var stopping by mutableStateOf(false)
         private set
 
@@ -113,10 +116,10 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
         state = transcript.state
         usage = transcript.usage
         settings = transcript.settings.let { it.copy(model = it.model ?: transcript.replied) }
-        if (transcript.unread && !running && state != State.Owed && !seenQueued) {
-            well.launch { host.server.append(path, Seen) }
-        }
+        unseen = transcript.unread && !running && state != State.Owed && !seenQueued
     }
+
+    fun see() = well.launch { host.server.append(path, Seen) }
 
     override suspend fun send(text: String) = host.server.send(path, text)
 

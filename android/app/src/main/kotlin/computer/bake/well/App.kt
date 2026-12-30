@@ -74,7 +74,7 @@ fun App(platform: Platform, dictation: Dictation) {
             snackbarHost = {
                 SnackbarHost(
                     well.snackbar,
-                    Modifier.navigationBarsPadding().imePadding().padding(bottom = 96.dp),
+                    Modifier.navigationBarsPadding().imePadding().padding(bottom = 144.dp),
                 )
             },
         ) {

@@ -31,6 +31,9 @@ class Dictation(private val activity: ComponentActivity) {
     var permitted by mutableStateOf(false)
         private set
 
+    var listening by mutableStateOf(false)
+        private set
+
     private val permission =
         activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             permitted = it
@@ -58,6 +61,7 @@ class Dictation(private val activity: ComponentActivity) {
         val heard = CompletableDeferred<String>()
         val recognizer = SpeechRecognizer.createSpeechRecognizer(activity)
         val binding = bindWhileVisible()
+        listening = true
         try {
             recognizer.setRecognitionListener(Listener(heard))
             recognizer.startListening(
@@ -74,6 +78,7 @@ class Dictation(private val activity: ComponentActivity) {
             return withTimeoutOrNull(60_000) { heard.await() }
                 ?: throw WellException(R.string.recognition_timeout)
         } finally {
+            listening = false
             recognizer.destroy()
             if (binding != null) activity.unbindService(binding)
             level.value = 0f

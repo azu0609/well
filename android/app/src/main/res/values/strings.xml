@@ -34,8 +34,19 @@
 
     <string name="new_session">New session</string>
     <string name="sessions">Sessions</string>
+    <string name="sidebar">Sidebar</string>
+    <string name="sidebar_unread">Sidebar, unread</string>
     <string name="toggle_sidebar">Toggle sidebar</string>
     <string name="close_sidebar">Close sidebar</string>
+    <string name="open_in_new_tab">Open in new tab</string>
+    <string name="tabs">Tabs</string>
+    <plurals name="open_tabs">
+        <item quantity="one">%1$d open tab</item>
+        <item quantity="other">%1$d open tabs</item>
+    </plurals>
+    <string name="close_tab">Close tab</string>
+    <string name="empty_tabs">No open tabs</string>
+    <string name="empty_tabs_hint">Sessions stay here until you close them. Closing one doesn\'t delete it.</string>
     <string name="unread">Unread</string>
     <string name="all">All</string>
     <string name="mark_all_as_read">Mark all as read</string>

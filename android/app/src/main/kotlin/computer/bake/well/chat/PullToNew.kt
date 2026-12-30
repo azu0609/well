@@ -54,7 +54,7 @@ class PullToNew(
     val travel: Float,
     private val speed: Float,
     private val onArmed: (Boolean) -> Unit,
-    private val onRelease: (speed: Float) -> Unit,
+    private val onRelease: PullToNew.(speed: Float) -> Unit,
 ) : NestedScrollConnection {
     private var drag by mutableFloatStateOf(0f)
 
@@ -126,20 +126,27 @@ class PullToNew(
         return available
     }
 
-    // Only a finger pulls: wheel, touchpad and mouse have no fling to release the pull with.
-    val modifier =
-        Modifier.pointerInput(this) {
+    val modifier = Modifier.touchScroll(this) { touching = it }
+}
+
+// A wheel or mouse has no fling to release the pull with.
+internal fun Modifier.touchScroll(connection: NestedScrollConnection, touch: (Boolean) -> Unit) =
+    pointerInput(connection) {
+            try {
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
-                        touching =
+                        touch(
                             event.type in Dragged &&
                                 event.changes.none { it.type == PointerType.Mouse }
+                        )
                     }
                 }
+            } finally {
+                touch(false)
             }
-            .nestedScroll(this)
-}
+        }
+        .nestedScroll(connection)
 
 private val Dragged = setOf(PointerEventType.Press, PointerEventType.Move, PointerEventType.Release)
 

@@ -77,7 +77,7 @@ fun Footed(
             with(LocalDensity.current) { height.toDp() },
         )
         Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { height = it.height }) {
-            Band(layer, under, surface, Modifier.matchParentSize())
+            FootBand(layer, under, surface, Modifier.matchParentSize())
             Box(
                 Modifier.fillMaxWidth()
                     .padding(start = 12.dp, top = 12.dp, end = 12.dp)
@@ -91,7 +91,7 @@ fun Footed(
 }
 
 @Composable
-private fun Band(layer: LayerBackdrop, shown: Boolean, shade: Color, modifier: Modifier) {
+internal fun FootBand(layer: LayerBackdrop, shown: Boolean, shade: Color, modifier: Modifier) {
     val scrim =
         remember(shade) {
             Brush.verticalGradient(

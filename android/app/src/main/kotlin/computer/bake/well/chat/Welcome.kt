@@ -33,6 +33,7 @@ import computer.bake.well.design.Solar
 import computer.bake.well.design.ifEnabled
 import computer.bake.well.design.modal
 import computer.bake.well.design.readable
+import computer.bake.well.home.HomeSlide
 import computer.bake.well.model.Draft
 import computer.bake.well.model.Well
 import computer.bake.well.text.baseName
@@ -58,7 +59,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun Welcome(
     well: Well,
     draft: Draft,
+    active: Boolean,
     padding: PaddingValues,
+    pull: HomeSlide?,
     picker: FocusRequester,
     hostsOpener: FocusRequester,
     onPick: () -> Unit,
@@ -67,11 +70,11 @@ internal fun Welcome(
     val greetings = stringArrayResource(R.array.greetings)
     val greeting = remember(draft) { greetings.indices.random() }
     var hosts by remember(draft) { mutableStateOf(false) }
-    val active = well.chat == null
     Column(
         Modifier.readable()
             .fillMaxHeight()
             .padding(padding)
+            .then(pull?.modifier ?: Modifier)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = HomeMargin, vertical = HomePadding),
         verticalArrangement = Arrangement.Center,
@@ -88,7 +91,6 @@ internal fun Welcome(
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
-        if (!active) return@Column
         Row(
             Modifier.padding(top = HomePadding),
             horizontalArrangement = Arrangement.spacedBy(HomeGap),

@@ -2,63 +2,133 @@ package computer.bake.well.home
 
 import android.view.KeyEvent
 import android.view.View
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import computer.bake.well.chat.ChatPage
-import computer.bake.well.composer.ComposerState
+import computer.bake.well.chat.Hostless
 import computer.bake.well.composer.DictationOverlay
 import computer.bake.well.composer.TileSize
 import computer.bake.well.design.Drawer
+import computer.bake.well.design.InsetCorner
 import computer.bake.well.design.currentDock
 import computer.bake.well.design.rememberDrawerState
+import computer.bake.well.model.Tab
 import computer.bake.well.model.Well
 import computer.bake.well.platform.Shortcut
+import computer.bake.well.settings.AddHostDialog
+import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
+import top.yukonga.miuix.kmp.nav.gesture.PredictiveBackHandler
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun Home(well: Well, onSettings: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val composer = remember { ComposerState(well, scope) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val nav = remember { Navigator(scope) }
     val drawer = rememberDrawerState()
-    val chat = well.chat
-    if (chat != null)
-        LaunchedEffect(chat) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { chat.run() } }
-    val blur by animateDpAsState(if (composer.dictating) 24.dp else 0.dp)
     val dock = currentDock()
-    val newChat = {
-        well.newChat()
-        if (dock == null) drawer.close()
+    val docked = dock != null
+    val modal = !docked && drawer.isOpen
+    val active = nav.place == Place.Session && !modal
+    val tab = well.tab
+    val composer = tab?.composer
+    val home = well.home
+    val origin = well.selected
+    val haptics = LocalHapticFeedback.current
+    var typing by remember { mutableStateOf(false) }
+    val deck =
+        if (home == null) null
+        else
+            remember(home) {
+                val pull =
+                    HomeSlide(scope, haptics, tab === home) {
+                        if (well.tab === home) well.back() else well.newTab()
+                    }
+                DeckState(origin ?: home, pull)
+            }
+
+    val focus = LocalFocusManager.current
+    LaunchedEffect(active) {
+        if (active) return@LaunchedEffect
+        focus.clearFocus()
+        typing = false
     }
+    BackHandler(enabled = active && well.canGoBack(tab), onBack = well::back)
+    PredictiveBackHandler(
+        enabled = nav.place == Place.Tabs && !modal,
+        onProgress = nav::peek,
+        onCommit = { nav.go(Place.Session) },
+        onCancel = nav::stay,
+    )
+
+    fun show(to: Tab?) {
+        if (modal) drawer.close()
+        scope.launch {
+            if (to != null && (nav.place != Place.Session || (tab === home && to !== origin)))
+                deck?.snap(to)
+            nav.go(Place.Session)
+        }
+    }
+    val newTab = {
+        if (nav.place == Place.Session && tab?.draft != null) composer?.focusRequested = true
+        show(well.newTab())
+    }
+
     val shared = well.platform.shared
     val previewSize = with(LocalDensity.current) { TileSize.roundToPx() }
-    if (shared != null && well.destination != null)
+    if (shared != null && tab != null)
         LaunchedEffect(shared) {
-            if (well.chat != null) well.newChat()
-            well.draft?.let { composer.receive(it, shared, previewSize) }
-            if (dock == null) drawer.close()
+            val to = well.newTab()
+            to?.draft?.let { to.composer.receive(it, shared, previewSize) }
+            show(to)
             well.platform.shared = null
         }
+
     val shortcuts = Modifier.shortcuts { shortcut ->
         when (shortcut) {
             Shortcut.NewSession -> {
-                newChat()
-                composer.focusRequested = true
+                well.newTab().also(::show)?.composer?.focusRequested = true
                 true
             }
             Shortcut.Sidebar -> {
@@ -66,12 +136,32 @@ fun Home(well: Well, onSettings: () -> Unit) {
                 true
             }
             Shortcut.Stop -> {
-                val running = chat?.takeIf { it.running } ?: return@shortcuts false
+                val running = tab?.chat?.takeIf { it.running } ?: return@shortcuts false
                 well.launch { running.stop() }
                 true
             }
         }
     }
+
+    val sliding = active && tab !== home && well.opened.size > 1
+    val unread by
+        remember(well) {
+            derivedStateOf {
+                well.hosts.any { host ->
+                    host.id !in well.hidden && host.sessions.orEmpty().any { it.ready }
+                }
+            }
+        }
+    val places = rememberTransition(nav.state)
+    val visibility = places.sessionVisibility()
+    val sessionAlpha by
+        visibility.transition.animateFloat({ tween(180) }) {
+            if (it == EnterExitState.Visible) 1f else 0f
+        }
+    val selected by animateFloatAsState(if (nav.place == Place.Session) 1f else 0f)
+    val blur by animateDpAsState(if (composer?.dictating == true) 24.dp else 0.dp)
+    val corner = if (docked) InsetCorner else rememberNavSystemCornerRadius()
+
     Box(Modifier.fillMaxSize().then(shortcuts)) {
         Drawer(
             state = drawer,
@@ -81,25 +171,104 @@ fun Home(well: Well, onSettings: () -> Unit) {
                 Sidebar(
                     well,
                     open = drawer.isOpen,
-                    onOpen = { host, path ->
-                        well.open(host, path)
-                        if (dock == null) drawer.close()
-                    },
-                    onNew = newChat,
+                    onOpen = { target, new -> show(well.browse(target, new)) },
                     onSettings = onSettings,
                     modifier = modifier,
                 )
             },
         ) {
-            ChatPage(
-                well,
-                composer,
-                inset = dock != null,
-                onMenu = drawer::toggle,
+            // Only the page's drawing needs shared bounds, not lookahead layout of every message.
+            val moving = places.currentState != places.targetState || places.isRunning
+            val frame = if (moving) rememberGraphicsLayer() else null
+            val session =
+                Modifier.placedIf { places.showsSession }
+                    .drawWithContent {
+                        if (frame == null) drawContent()
+                        else frame.record { this@drawWithContent.drawContent() }
+                    }
+            if (home == null || deck == null) Welcoming(well, session)
+            else
+                Deck(deck, well, home, corner, session) { page, visible ->
+                    val current = page === tab
+                    key(page.current) {
+                        ChatPage(
+                            well,
+                            page,
+                            visible = visible && places.showsSession,
+                            active = current && active,
+                            typing = typing,
+                            onTyping = { typing = it },
+                            inset = docked,
+                            slide =
+                                deck.pull.takeIf {
+                                    (active && current && origin != null) ||
+                                        (it.launching && page === origin)
+                                },
+                            sliding = { slidesDeck(deck, sliding) },
+                        )
+                    }
+                }
+            SharedTransitionLayout(Modifier.fillMaxSize()) {
+                places.AnimatedVisibility({ it == Place.Tabs }, enter = Appear, exit = Vanish) {
+                    Tabs(
+                        well,
+                        { Modifier.morph(this@SharedTransitionLayout, it, this) },
+                    ) {
+                        well.select(it)
+                        show(it)
+                    }
+                }
+                if (places.showsSession) {
+                    val morph =
+                        if (tab == null) Modifier
+                        else
+                            Modifier.morph(
+                                this@SharedTransitionLayout,
+                                tab,
+                                visibility,
+                                zIndex = 1f,
+                            )
+                    Box(
+                        Modifier.fillMaxSize()
+                            .graphicsLayer { alpha = sessionAlpha }
+                            .then(morph)
+                            .drawBehind { if (frame != null) drawLayer(frame) }
+                    )
+                }
+            }
+            NavBar(
+                sidebar = drawer.isOpen,
+                unread = unread,
+                new = {
+                    selected * (deck?.pull?.progress ?: 0f)
+                },
+                tabs = nav.place == Place.Tabs,
+                open = well.opened.size,
+                onSidebar = drawer::toggle,
+                onNew = newTab,
+                onTabs = { nav.toggle(Place.Tabs) },
+                Modifier.align(Alignment.BottomCenter)
+                    .then(deck?.let { Modifier.slidesDeck(it, sliding) } ?: Modifier)
+                    .windowInsetsPadding(WindowInsets.navigationBars),
             )
         }
-        DictationOverlay(composer, well.dictation)
+        if (composer != null) DictationOverlay(composer, well.dictation)
     }
+}
+
+private fun Modifier.placedIf(shown: () -> Boolean) = layout { measurable, constraints ->
+    val content = measurable.measure(constraints)
+    layout(content.width, content.height) { if (shown()) content.place(0, 0) }
+}
+
+@Composable
+private fun Welcoming(well: Well, modifier: Modifier) {
+    var adding by remember { mutableStateOf(false) }
+    val opener = remember { FocusRequester() }
+    Box(modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
+        Hostless(opener) { adding = true }
+    }
+    AddHostDialog(adding, opener, well) { adding = false }
 }
 
 @Composable

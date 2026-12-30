@@ -111,7 +111,7 @@ fun WidgetView(markup: Markup, widgets: Widgets, covered: () -> Dp) {
     }
 }
 
-// Takes sideways drags before the drawer does.
+// Sideways drags wake the widget, for it to scroll or drag by.
 private fun Modifier.sideways(onDrag: () -> Unit) =
     pointerInput(Unit) {
         awaitEachGesture {

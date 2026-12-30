@@ -80,15 +80,22 @@ fun Composer(
     state: ComposerState,
     well: Well,
     destination: Destination,
+    active: Boolean,
+    typing: Boolean,
+    onTyping: (Boolean) -> Unit,
     backdrop: Backdrop?,
     onStop: () -> Unit,
     stopping: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    LaunchedEffect(state, destination) { state.compose(destination) }
-    val focus = rememberRequestedFocus(state)
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(active, state.focusRequested) {
+        if (!active || !typing && !state.focusRequested) return@LaunchedEffect
+        focus.requestFocus()
+        state.focusRequested = false
+    }
     Sheet(
-        state.output != null,
+        active && state.output != null,
         stringResource(R.string.command_output),
         focus,
         { state.output = null },
@@ -97,7 +104,7 @@ fun Composer(
     }
     val submit =
         remember(state, destination) {
-            { if (destination.host.error == null) state.submit(destination) }
+            { if (destination.host.error == null) state.submit() }
         }
     val offers = rememberOffers(state, well, destination, submit)
     val brought = rememberBrought(state, destination)
@@ -117,21 +124,22 @@ fun Composer(
             shape = remember { GlassShape(Bar / 2, smoothing = 0f) },
             outSidePadding = PaddingValues(0.dp),
         ) {
-            Prompt(state, focus, well, destination, brought, offers, stopping, onStop, submit)
+            Prompt(
+                state,
+                focus,
+                well,
+                destination,
+                active,
+                typing,
+                onTyping,
+                brought,
+                offers,
+                stopping,
+                onStop,
+                submit,
+            )
         }
     }
-}
-
-@Composable
-private fun rememberRequestedFocus(state: ComposerState): FocusRequester {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(state.focusRequested) {
-        if (state.focusRequested) {
-            focus.requestFocus()
-            state.focusRequested = false
-        }
-    }
-    return focus
 }
 
 @Composable
@@ -140,6 +148,9 @@ private fun Prompt(
     focus: FocusRequester,
     well: Well,
     destination: Destination,
+    active: Boolean,
+    typing: Boolean,
+    onTyping: (Boolean) -> Unit,
     brought: Map<String, Brought>,
     offers: Offers,
     stopping: Boolean,
@@ -154,7 +165,7 @@ private fun Prompt(
     val selection = state.field.selection
     val empty = text.isBlank() && state.uploading == 0
     val busy = state.busy || state.transcribing || state.uploading > 0
-    val open = focused || text.isNotEmpty() || state.uploading > 0
+    val open = typing || text.isNotEmpty() || state.uploading > 0
     val progress = animateFloatAsState(if (open) 1f else 0f, spring(0.85f, 500f))
     val turn = animateFloatAsState(if (isCommand(text.trim())) 45f else 0f, spring(0.85f, 500f))
     val previews = state.previews.toMap()
@@ -181,7 +192,11 @@ private fun Prompt(
                         },
                     modifier =
                         Modifier.focusRequester(focus)
-                            .onFocusChanged { focused = it.isFocused }
+                            .onFocusChanged {
+                                if (it.isFocused) onTyping(true)
+                                else if (focused && active) onTyping(false)
+                                focused = it.isFocused
+                            }
                             .then(offers.keys)
                             .keys(focusManager) { if (!busy) onSubmit() },
                     outputTransformation =

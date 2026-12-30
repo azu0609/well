@@ -19,12 +19,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -39,9 +37,11 @@ import androidx.compose.ui.unit.dp
 import computer.bake.well.R
 import computer.bake.well.composer.ComposerState
 import computer.bake.well.design.Readable
+import computer.bake.well.home.HomeSlide
 import computer.bake.well.model.Chat
 import computer.bake.well.model.Move
 import computer.bake.well.model.Pending
+import computer.bake.well.model.Target
 import computer.bake.well.model.Well
 import computer.bake.well.model.move
 import computer.bake.well.text.phrase
@@ -56,6 +56,7 @@ internal class Feed {
     val list = LazyListState()
     var follow by mutableStateOf(true)
     val overscroll = MiuixOverscrollEffect()
+    val expanded = mutableStateMapOf<String, Boolean>()
 
     suspend fun plunge(fling: FlingBehavior, decay: DecayAnimationSpec<Float>, speed: Float) {
         val reach = decay.calculateTargetValue(0f, speed) / 2
@@ -80,38 +81,39 @@ internal fun Messages(
     feed: Feed,
     padding: PaddingValues,
     go: (Move) -> Unit,
-    onNewSession: (speed: Float) -> Unit,
+    slide: HomeSlide?,
 ) {
-    val scope = rememberCoroutineScope()
-    val haptics = LocalHapticFeedback.current
-    val density = LocalDensity.current
-    val release by rememberUpdatedState(onNewSession)
     val pull =
-        remember(chat) {
-            with(density) {
-                PullToNew(
-                    scope,
-                    threshold = 120.dp.toPx(),
-                    travel = 360.dp.toPx(),
-                    speed = 1600.dp.toPx(),
-                    onArmed = { armed ->
-                        if (armed) {
-                            haptics.performHapticFeedback(
-                                HapticFeedbackType.GestureThresholdActivate
-                            )
-                        }
-                    },
-                    onRelease = { speed ->
-                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        release(speed)
-                    },
-                )
-            }
+        if (slide == null) null
+        else {
+            val scope = rememberCoroutineScope()
+            val haptics = LocalHapticFeedback.current
+            val density = LocalDensity.current
+            slide.departure
+                ?: remember(chat, slide, density) {
+                    with(density) {
+                        PullToNew(
+                            scope,
+                            threshold = 120.dp.toPx(),
+                            travel = 360.dp.toPx(),
+                            speed = 1600.dp.toPx(),
+                            onArmed = { armed ->
+                                if (armed) {
+                                    haptics.performHapticFeedback(
+                                        HapticFeedbackType.GestureThresholdActivate
+                                    )
+                                }
+                            },
+                            onRelease = { speed ->
+                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                slide.rise(this, speed)
+                            },
+                        )
+                    }
+                }
         }
-    val expanded = remember(chat) { mutableStateMapOf<String, Boolean>() }
     val list = feed.list
     val widgets = rememberWidgets(chat)
-    LaunchedEffect(composer.sent) { feed.follow = true }
     LaunchedEffect(list) {
         launch {
             snapshotFlow { list.isScrollInProgress && list.canScrollForward }
@@ -131,9 +133,13 @@ internal fun Messages(
             session = chat.path,
             widgets = widgets,
             covered = padding::calculateBottomPadding,
-            expanded = expanded,
+            expanded = feed.expanded,
             onExpand = { feed.follow = false },
             onOpen = { well.open(chat.host, it) },
+            onOpenInTab = { path ->
+                if (well.isOpen(Target(chat.host, path))) null
+                else ({ well.open(chat.host, path, newTab = true) })
+            },
             onCopy = well.platform::copy,
             onEdit = { said -> well.launch { go(chat.host.move(chat.path, said.end, chat.dir)) } },
             onBranch = { reply ->
@@ -169,14 +175,17 @@ internal fun Messages(
             modifier =
                 Modifier.fillMaxSize()
                     .background(MiuixTheme.colorScheme.surface)
-                    .then(pull.modifier)
-                    .graphicsLayer {
-                        val gone = (pull.flight / pull.travel).coerceIn(0f, 1f)
-                        translationY = -(pull.offset + pull.flight)
-                        alpha = 1f - gone
-                        scaleX = 1f - 0.06f * gone
-                        scaleY = scaleX
-                    },
+                    .then(
+                        if (pull == null) Modifier
+                        else
+                            pull.modifier.graphicsLayer {
+                                val gone = (pull.flight / pull.travel).coerceIn(0f, 1f)
+                                translationY = -(pull.offset + pull.flight)
+                                alpha = 1f - gone
+                                scaleX = 1f - 0.06f * gone
+                                scaleY = scaleX
+                            }
+                    ),
             contentPadding =
                 PaddingValues(
                     top = padding.calculateTopPadding() + 8.dp,
@@ -206,10 +215,11 @@ internal fun Messages(
             }
             item(key = "end") { Spacer(Modifier.height(1.dp)) }
         }
-        PullIndicator(
-            pull,
-            Modifier.align(Alignment.BottomCenter)
-                .padding(bottom = padding.calculateBottomPadding() + 16.dp),
-        )
+        if (pull != null)
+            PullIndicator(
+                pull,
+                Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = padding.calculateBottomPadding() + 16.dp),
+            )
     }
 }

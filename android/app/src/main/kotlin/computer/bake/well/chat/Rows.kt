@@ -89,6 +89,7 @@ class Actions(
     val expanded: SnapshotStateMap<String, Boolean>,
     val onExpand: () -> Unit,
     val onOpen: (session: String) -> Unit,
+    val onOpenInTab: (session: String) -> (() -> Unit)?,
     val onCopy: (String) -> Unit,
     val onEdit: (Said) -> Unit,
     val onBranch: (Reply) -> Unit,
@@ -128,13 +129,7 @@ private fun SaidView(said: Said, tail: Boolean, actions: Actions) {
             )
         if (from == null)
             add(DropdownItem(stringResource(R.string.edit), onClick = { actions.onEdit(said) }))
-        else
-            add(
-                DropdownItem(
-                    stringResource(R.string.open_session, stem(from)),
-                    onClick = { actions.onOpen(from) },
-                )
-            )
+        else addAll(senderItems(from, actions))
     }
     Bubble(speaker = from, tail = tail, items = items) {
         if (from != null) Sender(from, actions.onOpen)
@@ -187,6 +182,7 @@ private fun PendingView(pending: Pending, tail: Boolean, actions: Actions) {
                     onClick = { actions.onRecall(pending) },
                 )
             )
+        entry.from?.let { addAll(senderItems(it, actions)) }
     }
     Bubble(speaker = entry.from, tail = tail, items = items, faded = true) {
         entry.from?.let { Sender(it, actions.onOpen) }
@@ -246,6 +242,18 @@ internal val RowIndent = MonogramSize + TailWidth
 private fun Monogram(session: String, shown: Boolean) {
     Box(Modifier.size(MonogramSize)) { if (shown) Avatar(session, size = MonogramSize) }
 }
+
+@Composable
+private fun senderItems(from: String, actions: Actions) =
+    listOfNotNull(
+        DropdownItem(
+            stringResource(R.string.open_session, stem(from)),
+            onClick = { actions.onOpen(from) },
+        ),
+        actions.onOpenInTab(from)?.let {
+            DropdownItem(stringResource(R.string.open_in_new_tab), onClick = it)
+        },
+    )
 
 @Composable
 private fun Sender(session: String, onOpen: (String) -> Unit) {

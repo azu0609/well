@@ -2,10 +2,7 @@ package computer.bake.well.chat
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -13,8 +10,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -22,37 +19,36 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import computer.bake.well.R
 import computer.bake.well.composer.Composer
-import computer.bake.well.composer.ComposerState
 import computer.bake.well.design.Heading
+import computer.bake.well.design.NavBarHeight
 import computer.bake.well.design.Solar
 import computer.bake.well.design.TopBar
 import computer.bake.well.design.readable
+import computer.bake.well.design.sinking
+import computer.bake.well.home.HomeSlide
 import computer.bake.well.model.Chat
-import computer.bake.well.model.Destination
 import computer.bake.well.model.Draft
 import computer.bake.well.model.Move
+import computer.bake.well.model.Tab
 import computer.bake.well.model.Well
 import computer.bake.well.net.State
 import computer.bake.well.net.Stream
@@ -70,141 +66,115 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal const val CompactPercent = 95
 internal const val CompactAt = CompactPercent / 100f
 
-private class Arrival(val from: Chat, val to: Draft, val feed: Feed) {
-    val progress = Animatable(0f)
-}
-
-private val Rise = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 0.001f)
-
 @Composable
-fun ChatPage(
+internal fun ChatPage(
     well: Well,
-    composer: ComposerState,
+    tab: Tab,
+    visible: Boolean,
+    active: Boolean,
+    typing: Boolean,
+    onTyping: (Boolean) -> Unit,
     inset: Boolean,
-    onMenu: () -> Unit,
+    slide: HomeSlide?,
+    sliding: @Composable Modifier.() -> Modifier,
 ) {
     var adding by remember { mutableStateOf(false) }
-    val chat = well.chat
-    val draft = well.draft
+    val destination = tab.current.destination
+    val chat = tab.chat
+    val feed = tab.current.feed
+    val composer = tab.composer
     val backdrop = rememberLayerBackdrop()
-    val feed = remember(chat) { Feed() }
     val fling = ScrollableDefaults.flingBehavior()
     val decay = rememberSplineBasedDecay<Float>()
     val plunge = with(LocalDensity.current) { 4000.dp.toPx() }
-    var sheet by remember(chat ?: draft) { mutableStateOf<String?>(null) }
+    var sheet by remember(destination) { mutableStateOf<String?>(null) }
     val opener = remember { FocusRequester() }
     val hostsOpener = remember { FocusRequester() }
     val onTop by remember(feed) { derivedStateOf { feed.list.canScrollBackward } }
     val behind by remember(feed) { derivedStateOf { feed.list.canScrollForward } }
     val colors = MiuixTheme.colorScheme
     val scope = rememberCoroutineScope()
-    val window = LocalWindowInfo.current.containerSize
-    var arrival by remember { mutableStateOf<Arrival?>(null) }
-    val moving = arrival?.takeIf { chat == null && it.to == draft }
-    val pages = listOfNotNull<Destination>(moving?.from, chat ?: draft)
-    fun rise(page: Destination): Float {
-        val progress = moving?.progress?.value?.coerceAtMost(1f) ?: return 0f
-        return if (page == moving.to) progress - 1f else progress
-    }
-    fun newSession(from: Chat, speed: Float) {
-        well.newChat(from.host, from.dir)
-        well.draft?.let { to ->
-            val next = Arrival(from, to, feed)
-            arrival = next
-            scope.launch {
-                next.progress.animateTo(1f, Rise, speed / window.height)
-                if (arrival == next) arrival = null
-            }
-        }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    if (chat != null && visible) {
+        LaunchedEffect(chat) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { chat.run() } }
+        LaunchedEffect(chat, active, chat.unseen) { if (active && chat.unseen) chat.see() }
     }
     val go = { move: Move ->
-        if (move.path != null) well.open(move.host, move.path)
-        else well.newChat(move.host, move.dir)
-        if (move.text.isNotEmpty()) composer.input(move.text)
+        val to =
+            if (move.path != null) well.open(move.host, move.path)
+            else well.newTab(move.host, move.dir)
+        if (move.text.isNotEmpty()) to?.composer?.input(move.text)
     }
 
+    val leaving = slide?.takeIf { chat != null && it.launching }
     Scaffold(
         topBar = {
-            TopBar(
-                backdrop,
-                scrolled = onTop,
-                inset = inset,
-                navigation = {
-                    GlassIconButton(onClick = onMenu) {
-                        Icon(
-                            Solar.PanelLeftLinear,
-                            stringResource(R.string.sessions),
-                            Modifier.size(24.dp),
-                            tint = colors.onSurface,
-                        )
+            Box(
+                if (leaving == null) Modifier
+                else
+                    Modifier.graphicsLayer {
+                        val progress = leaving.progress
+                        translationY = -size.height * progress
+                        alpha = 1f - progress
+                        scaleX = 1f - 0.06f * progress
+                        scaleY = scaleX
                     }
-                },
-                actions = {
-                    when {
-                        chat != null ->
-                            GlassIconButton(
-                                onClick = { sheet = "info" },
-                                modifier = Modifier.focusRequester(opener),
-                            ) {
-                                Avatar(
-                                    chat.path,
-                                    size = GlassTopAppBarDefaults.ButtonSize - 6.dp,
-                                    ring = chat.fullness(),
-                                    ringMark = CompactAt,
+            ) {
+                TopBar(
+                    backdrop,
+                    scrolled = onTop,
+                    inset = inset,
+                    navigation = {
+                        if (well.canGoBack(tab))
+                            GlassIconButton(onClick = well::back) {
+                                Icon(
+                                    if (tab.draft != null) Solar.AltArrowUpLinear
+                                    else Solar.AltArrowLeftLinear,
+                                    stringResource(R.string.back),
+                                    Modifier.size(24.dp),
                                 )
                             }
-                    }
-                },
-            ) {
-                var bottom by remember { mutableFloatStateOf(0f) }
-                Box(
-                    Modifier.onPlaced { bottom = it.boundsInWindow().bottom },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (pages.isEmpty()) Heading(stringResource(R.string.new_session))
-                    for (page in pages) {
-                        key(page) {
-                            Box(
-                                Modifier.graphicsLayer {
-                                    val rise = rise(page)
-                                    if (page == moving?.to) {
-                                        translationY = -window.height * rise
-                                    } else {
-                                        translationY = -bottom * rise
-                                        alpha = 1f - rise
-                                        scaleX = 1f - 0.06f * rise
-                                        scaleY = scaleX
-                                    }
+                    },
+                    actions = {
+                        when {
+                            chat != null ->
+                                GlassIconButton(
+                                    onClick = { sheet = "info" },
+                                    modifier = Modifier.focusRequester(opener),
+                                ) {
+                                    Avatar(
+                                        chat.path,
+                                        size = GlassTopAppBarDefaults.ButtonSize - 6.dp,
+                                        ring = chat.fullness(),
+                                        ringMark = CompactAt,
+                                    )
                                 }
-                            ) {
-                                when (page) {
-                                    is Chat -> Heading(page.host.title(page.path), page.status())
-                                    is Draft ->
-                                        Heading(
-                                            stringResource(R.string.new_session),
-                                            tilde(page.dir),
-                                        )
-                                }
-                            }
                         }
-                    }
+                    },
+                ) {
+                    if (chat != null) Heading(chat.host.title(chat.path), chat.status())
+                    else Heading(stringResource(R.string.new_session), tilde(destination.dir))
                 }
             }
         },
         bottomBar = {
-            val destination = chat ?: draft ?: return@Scaffold
             Composer(
                 composer,
                 well,
                 destination,
+                active,
+                typing,
+                onTyping,
                 backdrop,
                 onStop = { chat?.let { well.launch { it.stop() } } },
                 stopping = chat?.stopping == true,
                 modifier =
-                    Modifier.windowInsetsPadding(
-                            WindowInsets.navigationBars.union(WindowInsets.ime)
+                    Modifier.sliding()
+                        .windowInsetsPadding(
+                            WindowInsets.navigationBars
+                                .add(WindowInsets(bottom = NavBarHeight))
+                                .union(WindowInsets.ime.add(WindowInsets(bottom = 8.dp)))
                         )
-                        .padding(bottom = 8.dp)
                         .readable(),
             )
         },
@@ -234,64 +204,69 @@ fun ChatPage(
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(colors.surface)) {
-            if (pages.isEmpty()) Hostless(hostsOpener) { adding = true }
-            val conversation = chat ?: moving?.from
-            if (conversation != null) {
-                key(conversation) {
+        Box(
+            Modifier.fillMaxSize()
+                .layerBackdrop(backdrop)
+                .background(colors.surface)
+                .sinking(colors.surface, padding.calculateBottomPadding())
+        ) {
+            when (destination) {
+                is Chat ->
                     Messages(
                         well,
-                        conversation,
+                        destination,
                         composer,
-                        moving?.feed ?: feed,
+                        feed,
                         padding,
                         go,
-                        onNewSession = { speed -> newSession(conversation, speed) },
+                        slide,
                     )
-                }
-            }
-            if (draft != null) {
-                Box(
-                    if (chat != null) Modifier.layout { _, _ -> layout(0, 0) {} }
-                    else
-                        Modifier.fillMaxSize()
-                            .graphicsLayer { translationY = -size.height * rise(draft) }
-                            .background(colors.surface)
-                ) {
+                is Draft ->
                     Welcome(
                         well,
-                        draft,
+                        destination,
+                        active,
                         padding,
+                        slide,
                         opener,
                         hostsOpener,
                         onPick = { sheet = "directory" },
                         onAddHost = { adding = true },
                     )
-                }
             }
         }
     }
+    if (!active) return
     AddHostDialog(adding, hostsOpener, well) { adding = false }
-    if (chat != null) {
-        InfoSheet(
-            sheet == "info",
-            chat,
-            well,
-            opener,
-            onTree = { sheet = "tree" },
-            onDismiss = { sheet = null },
-        )
-        TreeSheet(sheet == "tree", chat, well, opener, onMove = go, onDismiss = { sheet = null })
-    } else if (draft != null) {
-        DirectoryPicker(
-            sheet == "directory",
-            well,
-            draft.host,
-            draft.dir,
-            opener,
-            onPick = { draft.dir = it },
-            onDismiss = { sheet = null },
-        )
+    when (destination) {
+        is Chat -> {
+            InfoSheet(
+                sheet == "info",
+                destination,
+                well,
+                opener,
+                onTree = { sheet = "tree" },
+                onDismiss = { sheet = null },
+            )
+            TreeSheet(
+                sheet == "tree",
+                destination,
+                well,
+                opener,
+                onMove = go,
+                onDismiss = { sheet = null },
+            )
+        }
+        is Draft ->
+            DirectoryPicker(
+                sheet == "directory",
+                well,
+                destination.host,
+                destination.dir,
+                opener,
+                onPick = { destination.dir = it },
+                onDismiss = { sheet = null },
+            )
     }
 }
 

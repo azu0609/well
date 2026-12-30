@@ -161,7 +161,7 @@ internal fun Modifier.holdToDictate(
                     if (ended == true) tapped()
                     if (ended != null) return@awaitEachGesture
                 }
-                if (state.transcribing || state.dictating) return@awaitEachGesture
+                if (state.dictation.listening) return@awaitEachGesture
                 if (!state.dictation.permitted) {
                     state.dictation.askPermission()
                     return@awaitEachGesture

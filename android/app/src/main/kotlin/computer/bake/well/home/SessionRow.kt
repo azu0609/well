@@ -83,6 +83,7 @@ internal fun SessionRow(
     chosen: Boolean?,
     shape: Shape,
     onClick: () -> Unit,
+    onOpenInTab: (() -> Unit)?,
     onSelect: () -> Unit,
     onChangeIcon: (opener: FocusRequester, bottom: Float) -> Unit,
     onDelete: (opener: FocusRequester) -> Unit,
@@ -93,7 +94,10 @@ internal fun SessionRow(
     val menu = rememberContextMenuState()
     MenuRow(
         menu,
-        listOf(
+        listOfNotNull(
+            onOpenInTab?.let {
+                DropdownItem(stringResource(R.string.open_in_new_tab), onClick = it)
+            },
             DropdownItem(
                 stringResource(R.string.change_icon),
                 onClick = { onChangeIcon(menu.opener, menu.bounds.bottom) },
@@ -173,13 +177,17 @@ internal fun SubagentRow(
     chosen: Boolean?,
     shape: Shape,
     onClick: () -> Unit,
+    onOpenInTab: (() -> Unit)?,
     onSelect: () -> Unit,
     onDelete: (opener: FocusRequester) -> Unit,
 ) {
     val menu = rememberContextMenuState()
     MenuRow(
         menu,
-        listOf(
+        listOfNotNull(
+            onOpenInTab?.let {
+                DropdownItem(stringResource(R.string.open_in_new_tab), onClick = it)
+            },
             DropdownItem(stringResource(R.string.select), onClick = onSelect),
             DropdownItem(
                 stringResource(R.string.delete_session),
@@ -259,7 +267,7 @@ private fun MenuRow(
 }
 
 @Composable
-private fun Mark(session: Summary) {
+internal fun Mark(session: Summary) {
     when {
         session.running ->
             InfiniteProgressIndicator(

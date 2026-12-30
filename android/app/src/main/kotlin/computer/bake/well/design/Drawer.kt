@@ -109,7 +109,7 @@ fun rememberDrawerState(): DrawerState {
 data class Dock(val width: Dp, val seam: Dp = 0.dp)
 
 private val InsetGap = 8.dp
-private val InsetCorner = 20.dp
+internal val InsetCorner = 20.dp
 private val InsetElevation = 4.dp
 
 @Composable

@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
@@ -72,6 +71,7 @@ import computer.bake.well.design.Empty
 import computer.bake.well.design.Solar
 import computer.bake.well.design.Trouble
 import computer.bake.well.design.backdrop
+import computer.bake.well.design.sinking
 import computer.bake.well.model.Host
 import computer.bake.well.model.Target
 import computer.bake.well.model.Well
@@ -81,15 +81,11 @@ import computer.bake.well.settings.IconSheet
 import computer.bake.well.text.directoryOf
 import computer.bake.well.text.stem
 import kotlin.math.roundToInt
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
-private val CardRadius = 20.dp
 
 private enum class Vacancy(
     val icon: ImageVector,
@@ -112,8 +108,7 @@ private class Removal(val targets: List<Target>, val opener: FocusRequester) {
 fun Sidebar(
     well: Well,
     open: Boolean,
-    onOpen: (Host, String) -> Unit,
-    onNew: () -> Unit,
+    onOpen: (Target, Boolean) -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -157,6 +152,7 @@ fun Sidebar(
             Modifier.fillMaxSize()
                 .layerBackdrop(backdrop)
                 .background(MiuixTheme.colorScheme.backdrop)
+                .sinking(MiuixTheme.colorScheme.backdrop, with(density) { bar.toDp() })
                 .offset { IntOffset(0, -lift.roundToInt()) }
                 .overscroll(pull)
         ) {
@@ -244,9 +240,10 @@ fun Sidebar(
                                         key(line.target) {
                                             val (host, session) = line.host to line.session
                                             val target = line.target
-                                            val current =
-                                                well.chat?.let { Target(it.host, it.path) } ==
-                                                    target
+                                            val current = well.tab?.target == target
+                                            val inTab: (() -> Unit)? =
+                                                if (well.isOpen(target)) null
+                                                else ({ onOpen(target, true) })
                                             val chosen = selection?.contains(target)
                                             val shape =
                                                 cardSlice(
@@ -255,7 +252,7 @@ fun Sidebar(
                                                 )
                                             val click = {
                                                 when (val before = selection) {
-                                                    null -> onOpen(host, session.path)
+                                                    null -> onOpen(target, false)
                                                     else ->
                                                         selection =
                                                             if (target in before) before - target
@@ -274,6 +271,7 @@ fun Sidebar(
                                                     chosen,
                                                     shape,
                                                     onClick = click,
+                                                    onOpenInTab = inTab,
                                                     onSelect = select,
                                                     onDelete = delete,
                                                 )
@@ -286,6 +284,7 @@ fun Sidebar(
                                                     chosen = chosen,
                                                     shape = shape,
                                                     onClick = click,
+                                                    onOpenInTab = inTab,
                                                     onSelect = select,
                                                     onChangeIcon = { row, bottom ->
                                                         opener = row
@@ -356,15 +355,6 @@ fun Sidebar(
                     )
                 } else {
                     HostsButton(well, backdrop, onSettings)
-                    Spacer(Modifier.weight(1f))
-                    GlassIconButton(onClick = onNew, backdrop = backdrop, size = 48.dp) {
-                        Icon(
-                            Solar.AddLinear,
-                            stringResource(R.string.new_session),
-                            Modifier.size(24.dp),
-                            tint = MiuixTheme.colorScheme.onSurface,
-                        )
-                    }
                 }
             }
         }

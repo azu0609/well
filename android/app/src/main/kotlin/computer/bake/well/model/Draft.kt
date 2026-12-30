@@ -36,10 +36,10 @@ class Draft(private val well: Well, host: Host, dir: String) : Destination {
 
     override suspend fun send(text: String) {
         val (from, directory, settings) = Triple(host, dir, picked)
+        val origin = well.selected
         val path = from.server.begin(directory, text)
         if (settings.isNotEmpty()) from.server.append(path, set(settings))
         from.server.send(path, text)
-        well.begun(from, directory)
-        if (well.destination === this && host === from && dir == directory) well.open(from, path)
+        well.begun(this, from, directory, path, origin)
     }
 }

@@ -15,6 +15,8 @@ import computer.bake.well.text.directoryOf
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -65,7 +67,11 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
     private var offset = 0L
     private var seenQueued = false
 
-    suspend fun run() = coroutineScope {
+    private val following = Mutex()
+
+    suspend fun run() = following.withLock { follow() }
+
+    private suspend fun follow() = coroutineScope {
         var scheduled = false
         while (true) {
             try {

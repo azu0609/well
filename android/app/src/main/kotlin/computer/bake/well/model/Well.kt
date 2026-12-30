@@ -92,20 +92,20 @@ class Well(
     val tab
         get() = if (atHome) home else selected
 
-    private var unsent by mutableStateOf(emptyMap<Target, Visit>())
-    private val showing by derivedStateOf { opened.associateBy { it.target } }
-
-    fun isOpen(target: Target) = target in showing
+    private var unsent by mutableStateOf(emptyMap<Target, Session>())
+    private val attached by derivedStateOf {
+        opened.flatMap { it.sessions }.associateBy { it.target }
+    }
 
     init {
         prefs[TABS]
             ?.let { Json.decodeFromString<Shelf>(it) }
             ?.let { shelf ->
-                val sessions = mutableMapOf<Target, Visit>()
+                val sessions = mutableMapOf<Target, Session>()
                 val restored =
                     shelf.tabs.map { kept ->
-                        val visits = (kept.history + kept).mapNotNull { restore(it, sessions) }
-                        visits.takeIf { it.isNotEmpty() }?.let(::Tab)
+                        val history = (kept.history + kept).mapNotNull { restore(it, sessions) }
+                        history.takeIf { it.isNotEmpty() }?.let(::Tab)
                     }
                 opened = restored.filterNotNull().filter { it.chat != null }
                 home = restored.firstOrNull { it?.draft != null }
@@ -118,8 +118,8 @@ class Well(
                 unsent =
                     shelf.unsent
                         .mapNotNull { kept ->
-                            val visit = restore(kept, sessions) ?: return@mapNotNull null
-                            visit.target?.let { it to visit }
+                            val session = restore(kept, sessions) ?: return@mapNotNull null
+                            session.target?.let { it to session }
                         }
                         .toMap()
             }
@@ -142,26 +142,26 @@ class Well(
     }
 
     private fun keep(tab: Tab): Kept =
-        keep(tab.current).copy(history = tab.visits.dropLast(1).map(::keep))
+        keep(tab.current).copy(history = tab.sessions.dropLast(1).map(::keep))
 
-    private fun keep(visit: Visit): Kept {
-        val to = visit.destination
-        return Kept(to.host.id, to.session, to.dir, visit.composer.field.text.toString())
+    private fun keep(session: Session): Kept {
+        val to = session.destination
+        return Kept(to.host.id, to.session, to.dir, session.composer.field.text.toString())
     }
 
-    private fun restore(kept: Kept, sessions: MutableMap<Target, Visit>): Visit? {
+    private fun restore(kept: Kept, sessions: MutableMap<Target, Session>): Session? {
         val host = host(kept.host) ?: return null
-        val path = kept.session ?: return Visit(this, Draft(this, host, kept.dir), kept.text)
+        val path = kept.session ?: return Session(this, Draft(this, host, kept.dir), kept.text)
         return sessions.getOrPut(Target(host, path)) {
-            Visit(this, Chat(this, host, path), kept.text)
+            Session(this, Chat(this, host, path), kept.text)
         }
     }
 
-    private fun blank() = usual?.let { Tab(listOf(Visit(this, Draft(this, it, directory(it))))) }
+    private fun blank() = usual?.let { Tab(Session(this, Draft(this, it, directory(it)))) }
 
     fun select(to: Tab) {
-        selected = to
-        atHome = false
+        if (to !== home) selected = to
+        atHome = to === home
     }
 
     private fun insert(to: Tab, after: Tab?) {
@@ -181,71 +181,70 @@ class Well(
     fun open(host: Host, path: String, newTab: Boolean = false): Tab =
         open(Target(host, path), if (newTab) Open.Beside else Open.Follow)
 
+    private fun resume(target: Target): Session? =
+        unsent[target]?.also { unsent -= target } ?: attached[target]
+
     private fun open(target: Target, mode: Open): Tab {
-        showing[target]?.let {
-            select(it)
-            return it
-        }
-        val visit =
-            unsent[target]
-                ?: opened.firstNotNullOfOrNull { tab -> tab.visits.find { it.target == target } }
-                ?: Visit(this, Chat(this, target.host, target.path))
         val here = tab
-        unsent -= target
-        if (mode == Open.Beside || here?.chat == null) {
-            val added = Tab(listOf(visit))
+        if (mode != Open.Beside && here != null && here.target == target) return here
+        val session = resume(target) ?: Session(this, Chat(this, target.host, target.path))
+        if (here == null || here === home || mode == Open.Beside) {
+            val added =
+                if (here != null && here === home) {
+                    home = Tab(here.current)
+                    here.replace(session)
+                    here
+                } else Tab(session)
             insert(added, selected)
             select(added)
             return added
         }
-        if (mode == Open.Follow) here.visits += visit
+        if (mode == Open.Follow) here.follow(session)
         else {
-            rememberDrafts(here.visits.filterNot { it === visit })
-            here.visits = listOf(visit)
+            val previous = here.sessions
+            here.replace(session)
+            rememberDrafts(previous)
         }
         return here
     }
 
-    private fun rememberDrafts(visits: List<Visit>) {
-        for (visit in visits) {
-            val target = visit.target ?: continue
-            if (visit.composer.hasInput) unsent += target to visit
+    private fun rememberDrafts(sessions: List<Session>) {
+        for (session in sessions) {
+            val target = session.target ?: continue
+            if (session.composer.hasInput && target !in attached) unsent += target to session
         }
     }
 
-    fun canGoBack(from: Tab?) = from?.previous != null || (from === home && selected != null)
+    fun canGoBack(from: Tab?) = from?.canGoBack == true || (from === home && selected != null)
 
     fun back() {
         val here = tab ?: return
-        if (here === home) {
-            selected?.let(::select)
-            return
-        }
-        val previous = here.previous ?: return
-        val existing = showing[previous.target]
-        if (existing == null) {
-            rememberDrafts(listOf(here.current))
-            here.visits = here.visits.dropLast(1)
-        } else {
-            here.visits =
-                here.visits.dropLast(2).dropLastWhile { it === here.current } + here.current
-            select(existing)
+        if (here === home) selected?.let(::select)
+        else if (here.canGoBack) {
+            val previous = here.current
+            here.back()
+            rememberDrafts(listOf(previous))
         }
     }
 
     fun newTab(host: Host? = tab?.chat?.host, dir: String? = tab?.chat?.dir): Tab? {
         val to = home ?: return null
-        if (!to.composer.hasInput) {
+        if (!atHome || !to.composer.hasInput) {
             to.draft?.let { draft ->
                 host?.let(draft::move)
                 dir?.let { draft.dir = it }
             }
         }
-        atHome = true
+        select(to)
         return to
     }
 
-    fun close(gone: (Tab) -> Boolean) {
+    fun close(tab: Tab) {
+        close { it === tab }
+        rememberDrafts(tab.sessions)
+    }
+
+    private fun close(gone: (Tab) -> Boolean) {
         val at = opened.indexOf(selected).coerceAtLeast(0)
         val nearest = opened.drop(at) + opened.take(at).reversed()
         opened = opened.filterNot(gone)
@@ -253,27 +252,15 @@ class Well(
         if (selected == null) atHome = true
     }
 
-    private fun forget(gone: (Visit) -> Boolean) {
+    private fun forget(gone: (Session) -> Boolean) {
         unsent = unsent.filterValues { !gone(it) }
         if (home?.current?.let(gone) == true) home = blank()
-        val visible = opened.mapTo(mutableSetOf()) { it.current }
-        close { tab ->
-            val left =
-                buildList<Visit> {
-                    for (visit in tab.visits) if (!gone(visit) && visit !== lastOrNull()) add(visit)
-                }
-            val remaining = left.dropLastWhile { it !== tab.current && it in visible }
-            if (remaining.isNotEmpty()) {
-                tab.visits = remaining
-                visible += tab.current
-            }
-            remaining.isEmpty()
-        }
+        close { it.forget(gone) }
     }
 
     fun delete(targets: Collection<Target>) {
-        forget { visit ->
-            val target = visit.target
+        forget { session ->
+            val target = session.target
             target != null && targets.any { target == it || target in it }
         }
         targets
@@ -314,15 +301,17 @@ class Well(
         prefs[DIRECTORY + host.id] = dir
         val page = home ?: return
         if (page.draft !== draft || draft.host !== host || draft.dir != dir) return
-        val existing = showing[Target(host, path)]
-        home = blank()
-        if (existing != null) {
-            if (atHome) select(existing)
-            return
+        val existing = resume(Target(host, path))
+        if (origin == null) {
+            home = blank()
+            if (existing != null) page.replace(existing)
+            else page.current.destination = Chat(this, host, path)
+        } else {
+            home = Tab(page.current)
+            page.replace(existing ?: Session(this, Chat(this, host, path)))
         }
-        page.current.destination = Chat(this, host, path)
         insert(page, origin)
-        if (atHome) select(page)
+        if (atHome && (selected === origin || selected == null)) select(page)
     }
 
     fun toast(phrase: Phrase) {

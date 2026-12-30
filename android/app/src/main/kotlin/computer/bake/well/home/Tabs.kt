@@ -153,7 +153,7 @@ internal fun AnimatedVisibilityScope.Tabs(
                     live,
                     presence = { if (current) presence else 1f },
                     onOpen = { onOpen(tab) },
-                    onClose = { well.close { it === tab } },
+                    onClose = { well.close(tab) },
                     Modifier.animateItem(placementSpec = spring(0.83f, 420f))
                         .morph(
                             shared,
@@ -250,7 +250,7 @@ private fun TabCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            session?.let { Mark(it) }
+            Mark(session)
             IconButton(onClose, minWidth = 48.dp, minHeight = 48.dp) {
                 Icon(
                     Solar.CloseLinear,

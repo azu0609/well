@@ -241,9 +241,7 @@ fun Sidebar(
                                             val (host, session) = line.host to line.session
                                             val target = line.target
                                             val current = well.tab?.target == target
-                                            val inTab: (() -> Unit)? =
-                                                if (well.isOpen(target)) null
-                                                else ({ onOpen(target, true) })
+                                            val inTab = { onOpen(target, true) }
                                             val chosen = selection?.contains(target)
                                             val shape =
                                                 cardSlice(

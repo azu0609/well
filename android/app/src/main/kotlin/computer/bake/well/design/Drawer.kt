@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.offset
 import androidx.compose.ui.util.lerp
 import androidx.window.core.layout.WindowSizeClass.Companion.HEIGHT_DP_MEDIUM_LOWER_BOUND
 import androidx.window.core.layout.WindowSizeClass.Companion.WIDTH_DP_EXPANDED_LOWER_BOUND
+import androidx.window.core.layout.WindowSizeClass.Companion.WIDTH_DP_MEDIUM_LOWER_BOUND
 import computer.bake.well.R
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -112,17 +114,28 @@ private val InsetGap = 8.dp
 internal val InsetCorner = 20.dp
 private val InsetElevation = 4.dp
 
+data class Workspace(val dock: Dock?, val strip: Boolean) {
+    val framed
+        get() = dock != null || strip
+
+    val bottom
+        get() = if (strip) 12.dp else NavBarHeight
+}
+
 @Composable
-fun currentDock(): Dock? {
+fun currentWorkspace(): Workspace {
     val window = currentWindowAdaptiveInfoV2()
     val hinge = window.windowPosture.separatingVerticalHingeBounds.firstOrNull()
     val size = window.windowSizeClass
-    return when {
-        hinge != null -> with(LocalDensity.current) { Dock(hinge.left.toDp(), hinge.width.toDp()) }
-        size.isWidthAtLeastBreakpoint(WIDTH_DP_EXPANDED_LOWER_BOUND) &&
-            size.isHeightAtLeastBreakpoint(HEIGHT_DP_MEDIUM_LOWER_BOUND) -> Dock(360.dp)
-        else -> null
-    }
+    val tall = size.isHeightAtLeastBreakpoint(HEIGHT_DP_MEDIUM_LOWER_BOUND)
+    val dock =
+        when {
+            hinge != null ->
+                with(LocalDensity.current) { Dock(hinge.left.toDp(), hinge.width.toDp()) }
+            tall && size.isWidthAtLeastBreakpoint(WIDTH_DP_EXPANDED_LOWER_BOUND) -> Dock(360.dp)
+            else -> null
+        }
+    return Workspace(dock, tall && size.isWidthAtLeastBreakpoint(WIDTH_DP_MEDIUM_LOWER_BOUND))
 }
 
 // The drawer only translates layers, so the inactive pane must have input, focus and semantics
@@ -130,22 +143,24 @@ fun currentDock(): Dock? {
 @Composable
 fun Drawer(
     state: DrawerState,
+    workspace: Workspace,
     sidebar: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
-    dock: Dock? = null,
+    header: @Composable () -> Unit = {},
     blur: () -> Dp = { 0.dp },
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val dock = workspace.dock
     val anchored = state.anchored
     val modal = state.isOpen && dock == null
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(state.isOpen) { focusManager.clearFocus() }
+    LaunchedEffect(modal) { if (modal) focusManager.clearFocus() }
     val sidebarFocus = remember { FocusRequester() }
     val contentFocus = remember { FocusRequester() }
     val surface = MiuixTheme.colorScheme.surface
     val backdrop = MiuixTheme.colorScheme.backdrop
     val dim = MiuixTheme.colorScheme.surfaceContainerHighest
-    val corner = if (dock == null) rememberNavSystemCornerRadius() else InsetCorner
+    val corner = rememberNavSystemCornerRadius()
     val fling = AnchoredDraggableDefaults.flingBehavior(anchored)
     val spill = remember(fling) { Spill(anchored, fling) }
 
@@ -153,7 +168,7 @@ fun Drawer(
         modifier
             // At rest, a modal page's clipped corners must blend in with the page.
             .drawBehind {
-                drawRect(if (dock != null || anchored.offset > 0f) backdrop else surface)
+                drawRect(if (workspace.framed || anchored.offset > 0f) backdrop else surface)
             }
             .anchoredDraggable(
                 anchored,
@@ -162,7 +177,7 @@ fun Drawer(
                 flingBehavior = fling,
             )
     ) {
-        val sidebarWidth = dock?.width ?: (maxWidth * 0.84f)
+        val sidebarWidth = dock?.width ?: if (workspace.strip) 400.dp else maxWidth * 0.84f
         val width = with(LocalDensity.current) { sidebarWidth.toPx() }
         SideEffect {
             anchored.updateAnchors(
@@ -206,14 +221,16 @@ fun Drawer(
 
         Box(
             Modifier.fillMaxSize()
-                .then(if (dock == null) Modifier else Modifier.inset(dock, progress))
-                .graphicsLayer {
-                    if (dock == null) translationX = offset()
-                    shape = RoundedCornerShape(corner)
-                    shadowElevation =
-                        if (dock == null) 16.dp.toPx() * scrim() else InsetElevation.toPx()
-                }
-                .squircleClip(corner)
+                .then(
+                    if (dock != null) Modifier.inset(dock, progress)
+                    else
+                        Modifier.graphicsLayer {
+                                translationX = offset()
+                                shape = RoundedCornerShape(corner)
+                                shadowElevation = 16.dp.toPx() * scrim()
+                            }
+                            .squircleClip(corner)
+                )
                 .graphicsLayer {
                     val blur = blur().toPx()
                     renderEffect = if (blur > 0f) BlurEffect(blur, blur, TileMode.Decal) else null
@@ -222,16 +239,31 @@ fun Drawer(
                     drawContent()
                     drawRect(dim, alpha = 0.2f * scrim())
                 }
-                .background(surface)
+                .background(if (workspace.framed) backdrop else surface)
                 // Consume pointer events: otherwise taps on empty content fall through to the
                 // sidebar.
                 .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
         ) {
-            Box(
+            Column(
                 Modifier.fillMaxSize()
-                    .pane(active = !modal, self = contentFocus, fallback = sidebarFocus),
-                content = content,
-            )
+                    .pane(active = !modal, self = contentFocus, fallback = sidebarFocus)
+                    .then(
+                        if (dock == null && workspace.strip) Modifier.windowInsetsPadding(Frame)
+                        else Modifier
+                    )
+            ) {
+                header()
+                val panel =
+                    if (workspace.framed)
+                        Modifier.graphicsLayer {
+                                shape = RoundedCornerShape(InsetCorner)
+                                shadowElevation = InsetElevation.toPx()
+                            }
+                            .squircleClip(InsetCorner)
+                            .background(surface)
+                    else Modifier
+                Box(Modifier.fillMaxSize().then(panel), content = content)
+            }
             if (modal) {
                 val close = stringResource(R.string.close_sidebar)
                 Box(
@@ -253,6 +285,13 @@ fun Drawer(
 private val Sides
     @Composable get() = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
 
+private val Frame
+    @Composable
+    get() =
+        WindowInsets.systemBars
+            .union(WindowInsets.displayCutout)
+            .union(WindowInsets(InsetGap, InsetGap, InsetGap, InsetGap))
+
 // A docked sidebar keeps its full width, so its rows don't reflow while it slides past its own
 // edge.
 private fun Modifier.dock(width: Dp, progress: () -> Float) =
@@ -266,10 +305,7 @@ private fun Modifier.dock(width: Dp, progress: () -> Float) =
 
 @Composable
 private fun Modifier.inset(dock: Dock, progress: () -> Float): Modifier {
-    val frame =
-        WindowInsets.systemBars
-            .union(WindowInsets.displayCutout)
-            .union(WindowInsets(InsetGap, InsetGap, InsetGap, InsetGap))
+    val frame = Frame
     return layout { measurable, constraints ->
             val closed = frame.getLeft(this, layoutDirection)
             val open = (dock.width + dock.seam).roundToPx()

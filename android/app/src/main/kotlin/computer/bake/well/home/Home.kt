@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -46,11 +47,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import computer.bake.well.chat.ChatPage
 import computer.bake.well.chat.Hostless
+import computer.bake.well.composer.Composer
 import computer.bake.well.composer.DictationOverlay
 import computer.bake.well.composer.TileSize
 import computer.bake.well.design.Drawer
 import computer.bake.well.design.InsetCorner
-import computer.bake.well.design.currentDock
+import computer.bake.well.design.LocalCover
+import computer.bake.well.design.currentWorkspace
 import computer.bake.well.design.rememberDrawerState
 import computer.bake.well.model.Tab
 import computer.bake.well.model.Well
@@ -64,10 +67,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 fun Home(well: Well, onSettings: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val nav = remember { Navigator(scope) }
     val drawer = rememberDrawerState()
-    val dock = currentDock()
-    val docked = dock != null
+    val workspace = currentWorkspace()
+    val strip = workspace.strip
+    val nav = remember(strip) { Navigator(scope) }
+    val docked = workspace.dock != null
     val modal = !docked && drawer.isOpen
     val active = nav.place == Place.Session && !modal
     val tab = well.tab
@@ -75,7 +79,6 @@ fun Home(well: Well, onSettings: () -> Unit) {
     val home = well.home
     val origin = well.selected
     val haptics = LocalHapticFeedback.current
-    var typing by remember { mutableStateOf(false) }
     val deck =
         if (home == null) null
         else
@@ -88,11 +91,7 @@ fun Home(well: Well, onSettings: () -> Unit) {
             }
 
     val focus = LocalFocusManager.current
-    LaunchedEffect(active) {
-        if (active) return@LaunchedEffect
-        focus.clearFocus()
-        typing = false
-    }
+    LaunchedEffect(active) { if (!active) focus.clearFocus() }
     BackHandler(enabled = active && well.canGoBack(tab), onBack = well::back)
     PredictiveBackHandler(
         enabled = nav.place == Place.Tabs && !modal,
@@ -104,14 +103,18 @@ fun Home(well: Well, onSettings: () -> Unit) {
     fun show(to: Tab?) {
         if (modal) drawer.close()
         scope.launch {
-            if (to != null && (nav.place != Place.Session || (tab === home && to !== origin)))
-                deck?.snap(to)
+            if (nav.place == Place.Session) return@launch
+            if (to != null) deck?.snap(to)
             nav.go(Place.Session)
         }
     }
-    val newTab = {
+    fun newTab() {
         if (nav.place == Place.Session && tab?.draft != null) composer?.focusRequested = true
         show(well.newTab())
+    }
+    fun select(to: Tab) {
+        well.select(to)
+        show(to)
     }
 
     val shared = well.platform.shared
@@ -124,10 +127,28 @@ fun Home(well: Well, onSettings: () -> Unit) {
             well.platform.shared = null
         }
 
+    val tabs = well.opened
     val shortcuts = Modifier.shortcuts { shortcut ->
         when (shortcut) {
             Shortcut.NewSession -> {
-                well.newTab().also(::show)?.composer?.focusRequested = true
+                val to = well.newTab()
+                to?.composer?.focusRequested = true
+                show(to)
+                true
+            }
+            Shortcut.NextTab,
+            Shortcut.PreviousTab -> {
+                if (origin == null) return@shortcuts false
+                val index = tabs.indexOf(tab)
+                select(
+                    if (shortcut == Shortcut.NextTab) tabs.getOrNull(index + 1) ?: tabs.first()
+                    else tabs.getOrNull(index - 1) ?: tabs.last()
+                )
+                true
+            }
+            Shortcut.CloseTab -> {
+                if (!active || tab == null || origin == null) return@shortcuts false
+                if (tab === home) well.back() else well.close(tab)
                 true
             }
             Shortcut.Sidebar -> {
@@ -152,18 +173,27 @@ fun Home(well: Well, onSettings: () -> Unit) {
             }
         }
     val places = rememberTransition(nav.state)
-    val visibility = places.visibility(Place.Session)
-    val tabsVisibility = places.visibility(Place.Tabs)
-    val sessionAlpha by visibility.presence(until = 0.5f)
-    val selected by animateFloatAsState(if (nav.place == Place.Session) 1f else 0f)
     val blur by animateDpAsState(if (composer?.dictating == true) 24.dp else 0.dp)
-    val corner = if (docked) InsetCorner else rememberNavSystemCornerRadius()
+    val corner = if (workspace.framed) InsetCorner else rememberNavSystemCornerRadius()
 
     Box(Modifier.fillMaxSize().then(shortcuts)) {
         Drawer(
             state = drawer,
-            dock = dock,
+            workspace = workspace,
             blur = { blur },
+            header = {
+                if (strip)
+                    TabStrip(
+                        tabs,
+                        tab,
+                        sidebar = drawer.isOpen,
+                        unread = unread,
+                        onSidebar = drawer::toggle,
+                        onSelect = ::select,
+                        onClose = well::close,
+                        onNew = ::newTab,
+                    )
+            },
             sidebar = { modifier ->
                 Sidebar(
                     well,
@@ -183,9 +213,25 @@ fun Home(well: Well, onSettings: () -> Unit) {
                         if (frame == null) drawContent()
                         else frame.record { this@drawWithContent.drawContent() }
                     }
-            if (home == null || deck == null) Welcoming(well, session)
+            if (home == null || deck == null || tab == null) Welcoming(well, session)
             else
-                Deck(deck, well, home, corner, session) { page, visible ->
+                Deck(
+                    deck,
+                    well,
+                    home,
+                    corner,
+                    workspace.bottom,
+                    session,
+                    composer = { backdrop, modifier ->
+                        Composer(
+                            well,
+                            tab,
+                            active,
+                            backdrop,
+                            Modifier.slidesDeck(deck, sliding).then(modifier),
+                        )
+                    },
+                ) { page, visible, covered ->
                     val current = page === tab
                     key(page.current) {
                         ChatPage(
@@ -193,18 +239,21 @@ fun Home(well: Well, onSettings: () -> Unit) {
                             page,
                             visible = visible && places.shows(Place.Session),
                             active = current && active,
-                            typing = typing,
-                            onTyping = { typing = it },
-                            inset = docked,
+                            covered = covered,
+                            workspace = workspace,
                             slide =
                                 deck.pull.takeIf {
                                     (active && current && origin != null) ||
                                         (it.launching && page === origin)
                                 },
-                            sliding = { slidesDeck(deck, sliding) },
                         )
                     }
                 }
+            if (strip) return@Drawer
+            val visibility = places.visibility(Place.Session)
+            val tabsVisibility = places.visibility(Place.Tabs)
+            val sessionAlpha by visibility.presence(until = 0.5f)
+            val selected by animateFloatAsState(if (nav.place == Place.Session) 1f else 0f)
             SharedTransitionLayout(Modifier.fillMaxSize()) {
                 places.AnimatedVisibility(
                     { it == Place.Tabs },
@@ -215,10 +264,8 @@ fun Home(well: Well, onSettings: () -> Unit) {
                         well,
                         this@SharedTransitionLayout,
                         live = !places.shows(Place.Session),
-                    ) {
-                        well.select(it)
-                        show(it)
-                    }
+                        onOpen = ::select,
+                    )
                 }
                 if (places.shows(Place.Session)) {
                     val morph =
@@ -245,7 +292,7 @@ fun Home(well: Well, onSettings: () -> Unit) {
                         tabs = nav.place == Place.Tabs,
                         open = well.opened.size,
                         onSidebar = drawer::toggle,
-                        onNew = newTab,
+                        onNew = ::newTab,
                         onTabs = { nav.toggle(Place.Tabs) },
                         Modifier.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 2f)
                             .then(
@@ -280,9 +327,11 @@ private fun Welcoming(well: Well, modifier: Modifier) {
 private fun Modifier.shortcuts(onShortcut: (Shortcut) -> Boolean): Modifier {
     val view = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val cover = LocalCover.current
     val current by rememberUpdatedState(onShortcut)
     val take = { event: KeyEvent ->
-        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+        (cover == null || cover.modals == 0) &&
+            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
             Shortcut.of(event)?.let { current(it) } == true
     }
     DisposableEffect(view) {
@@ -290,5 +339,8 @@ private fun Modifier.shortcuts(onShortcut: (Shortcut) -> Boolean): Modifier {
         view.addOnUnhandledKeyEventListener(listener)
         onDispose { view.removeOnUnhandledKeyEventListener(listener) }
     }
-    return onKeyEvent { take(it.nativeKeyEvent) }
+    return onPreviewKeyEvent {
+            it.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_TAB && take(it.nativeKeyEvent)
+        }
+        .onKeyEvent { take(it.nativeKeyEvent) }
 }

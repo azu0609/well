@@ -11,7 +11,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,7 +65,6 @@ internal fun NavBar(
     onTabs: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MiuixTheme.colorScheme
     Row(
         modifier.fillMaxWidth().wrapContentWidth().width(400.dp).height(NavBarHeight),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -74,19 +72,7 @@ internal fun NavBar(
     ) {
         val sidebarLabel = stringResource(if (unread) R.string.sidebar_unread else R.string.sidebar)
         NavItem(sidebar, sidebarLabel, onSidebar) { tint ->
-            Icon(
-                if (sidebar) Solar.PanelLeftBold else Solar.PanelLeftLinear,
-                null,
-                Modifier.size(26.dp),
-                tint = tint,
-            )
-            if (unread)
-                Box(
-                    Modifier.align(Alignment.Center)
-                        .offset(x = 12.dp, y = (-11).dp)
-                        .size(8.dp)
-                        .background(colors.primary, CircleShape)
-                )
+            SidebarIcon(sidebar, unread, tint)
         }
         Box {
             NewButton(new, onNew)
@@ -99,11 +85,30 @@ internal fun NavBar(
 }
 
 @Composable
+internal fun SidebarIcon(open: Boolean, unread: Boolean, tint: Color) {
+    Box {
+        Icon(
+            if (open) Solar.PanelLeftBold else Solar.PanelLeftLinear,
+            null,
+            Modifier.size(26.dp),
+            tint = tint,
+        )
+        if (unread)
+            Box(
+                Modifier.align(Alignment.Center)
+                    .offset(x = 12.dp, y = (-11).dp)
+                    .size(8.dp)
+                    .background(MiuixTheme.colorScheme.primary, CircleShape)
+            )
+    }
+}
+
+@Composable
 private fun NavItem(
     selected: Boolean,
     label: String,
     onClick: () -> Unit,
-    icon: @Composable BoxScope.(tint: Color) -> Unit,
+    icon: @Composable (tint: Color) -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
     val pill by animateColorAsState(colors.onSurface.copy(alpha = if (selected) 0.08f else 0f))

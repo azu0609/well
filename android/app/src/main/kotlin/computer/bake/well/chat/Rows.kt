@@ -91,7 +91,7 @@ class Actions(
     val expanded: SnapshotStateMap<String, Boolean>,
     val onExpand: () -> Unit,
     val onOpen: (session: String) -> Unit,
-    val onOpenInTab: (session: String) -> (() -> Unit)?,
+    val onOpenInTab: (session: String) -> Unit,
     val onCopy: (String) -> Unit,
     val onEdit: (Said) -> Unit,
     val onBranch: (Reply) -> Unit,
@@ -248,14 +248,15 @@ private fun Monogram(session: String, shown: Boolean) {
 
 @Composable
 private fun senderItems(from: String, actions: Actions) =
-    listOfNotNull(
+    listOf(
         DropdownItem(
             stringResource(R.string.open_session, stem(from)),
             onClick = { actions.onOpen(from) },
         ),
-        actions.onOpenInTab(from)?.let {
-            DropdownItem(stringResource(R.string.open_in_new_tab), onClick = it)
-        },
+        DropdownItem(
+            stringResource(R.string.open_in_new_tab),
+            onClick = { actions.onOpenInTab(from) },
+        ),
     )
 
 @Composable

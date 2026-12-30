@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,10 +44,12 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import computer.bake.well.design.FootBand
-import computer.bake.well.design.NavBarHeight
+import computer.bake.well.design.readable
 import computer.bake.well.model.Tab
 import computer.bake.well.model.Well
 import kotlin.math.abs
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -86,6 +90,7 @@ internal class DeckState(tab: Tab, val pull: HomeSlide) {
     suspend fun slide(tab: Tab) {
         val from = drag.targetValue
         if (from === tab) return
+        if (pull.progress == 1f) return drag.snapTo(tab)
         val forward = drag.anchors.positionOf(tab) < drag.anchors.positionOf(from)
         val left = Leaving(from, tab, if (forward) -stride else stride)
         var x = -left.shift
@@ -134,20 +139,22 @@ internal fun Deck(
     well: Well,
     home: Tab,
     corner: Dp,
+    bottom: Dp,
     modifier: Modifier = Modifier,
-    page: @Composable (Tab, Boolean) -> Unit,
+    composer: @Composable (Backdrop, Modifier) -> Unit,
+    page: @Composable (Tab, Boolean, Dp) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val ime = WindowInsets.ime
-    val bar = WindowInsets.navigationBars.add(WindowInsets(bottom = NavBarHeight))
+    val bar = WindowInsets.navigationBars.add(WindowInsets(bottom = bottom))
     val backdrop = rememberLayerBackdrop()
     val moving by
         remember(deck) { derivedStateOf { deck.pull.progress > 0f && deck.pull.progress < 1f } }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val stride = with(density) { (maxWidth + Gap).toPx() }
         val height = constraints.maxHeight.toFloat()
-        val room = with(density) { NavBarHeight.toPx() }
+        val room = with(density) { bottom.toPx() }
         val travel = {
             (height - (ime.getBottom(density) - room).coerceAtLeast(0f)).coerceAtLeast(1f)
         }
@@ -164,7 +171,7 @@ internal fun Deck(
             if (current != null) deck.slide(current)
         }
         LaunchedEffect(deck) {
-            snapshotFlow { deck.drag.targetValue }
+            snapshotFlow { deck.drag.settledValue }
                 .collect {
                     if (well.tab === home || it === well.selected || it !in well.opened)
                         return@collect
@@ -173,28 +180,48 @@ internal fun Deck(
                 }
         }
         val nearby = if (current == null) emptyList() else deck.near(tabs, current)
-        Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            for (tab in nearby + home) {
-                key(tab) {
-                    val draft = tab === home
-                    val placed by
-                        remember(deck, draft) {
-                            derivedStateOf {
-                                if (draft) deck.pull.progress > 0f else deck.shows(tab)
+        Scaffold(
+            contentWindowInsets = WindowInsets(0),
+            bottomBar = {
+                Box {
+                    composer(
+                        backdrop,
+                        Modifier.windowInsetsPadding(
+                                bar.union(ime.add(WindowInsets(bottom = 8.dp)))
+                            )
+                            .readable(),
+                    )
+                    FootBand(
+                        backdrop,
+                        moving && ime.getBottom(density) == 0,
+                        MiuixTheme.colorScheme.surface,
+                        Modifier.align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .windowInsetsBottomHeight(bar),
+                    )
+                }
+            },
+        ) { padding ->
+            val covered = padding.calculateBottomPadding()
+            Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+                for (tab in nearby + home) {
+                    key(tab) {
+                        val draft = tab === home
+                        val placed by
+                            remember(deck, draft) {
+                                derivedStateOf {
+                                    if (draft) deck.pull.progress > 0f else deck.shows(tab)
+                                }
                             }
+                        Box(
+                            Modifier.fillMaxSize().dealt(deck, tab, draft, placed, corner, travel)
+                        ) {
+                            page(tab, placed && !atHome && !moving, covered)
                         }
-                    Box(Modifier.fillMaxSize().dealt(deck, tab, draft, placed, corner, travel)) {
-                        page(tab, placed && !atHome && !moving)
                     }
                 }
             }
         }
-        FootBand(
-            backdrop,
-            moving && ime.getBottom(density) == 0,
-            MiuixTheme.colorScheme.surface,
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(bar),
-        )
     }
 }
 

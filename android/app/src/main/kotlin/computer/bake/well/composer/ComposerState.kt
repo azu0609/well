@@ -14,7 +14,7 @@ import computer.bake.well.R
 import computer.bake.well.model.Destination
 import computer.bake.well.model.Draft
 import computer.bake.well.model.Host
-import computer.bake.well.model.Visit
+import computer.bake.well.model.Session
 import computer.bake.well.model.Well
 import computer.bake.well.model.mention
 import computer.bake.well.net.WellException
@@ -26,8 +26,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
-class ComposerState
-internal constructor(private val well: Well, private val visit: Visit, text: String) {
+class ComposerState internal constructor(private val well: Well, text: String) {
     val dictation = well.dictation
 
     val field = TextFieldState(text)
@@ -100,11 +99,9 @@ internal constructor(private val well: Well, private val visit: Visit, text: Str
     }
 
     fun attach(host: Host, previewSize: Int, source: suspend () -> List<Attachment>) = well.launch {
-        val attachments = source()
-        if (attachments.isEmpty()) return@launch
         uploading++
         try {
-            attachments.forEach { attachment ->
+            source().forEach { attachment ->
                 val path = host.server.upload(attachment.name, attachment.data)
                 val preview =
                     if (attachment.image) decodeImage(attachment.data, previewSize) else null
@@ -138,43 +135,48 @@ internal constructor(private val well: Well, private val visit: Visit, text: Str
     private fun appended(typed: CharSequence, text: String): String =
         typed.trimEnd().let { if (it.isEmpty()) text else "$it\n$text" }
 
-    private suspend fun command(destination: Destination, text: String) {
+    private suspend fun command(session: Session, destination: Destination, text: String) {
         val host = destination.host
         val dir = destination.dir
         val effect = host.server.command(dir, destination.session, text)
         if (
-            destination !== visit.destination || destination.host !== host || destination.dir != dir
+            destination !== session.destination ||
+                destination.host !== host ||
+                destination.dir != dir
         )
             throw WellException(R.string.command_elsewhere)
-        val target =
-            effect.open
-                ?.let { path ->
-                    if (path.isEmpty()) well.newTab(host, dir) else well.open(host, path)
-                }
-                ?.current ?: visit
-        for (entry in effect.inbox) target.destination.deliver(entry)
-        effect.input?.let(target.composer::input)
+        val opened =
+            effect.open?.let { path ->
+                if (path.isEmpty()) well.newTab(host, dir) else well.open(host, path)
+            }
+        val target = opened?.current?.destination ?: destination
+        val editor = opened?.composer ?: this
+        for (entry in effect.inbox) target.deliver(entry)
+        effect.input?.let(editor::input)
         effect.clipboard?.let(well.platform::copy)
         val note = effect.output.trimEnd('\n')
         if (note.isNotBlank()) {
-            if ('\n' in note || note.length > 120) target.composer.output = note
+            if ('\n' in note || note.length > 120) editor.output = note
             else well.toast(Verbatim(note))
         }
         if (effect.quit) well.platform.quit()
     }
 
-    fun submit() {
-        val destination = visit.destination
+    internal fun submit(destination: Destination) {
+        val tab = well.tab ?: return
+        val session = tab.current
+        if (tab.composer !== this || session.destination !== destination) return
+        if (busy || uploading > 0 || destination.host.error != null) return
         val text = field.text.toString().trim()
-        if (busy || text.isBlank()) return
+        if (text.isBlank()) return
         field.clearText()
         previews.clear()
         val slash = isCommand(text)
-        if (!slash) visit.feed.follow = true
+        if (!slash) tab.feed.follow = true
         busy = true
-        well.scope.launch {
+        well.scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                if (slash) command(destination, text) else destination.send(text)
+                if (slash) command(session, destination, text) else destination.send(text)
             } catch (e: WellException) {
                 append(text)
                 well.toast(e.phrase)

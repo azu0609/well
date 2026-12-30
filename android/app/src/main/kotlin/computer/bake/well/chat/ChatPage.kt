@@ -9,15 +9,12 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -32,17 +29,16 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import computer.bake.well.R
-import computer.bake.well.composer.Composer
 import computer.bake.well.design.Heading
-import computer.bake.well.design.NavBarHeight
 import computer.bake.well.design.Solar
 import computer.bake.well.design.TopBar
-import computer.bake.well.design.readable
+import computer.bake.well.design.Workspace
 import computer.bake.well.design.sinking
 import computer.bake.well.home.HomeSlide
 import computer.bake.well.model.Chat
@@ -80,16 +76,14 @@ internal fun ChatPage(
     tab: Tab,
     visible: Boolean,
     active: Boolean,
-    typing: Boolean,
-    onTyping: (Boolean) -> Unit,
-    inset: Boolean,
+    covered: Dp,
+    workspace: Workspace,
     slide: HomeSlide?,
-    sliding: @Composable Modifier.() -> Modifier,
 ) {
     var adding by remember { mutableStateOf(false) }
     val destination = tab.current.destination
     val chat = tab.chat
-    val feed = tab.current.feed
+    val feed = tab.feed
     val composer = tab.composer
     val backdrop = rememberLayerBackdrop()
     val fling = ScrollableDefaults.flingBehavior()
@@ -115,76 +109,57 @@ internal fun ChatPage(
 
     val leaving = slide?.takeIf { chat != null && it.launching }
     Scaffold(
-        topBar = {
-            Box(
-                if (leaving == null) Modifier
-                else
-                    Modifier.graphicsLayer {
-                        val progress = leaving.progress
-                        translationY = -size.height * progress
-                        alpha = 1f - progress
-                        scaleX = 1f - 0.06f * progress
-                        scaleY = scaleX
-                    }
-            ) {
-                TopBar(
-                    backdrop,
-                    scrolled = onTop,
-                    inset = inset,
-                    navigation = {
-                        if (well.canGoBack(tab))
-                            GlassIconButton(onClick = well::back) {
-                                Icon(
-                                    if (tab.draft != null) Solar.AltArrowUpLinear
-                                    else Solar.AltArrowLeftLinear,
-                                    stringResource(R.string.back),
-                                    Modifier.size(24.dp),
-                                )
-                            }
-                    },
-                    actions = {
-                        when {
-                            chat != null ->
-                                GlassIconButton(
-                                    onClick = { sheet = "info" },
-                                    modifier = Modifier.focusRequester(opener),
-                                ) {
-                                    Avatar(
-                                        chat.path,
-                                        size = GlassTopAppBarDefaults.ButtonSize - 6.dp,
-                                        ring = chat.fullness(),
-                                        ringMark = CompactAt,
+        topBar = bar@{
+                if (workspace.strip && chat == null) return@bar
+                Box(
+                    if (leaving == null) Modifier
+                    else
+                        Modifier.graphicsLayer {
+                            val progress = leaving.progress
+                            translationY = -size.height * progress
+                            alpha = 1f - progress
+                            scaleX = 1f - 0.06f * progress
+                            scaleY = scaleX
+                        }
+                ) {
+                    TopBar(
+                        backdrop,
+                        scrolled = onTop,
+                        inset = workspace.framed,
+                        navigation = {
+                            if (well.canGoBack(tab))
+                                GlassIconButton(onClick = well::back) {
+                                    Icon(
+                                        if (tab.draft != null) Solar.AltArrowUpLinear
+                                        else Solar.AltArrowLeftLinear,
+                                        stringResource(R.string.back),
+                                        Modifier.size(24.dp),
                                     )
                                 }
-                        }
-                    },
-                ) {
-                    if (chat != null) Heading(chat.host.title(chat.path), chat.status())
-                    else Heading(stringResource(R.string.new_session), tilde(destination.dir))
+                        },
+                        actions = {
+                            when {
+                                chat != null ->
+                                    GlassIconButton(
+                                        onClick = { sheet = "info" },
+                                        modifier = Modifier.focusRequester(opener),
+                                    ) {
+                                        Avatar(
+                                            chat.path,
+                                            size = GlassTopAppBarDefaults.ButtonSize - 6.dp,
+                                            ring = chat.fullness(),
+                                            ringMark = CompactAt,
+                                        )
+                                    }
+                            }
+                        },
+                    ) {
+                        if (chat != null) Heading(chat.host.title(chat.path), chat.status())
+                        else Heading(stringResource(R.string.new_session), tilde(destination.dir))
+                    }
                 }
-            }
-        },
-        bottomBar = {
-            Composer(
-                composer,
-                well,
-                destination,
-                active,
-                typing,
-                onTyping,
-                backdrop,
-                onStop = { chat?.let { well.launch { it.stop() } } },
-                stopping = chat?.stopping == true,
-                modifier =
-                    Modifier.sliding()
-                        .windowInsetsPadding(
-                            WindowInsets.navigationBars
-                                .add(WindowInsets(bottom = NavBarHeight))
-                                .union(WindowInsets.ime.add(WindowInsets(bottom = 8.dp)))
-                        )
-                        .readable(),
-            )
-        },
+            },
+        bottomBar = { Spacer(Modifier.fillMaxWidth().height(covered)) },
         floatingActionButton = {
             // Let the button fade itself; a fading layer here would clip off its shadow.
             AnimatedVisibility(

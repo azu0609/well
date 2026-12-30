@@ -7,6 +7,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 class Draft(private val well: Well, host: Host, dir: String) : Destination {
+    internal val origin
+        get() = well.selected
+
     override var host by mutableStateOf(host)
         private set
 
@@ -36,10 +39,10 @@ class Draft(private val well: Well, host: Host, dir: String) : Destination {
 
     override suspend fun send(text: String) {
         val (from, directory, settings) = Triple(host, dir, picked)
-        val origin = well.selected
+        val startedFrom = origin
         val path = from.server.begin(directory, text)
         if (settings.isNotEmpty()) from.server.append(path, set(settings))
         from.server.send(path, text)
-        well.begun(this, from, directory, path, origin)
+        well.begun(this, from, directory, path, startedFrom)
     }
 }

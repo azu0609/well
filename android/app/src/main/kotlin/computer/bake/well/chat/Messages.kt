@@ -41,7 +41,6 @@ import computer.bake.well.home.HomeSlide
 import computer.bake.well.model.Chat
 import computer.bake.well.model.Move
 import computer.bake.well.model.Pending
-import computer.bake.well.model.Target
 import computer.bake.well.model.Well
 import computer.bake.well.model.move
 import computer.bake.well.platform.decodeImage
@@ -141,10 +140,7 @@ internal fun Messages(
             expanded = feed.expanded,
             onExpand = { feed.follow = false },
             onOpen = { well.open(chat.host, it) },
-            onOpenInTab = { path ->
-                if (well.isOpen(Target(chat.host, path))) null
-                else ({ well.open(chat.host, path, newTab = true) })
-            },
+            onOpenInTab = { well.open(chat.host, it, newTab = true) },
             onCopy = well.platform::copy,
             onEdit = { said -> well.launch { go(chat.host.move(chat.path, said.end, chat.dir)) } },
             onBranch = { reply ->

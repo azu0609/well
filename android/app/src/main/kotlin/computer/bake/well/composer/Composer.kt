@@ -63,6 +63,7 @@ import computer.bake.well.design.Sheet
 import computer.bake.well.design.Solar
 import computer.bake.well.design.ifEnabled
 import computer.bake.well.model.Destination
+import computer.bake.well.model.Tab
 import computer.bake.well.model.Well
 import computer.bake.well.net.Brought
 import kotlin.math.min
@@ -76,21 +77,19 @@ import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-fun Composer(
-    state: ComposerState,
+internal fun Composer(
     well: Well,
-    destination: Destination,
+    tab: Tab,
     active: Boolean,
-    typing: Boolean,
-    onTyping: (Boolean) -> Unit,
-    backdrop: Backdrop?,
-    onStop: () -> Unit,
-    stopping: Boolean,
+    backdrop: Backdrop,
     modifier: Modifier = Modifier,
 ) {
+    val chat = tab.chat
+    val destination = tab.current.destination
+    val state = tab.composer
     val focus = remember { FocusRequester() }
-    LaunchedEffect(active, state.focusRequested) {
-        if (!active || !typing && !state.focusRequested) return@LaunchedEffect
+    LaunchedEffect(active, state, state.focusRequested) {
+        if (!active || !state.focusRequested) return@LaunchedEffect
         focus.requestFocus()
         state.focusRequested = false
     }
@@ -102,10 +101,7 @@ fun Composer(
     ) {
         Text(state.output.orEmpty(), fontFamily = Mono)
     }
-    val submit =
-        remember(state, destination) {
-            { if (destination.host.error == null) state.submit() }
-        }
+    val submit = remember(state, destination) { { state.submit(destination) } }
     val offers = rememberOffers(state, well, destination, submit)
     val brought = rememberBrought(state, destination)
     val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
@@ -129,14 +125,11 @@ fun Composer(
                 focus,
                 well,
                 destination,
-                active,
-                typing,
-                onTyping,
                 brought,
                 offers,
-                stopping,
-                onStop,
-                submit,
+                stopping = chat?.stopping == true,
+                onStop = { chat?.let { well.launch { it.stop() } } },
+                onSubmit = submit,
             )
         }
     }
@@ -148,9 +141,6 @@ private fun Prompt(
     focus: FocusRequester,
     well: Well,
     destination: Destination,
-    active: Boolean,
-    typing: Boolean,
-    onTyping: (Boolean) -> Unit,
     brought: Map<String, Brought>,
     offers: Offers,
     stopping: Boolean,
@@ -165,7 +155,7 @@ private fun Prompt(
     val selection = state.field.selection
     val empty = text.isBlank() && state.uploading == 0
     val busy = state.busy || state.transcribing || state.uploading > 0
-    val open = typing || text.isNotEmpty() || state.uploading > 0
+    val open = focused || text.isNotEmpty() || state.uploading > 0
     val progress = animateFloatAsState(if (open) 1f else 0f, spring(0.85f, 500f))
     val turn = animateFloatAsState(if (isCommand(text.trim())) 45f else 0f, spring(0.85f, 500f))
     val previews = state.previews.toMap()
@@ -192,11 +182,7 @@ private fun Prompt(
                         },
                     modifier =
                         Modifier.focusRequester(focus)
-                            .onFocusChanged {
-                                if (it.isFocused) onTyping(true)
-                                else if (focused && active) onTyping(false)
-                                focused = it.isFocused
-                            }
+                            .onFocusChanged { focused = it.isFocused }
                             .then(offers.keys)
                             .keys(focusManager) { if (!busy) onSubmit() },
                     outputTransformation =

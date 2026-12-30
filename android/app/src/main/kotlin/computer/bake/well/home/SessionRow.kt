@@ -83,7 +83,7 @@ internal fun SessionRow(
     chosen: Boolean?,
     shape: Shape,
     onClick: () -> Unit,
-    onOpenInTab: (() -> Unit)?,
+    onOpenInTab: () -> Unit,
     onSelect: () -> Unit,
     onChangeIcon: (opener: FocusRequester, bottom: Float) -> Unit,
     onDelete: (opener: FocusRequester) -> Unit,
@@ -94,10 +94,8 @@ internal fun SessionRow(
     val menu = rememberContextMenuState()
     MenuRow(
         menu,
-        listOfNotNull(
-            onOpenInTab?.let {
-                DropdownItem(stringResource(R.string.open_in_new_tab), onClick = it)
-            },
+        listOf(
+            DropdownItem(stringResource(R.string.open_in_new_tab), onClick = onOpenInTab),
             DropdownItem(
                 stringResource(R.string.change_icon),
                 onClick = { onChangeIcon(menu.opener, menu.bounds.bottom) },
@@ -177,17 +175,15 @@ internal fun SubagentRow(
     chosen: Boolean?,
     shape: Shape,
     onClick: () -> Unit,
-    onOpenInTab: (() -> Unit)?,
+    onOpenInTab: () -> Unit,
     onSelect: () -> Unit,
     onDelete: (opener: FocusRequester) -> Unit,
 ) {
     val menu = rememberContextMenuState()
     MenuRow(
         menu,
-        listOfNotNull(
-            onOpenInTab?.let {
-                DropdownItem(stringResource(R.string.open_in_new_tab), onClick = it)
-            },
+        listOf(
+            DropdownItem(stringResource(R.string.open_in_new_tab), onClick = onOpenInTab),
             DropdownItem(stringResource(R.string.select), onClick = onSelect),
             DropdownItem(
                 stringResource(R.string.delete_session),
@@ -267,26 +263,27 @@ private fun MenuRow(
 }
 
 @Composable
-internal fun Mark(session: Summary) {
+internal fun Mark(session: Summary?, idle: @Composable () -> Unit = {}) {
     when {
-        session.running ->
+        session?.running == true ->
             InfiniteProgressIndicator(
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 size = 16.dp,
             )
-        session.state == State.Failed ->
+        session?.state == State.Failed ->
             Icon(
                 Solar.DangerTriangleBoldDuotone,
                 stringResource(R.string.failed),
                 Modifier.size(18.dp),
                 tint = MiuixTheme.colorScheme.error,
             )
-        session.unread ->
+        session?.unread == true ->
             Box(
                 Modifier.padding(horizontal = 3.dp)
                     .size(10.dp)
                     .clip(CircleShape)
                     .background(MiuixTheme.colorScheme.primary)
             )
+        else -> idle()
     }
 }

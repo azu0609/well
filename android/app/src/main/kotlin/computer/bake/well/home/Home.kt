@@ -153,7 +153,8 @@ fun Home(well: Well, onSettings: () -> Unit) {
             }
         }
     val places = rememberTransition(nav.state)
-    val visibility = places.sessionVisibility()
+    val visibility = places.visibility(Place.Session)
+    val tabsVisibility = places.visibility(Place.Tabs)
     val sessionAlpha by
         visibility.transition.animateFloat({ tween(180) }) {
             if (it == EnterExitState.Visible) 1f else 0f
@@ -181,7 +182,7 @@ fun Home(well: Well, onSettings: () -> Unit) {
             val moving = places.currentState != places.targetState || places.isRunning
             val frame = if (moving) rememberGraphicsLayer() else null
             val session =
-                Modifier.placedIf { places.showsSession }
+                Modifier.placedIf { places.shows(Place.Session) }
                     .drawWithContent {
                         if (frame == null) drawContent()
                         else frame.record { this@drawWithContent.drawContent() }
@@ -194,7 +195,7 @@ fun Home(well: Well, onSettings: () -> Unit) {
                         ChatPage(
                             well,
                             page,
-                            visible = visible && places.showsSession,
+                            visible = visible && places.shows(Place.Session),
                             active = current && active,
                             typing = typing,
                             onTyping = { typing = it },
@@ -212,13 +213,14 @@ fun Home(well: Well, onSettings: () -> Unit) {
                 places.AnimatedVisibility({ it == Place.Tabs }, enter = Appear, exit = Vanish) {
                     Tabs(
                         well,
-                        { Modifier.morph(this@SharedTransitionLayout, it, this) },
+                        this@SharedTransitionLayout,
+                        live = !places.shows(Place.Session),
                     ) {
                         well.select(it)
                         show(it)
                     }
                 }
-                if (places.showsSession) {
+                if (places.shows(Place.Session)) {
                     val morph =
                         if (tab == null) Modifier
                         else
@@ -235,22 +237,31 @@ fun Home(well: Well, onSettings: () -> Unit) {
                             .drawBehind { if (frame != null) drawLayer(frame) }
                     )
                 }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                    NavBar(
+                        sidebar = drawer.isOpen,
+                        unread = unread,
+                        new = {
+                            selected * (deck?.pull?.progress ?: 0f)
+                        },
+                        newTarget =
+                            if (home != null && places.shows(Place.Tabs))
+                                Modifier.morph(this@SharedTransitionLayout, home, tabsVisibility)
+                            else Modifier,
+                        tabs = nav.place == Place.Tabs,
+                        open = well.opened.size,
+                        onSidebar = drawer::toggle,
+                        onNew = newTab,
+                        onTabs = { nav.toggle(Place.Tabs) },
+                        Modifier.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 2f)
+                            .then(
+                                if (sliding && deck != null) Modifier.slidesDeck(deck, true)
+                                else Modifier
+                            )
+                            .windowInsetsPadding(WindowInsets.navigationBars),
+                    )
+                }
             }
-            NavBar(
-                sidebar = drawer.isOpen,
-                unread = unread,
-                new = {
-                    selected * (deck?.pull?.progress ?: 0f)
-                },
-                tabs = nav.place == Place.Tabs,
-                open = well.opened.size,
-                onSidebar = drawer::toggle,
-                onNew = newTab,
-                onTabs = { nav.toggle(Place.Tabs) },
-                Modifier.align(Alignment.BottomCenter)
-                    .then(deck?.let { Modifier.slidesDeck(it, sliding) } ?: Modifier)
-                    .windowInsetsPadding(WindowInsets.navigationBars),
-            )
         }
         if (composer != null) DictationOverlay(composer, well.dictation)
     }

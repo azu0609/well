@@ -1,20 +1,28 @@
 package computer.bake.well.home
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -24,79 +32,121 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import computer.bake.well.R
 import computer.bake.well.chat.Avatar
-import computer.bake.well.design.Empty
+import computer.bake.well.chat.Follow
 import computer.bake.well.design.NavBarHeight
+import computer.bake.well.design.PictogramIcon
 import computer.bake.well.design.Solar
 import computer.bake.well.design.backdrop
+import computer.bake.well.design.color
 import computer.bake.well.design.sinking
 import computer.bake.well.model.Tab
 import computer.bake.well.model.Well
 import computer.bake.well.text.baseName
 import computer.bake.well.text.tilde
-import computer.bake.well.widget.prose
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal val CardRadius = 20.dp
-private val CardHeight = 196.dp
+private val CardShape = RoundedCornerShape(CardRadius)
+private val CardHeight = 208.dp
+private val Gap = 12.dp
+private val Compact = 56.dp
 
 @Composable
-internal fun Tabs(well: Well, morph: @Composable (Tab) -> Modifier, onOpen: (Tab) -> Unit) {
+internal fun AnimatedVisibilityScope.Tabs(
+    well: Well,
+    shared: SharedTransitionScope,
+    live: Boolean,
+    onOpen: (Tab) -> Unit,
+) {
     val tabs = well.opened
-    val grid = remember {
-        val at = tabs.indexOf(well.tab)
-        LazyGridState(if (at < 4) 0 else at)
-    }
     val behind = MiuixTheme.colorScheme.backdrop
-    val insets = WindowInsets.systemBars.asPaddingValues()
-    val bottom = insets.calculateBottomPadding() + NavBarHeight + 24.dp
-    LazyVerticalGrid(
-        GridCells.Adaptive(152.dp),
-        Modifier.fillMaxSize().background(behind).sinking(behind, bottom),
-        grid,
-        PaddingValues(16.dp, insets.calculateTopPadding() + 16.dp, 16.dp, bottom),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    val tilt by transition.animateFloat { if (it == EnterExitState.Visible) -4f else 0f }
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(behind).windowInsetsPadding(WindowInsets.systemBars)
     ) {
-        item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
-            Text(
-                stringResource(R.string.tabs),
-                Modifier.padding(start = 4.dp, bottom = 4.dp),
-                style = MiuixTheme.textStyles.title2,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        if (tabs.isEmpty())
-            item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
-                Empty(
-                    Solar.LayersBoldDuotone,
-                    stringResource(R.string.empty_tabs),
-                    stringResource(R.string.empty_tabs_hint),
-                    Modifier.padding(top = 160.dp),
+        val columns = ((maxWidth - 32.dp + Gap) / (152.dp + Gap)).toInt().coerceAtLeast(1)
+        val rows = (tabs.size + columns - 1) / columns
+        val leading = rows * columns - tabs.size
+        val bottom = NavBarHeight + 20.dp
+        val available = maxHeight - bottom
+        val space = available - CardHeight * rows - Gap * (rows - 1).coerceAtLeast(0)
+        val header = (maxHeight * 0.2f).coerceIn(Compact, 144.dp)
+        val top by animateDpAsState(maxOf(space, header))
+        val density = LocalDensity.current
+        val grid =
+            remember(columns) {
+                val index = tabs.indexOf(well.selected).coerceAtLeast(0)
+                val offset =
+                    with(density) {
+                        (available - header - CardHeight).coerceAtLeast(0.dp).roundToPx()
+                    }
+                if (space >= header) LazyGridState()
+                else LazyGridState(index + if (leading > 0) 1 else 0, -offset)
+            }
+        LazyVerticalGrid(
+            GridCells.Fixed(columns),
+            Modifier.fillMaxSize().padding(top = Compact).sinking(behind, bottom),
+            grid,
+            PaddingValues(16.dp, top - Compact, 16.dp, bottom),
+            verticalArrangement = Arrangement.spacedBy(Gap, Alignment.Bottom),
+            horizontalArrangement = Arrangement.spacedBy(Gap),
+        ) {
+            if (leading > 0) item(key = "space", span = { GridItemSpan(leading) }) {}
+            items(tabs, key = { System.identityHashCode(it) }) { tab ->
+                val current = tab === well.tab
+                TabCard(
+                    tab,
+                    current,
+                    live,
+                    tilt = { if (current) tilt else -4f },
+                    onOpen = { onOpen(tab) },
+                    onClose = { well.close { it === tab } },
+                    Modifier.animateItem(placementSpec = spring(0.83f, 420f))
+                        .morph(shared, tab, this@Tabs),
                 )
             }
-        items(tabs, key = { System.identityHashCode(it) }) { tab ->
-            TabCard(
-                tab,
-                current = tab === well.tab,
-                onOpen = { onOpen(tab) },
-                onClose = { well.close { it === tab } },
-                Modifier.animateItem().then(morph(tab)),
-            )
         }
+        TabsTitle(grid, top, tabs.isEmpty())
+    }
+}
+
+@Composable
+private fun TabsTitle(grid: LazyGridState, top: Dp, empty: Boolean) {
+    val scrolled =
+        if (grid.firstVisibleItemIndex == 0)
+            with(LocalDensity.current) { grid.firstVisibleItemScrollOffset.toDp() }
+        else top
+    val height = (top - scrolled).coerceIn(Compact, top)
+    val expanded = if (empty) 0f else ((height - Compact) / 96.dp).coerceAtMost(1f)
+    Box(Modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
+        Text(
+            stringResource(if (empty) R.string.empty_tabs else R.string.tabs),
+            Modifier.semantics { heading() },
+            style = MiuixTheme.textStyles.title2,
+            fontSize = (22 + 18 * expanded).sp,
+            lineHeight = (28 + 20 * expanded).sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+        )
     }
 }
 
@@ -104,29 +154,62 @@ internal fun Tabs(well: Well, morph: @Composable (Tab) -> Modifier, onOpen: (Tab
 private fun TabCard(
     tab: Tab,
     current: Boolean,
+    live: Boolean,
+    tilt: () -> Float,
     onOpen: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier,
 ) {
     val colors = MiuixTheme.colorScheme
-    val shape = RoundedCornerShape(CardRadius)
     val chat = tab.chat ?: return
     val session = chat.host.sessions?.find { it.path == chat.path }
-    val said = session?.last.orEmpty()
-    val body = remember(said) { prose(said).trim() }.ifEmpty { tab.composer.field.text.toString() }
+    val icon = picture(chat.dir, session?.icon)
+    if (live && (session?.running == true || chat.running)) Follow(chat)
     Column(
         modifier
             .height(CardHeight)
-            .clip(shape)
+            .clip(CardShape)
             .background(colors.surface)
-            .border(2.dp, if (current) colors.primary else Color.Transparent, shape)
-            .clickable(onClick = onOpen)
-            .padding(start = 14.dp, bottom = 12.dp)
+            .then(if (current) Modifier.border(2.dp, colors.primary, CardShape) else Modifier)
+            .semantics { selected = current }
+            .clickable(role = Role.Button, onClick = onOpen)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(chat.path, size = 24.dp)
-            Row(Modifier.weight(1f).padding(start = 8.dp)) { session?.let { Mark(it) } }
-            IconButton(onClose, minWidth = 44.dp, minHeight = 44.dp) {
+        Row(
+            Modifier.height(54.dp).padding(horizontal = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Avatar(chat.path, size = 26.dp)
+            Text(
+                chat.host.title(chat.path),
+                Modifier.weight(1f),
+                style = MiuixTheme.textStyles.body1,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        TranscriptFrame(
+            chat,
+            session,
+            tab.composer.field.text.toString(),
+            icon.color,
+            tilt,
+            Modifier.weight(1f).padding(horizontal = 11.dp),
+        )
+        Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            PictogramIcon(icon, Modifier.size(16.dp))
+            Text(
+                baseName(tilde(chat.dir)),
+                Modifier.weight(1f).padding(horizontal = 5.dp),
+                style = MiuixTheme.textStyles.footnote2,
+                fontWeight = FontWeight.Medium,
+                color = colors.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            session?.let { Mark(it) }
+            IconButton(onClose, minWidth = 48.dp, minHeight = 48.dp) {
                 Icon(
                     Solar.CloseLinear,
                     stringResource(R.string.close_tab),
@@ -135,30 +218,5 @@ private fun TabCard(
                 )
             }
         }
-        Column(Modifier.weight(1f).fillMaxWidth().padding(end = 14.dp)) {
-            Text(
-                chat.host.title(chat.path),
-                style = MiuixTheme.textStyles.body1,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                body,
-                Modifier.padding(top = 4.dp),
-                style = MiuixTheme.textStyles.footnote1,
-                color = colors.onSurfaceVariantSummary,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Text(
-            baseName(tilde(chat.dir)),
-            Modifier.padding(top = 8.dp, end = 14.dp),
-            style = MiuixTheme.textStyles.footnote2,
-            fontWeight = FontWeight.Medium,
-            color = colors.onSurfaceVariantSummary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }

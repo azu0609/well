@@ -67,6 +67,14 @@ internal const val CompactPercent = 95
 internal const val CompactAt = CompactPercent / 100f
 
 @Composable
+internal fun Follow(chat: Chat) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(chat, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { chat.run() }
+    }
+}
+
+@Composable
 internal fun ChatPage(
     well: Well,
     tab: Tab,
@@ -94,9 +102,8 @@ internal fun ChatPage(
     val behind by remember(feed) { derivedStateOf { feed.list.canScrollForward } }
     val colors = MiuixTheme.colorScheme
     val scope = rememberCoroutineScope()
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
     if (chat != null && visible) {
-        LaunchedEffect(chat) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { chat.run() } }
+        Follow(chat)
         LaunchedEffect(chat, active, chat.unseen) { if (active && chat.unseen) chat.see() }
     }
     val go = { move: Move ->

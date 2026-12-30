@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -57,6 +58,7 @@ internal fun NavBar(
     sidebar: Boolean,
     unread: Boolean,
     new: () -> Float,
+    newTarget: Modifier,
     tabs: Boolean,
     open: Int,
     onSidebar: () -> Unit,
@@ -86,7 +88,10 @@ internal fun NavBar(
                         .background(colors.primary, CircleShape)
                 )
         }
-        NewButton(new, onNew)
+        Box {
+            NewButton(new, onNew)
+            Spacer(Modifier.matchParentSize().then(newTarget))
+        }
         NavItem(tabs, pluralStringResource(R.plurals.open_tabs, open, open), onTabs) { tint ->
             TabCount(open, tabs, tint)
         }

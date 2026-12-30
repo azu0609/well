@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
+import computer.bake.well.model.Tab
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -60,8 +61,7 @@ internal class Navigator(private val scope: CoroutineScope) {
     }
 }
 
-internal val Transition<Place>.showsSession
-    get() = currentState == Place.Session || targetState == Place.Session
+internal fun Transition<Place>.shows(place: Place) = currentState == place || targetState == place
 
 // The incoming side turns opaque before the outgoing one fades, so nothing behind shows through.
 internal val Appear = fadeIn(tween(120))
@@ -69,16 +69,16 @@ internal val Vanish = fadeOut(tween(180, delayMillis = 60))
 private val Bounds =
     spring(dampingRatio = 0.86f, stiffness = 380f, visibilityThreshold = Rect(1f, 1f, 1f, 1f))
 
-// Pages outlive their visibility to stay connected, so AnimatedVisibility can't be what hides them.
+// The deck and navigation bar stay composed on both sides of the transition.
 @Composable
-internal fun Transition<Place>.sessionVisibility(): AnimatedVisibilityScope {
-    val session =
-        createChildTransition("session") {
-            if (it == Place.Session) EnterExitState.Visible else EnterExitState.PostExit
+internal fun Transition<Place>.visibility(place: Place): AnimatedVisibilityScope {
+    val child =
+        createChildTransition(place.name) {
+            if (it == place) EnterExitState.Visible else EnterExitState.PostExit
         }
-    return remember(session) {
+    return remember(child) {
         object : AnimatedVisibilityScope {
-            override val transition = session
+            override val transition = child
         }
     }
 }
@@ -86,7 +86,7 @@ internal fun Transition<Place>.sessionVisibility(): AnimatedVisibilityScope {
 @Composable
 internal fun Modifier.morph(
     shared: SharedTransitionScope,
-    tab: Any,
+    tab: Tab,
     visibility: AnimatedVisibilityScope,
     zIndex: Float = 0f,
 ): Modifier {
@@ -97,7 +97,11 @@ internal fun Modifier.morph(
             enter = Appear,
             exit = Vanish,
             boundsTransform = { _, _ -> Bounds },
-            resizeMode = ResizeMode.scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter),
+            resizeMode =
+                ResizeMode.scaleToBounds(
+                    ContentScale.FillWidth,
+                    if (tab.draft != null) Alignment.Center else Alignment.TopCenter,
+                ),
             zIndexInOverlay = zIndex,
             clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(CardRadius)),
         )

@@ -63,16 +63,16 @@ private val Margin = 12.dp
 private val Gap = 10.dp
 private val Picture = 32.dp
 
-internal fun picture(session: Summary): Pictogram {
-    val dir = directoryOf(session.path)
-    return session.icon
+internal fun picture(session: Summary) = picture(directoryOf(session.path), session.icon)
+
+internal fun picture(dir: String, icon: Pictogram?): Pictogram =
+    icon
         ?: if (tilde(dir) == "~") Pictogram("solar:home-2-bold-duotone")
         else
             Pictogram(
                 "solar:folder-2-bold-duotone",
                 hueColor(hue(baseName(dir))).toArgb().toUInt(),
             )
-}
 
 @Composable
 internal fun SessionRow(
@@ -90,7 +90,7 @@ internal fun SessionRow(
 ) {
     val gray = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val dir = directoryOf(session.path)
-    val icon = picture(session)
+    val icon = picture(dir, session.icon)
     val menu = rememberContextMenuState()
     MenuRow(
         menu,

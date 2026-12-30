@@ -7,6 +7,7 @@ import computer.bake.well.text.Verbatim
 import computer.bake.well.text.phrase
 import java.io.BufferedReader
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
@@ -88,6 +89,15 @@ class Server(address: String) {
 
     suspend fun upload(name: String, data: ByteArray): String =
         call("POST", "/files?name=${query(name)}", data)
+
+    suspend fun image(session: String, link: String): ByteArray? {
+        if (link.length > 4096) return null
+        return try {
+            request("GET", "${at(session)}/image?src=${query(link)}") { it.readBytes() }
+        } catch (_: WellException) {
+            null
+        }
+    }
 
     suspend fun models(): List<Model> = ndjson(call("GET", "/models"))
 
@@ -184,7 +194,15 @@ class Server(address: String) {
         path: String,
         body: ByteArray? = null,
         type: String = "application/octet-stream",
-    ): String =
+    ): String = request(method, path, body, type) { it.readBytes().decodeToString() }
+
+    private suspend fun <T> request(
+        method: String,
+        path: String,
+        body: ByteArray? = null,
+        type: String = "application/octet-stream",
+        read: (InputStream) -> T,
+    ): T =
         withContext(Dispatchers.IO) {
             try {
                 val connection = open(path)
@@ -197,7 +215,7 @@ class Server(address: String) {
                     connection.outputStream.use { it.write(body) }
                 }
                 check(connection)
-                connection.inputStream.use { it.readBytes().decodeToString() }
+                connection.inputStream.use(read)
             } catch (e: IOException) {
                 throw unreachable(e)
             }

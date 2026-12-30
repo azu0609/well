@@ -151,6 +151,7 @@
     <string name="release_to_send">Release to send</string>
     <string name="attach">Attach</string>
     <string name="camera">Camera</string>
+    <string name="image">Image</string>
     <string name="photos">Photos</string>
     <string name="files">Files</string>
     <string name="mention_host_file">Mention a host file</string>

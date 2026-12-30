@@ -15,7 +15,7 @@ pub mod session;
 mod tools;
 mod tree;
 
-pub use attach::{Brought, Kind, brought};
+pub use attach::{Brought, Kind, brought, image_file};
 pub use follow::{Event, Follow};
 pub use icon::{Icon, depict};
 pub use inbox::{Entry, Queued};

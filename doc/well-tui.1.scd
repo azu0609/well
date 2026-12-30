@@ -84,7 +84,14 @@ them, are shown below the session until then; queued settings and context
 resets show on the status line instead.
 
 Messages show as typed. What they brought along shows after them, briefly:
-a viewable file by its path, a text file by its path and length.
+a viewable file by its path, a text file by its path and length. On terminals
+that support the kitty graphics protocol, images brought by messages or shown
+by tools also appear inline, using the copies in the session file.
+
+Markdown images in replies and thoughts, such as ![plot](plots/result.png),
+show the file as it is when drawn. Paths are relative to the session's
+directory. Absolute paths and file URLs work too, but the file must be
+within that directory and at most 20 MiB. No network images are fetched.
 
 # COMPLETION
 

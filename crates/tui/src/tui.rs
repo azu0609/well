@@ -73,8 +73,8 @@ pub fn run(session: Option<Session>) -> Result<ExitCode> {
         None => env::current_dir()?,
     };
     let mut tui = Tui::new(dir);
-    tui.show(session);
     term::enter()?;
+    tui.show(session);
     let result = tui.run();
     tui.stop_children();
     tui.leave();
@@ -179,7 +179,7 @@ impl Tui {
         self.poll();
         let held = self.view.finish();
         self.blocks.extend(held);
-        let rest = transcript::render(&self.blocks[self.printed..], screen::width(), self.full);
+        let rest = transcript::render(&self.blocks[self.printed..], screen::width(), self.full, Some(&self.dir));
         let _ = self.screen.draw(&rest, vec![], None);
     }
 
@@ -557,9 +557,9 @@ impl Tui {
             (true, Some(phrase)) => self.greeting(phrase, width),
             _ => vec![],
         };
-        fresh.extend(transcript::render(&self.blocks[self.printed..], width, self.full));
+        fresh.extend(transcript::render(&self.blocks[self.printed..], width, self.full, Some(&self.dir)));
         self.printed = self.blocks.len();
-        let mut rows = transcript::render(&self.pending(), width, self.full);
+        let mut rows = transcript::render(&self.pending(), width, self.full, None);
         rows.push(Line::default());
         let bar = Line::new("▌ ", colored(ACCENT));
         let (lines, (row, col)) = self.editor.layout(width - 2);

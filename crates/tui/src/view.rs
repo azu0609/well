@@ -1,3 +1,4 @@
+use crate::picture;
 use serde_json::Value;
 use std::mem;
 use well::{
@@ -18,6 +19,7 @@ pub enum Kind {
     From(u8),
     User(Option<u8>),
     Brought(Option<u8>),
+    Image(usize, usize),
     Queued,
     Command(Status),
     Said(Status),
@@ -43,6 +45,7 @@ pub struct Usage {
 struct Call {
     item: Value,
     answer: Option<(Status, String)>,
+    images: Vec<Block>,
 }
 
 impl Call {
@@ -103,7 +106,7 @@ impl View {
     }
 
     fn release(&mut self, count: usize) -> Vec<Block> {
-        self.calls.drain(..count).flat_map(|call| call.blocks(&[])).collect()
+        self.calls.drain(..count).flat_map(|call| call.blocks(&[]).into_iter().chain(call.images)).collect()
     }
 
     fn commit(&mut self, step: &Value) -> Vec<Block> {
@@ -112,12 +115,19 @@ impl View {
         for item in mem::take(&mut self.step).into_iter().filter(|item| !session::is_well(item)) {
             self.owes = session::owes(&item);
             match kind(&item) {
-                "function_call" => self.calls.push(Call { item, answer: None }),
+                "function_call" => self.calls.push(Call { item, answer: None, images: vec![] }),
                 "function_call_output" => {
                     let output = session::output(&item);
+                    let images = images(&item["output"]);
                     match self.calls.iter_mut().find(|call| call.item["call_id"] == item["call_id"]) {
-                        Some(call) => call.answer = Some((status, output)),
-                        None => blocks.push((Kind::Output(status), output)),
+                        Some(call) => {
+                            call.answer = Some((status, output));
+                            call.images = images.collect();
+                        }
+                        None => {
+                            blocks.push((Kind::Output(status), output));
+                            blocks.extend(images);
+                        }
                     }
                     let answered = self.calls.iter().take_while(|call| call.answer.is_some()).count();
                     blocks.extend(self.release(answered));
@@ -192,6 +202,10 @@ fn brought(file: &Value) -> String {
     }
 }
 
+fn images(parts: &Value) -> impl Iterator<Item = Block> {
+    parts.as_array().into_iter().flatten().filter_map(|part| picture::prepare(part["image_url"].as_str()?))
+}
+
 fn blocks_of(line: &Value, step: &Value) -> Vec<Block> {
     match kind(line) {
         _ if session::is_user(line) => {
@@ -200,9 +214,16 @@ fn blocks_of(line: &Value, step: &Value) -> Vec<Block> {
             let brought: Vec<_> = step["brought"].as_array().into_iter().flatten().map(brought).collect();
             let brought = (!brought.is_empty()).then(|| (Kind::Brought(hue), brought.join("\n")));
             let sender = from.zip(hue).map(|(from, hue)| (Kind::From(hue), from.into()));
-            sender.into_iter().chain([(Kind::User(hue), session::text(line))]).chain(brought).collect()
+            sender
+                .into_iter()
+                .chain([(Kind::User(hue), session::text(line))])
+                .chain(brought)
+                .chain(images(&line["content"]))
+                .collect()
         }
-        "message" if session::is_agent(line) => vec![(Kind::Agent, session::text(line))],
+        "message" if session::is_agent(line) => {
+            [(Kind::Agent, session::text(line))].into_iter().chain(images(&line["content"])).collect()
+        }
         "reasoning" => vec![(Kind::Thought, session::texts(&line["summary"], "summary_text"))],
         _ => vec![],
     }

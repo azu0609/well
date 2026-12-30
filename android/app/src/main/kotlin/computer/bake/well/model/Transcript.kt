@@ -86,7 +86,12 @@ class Transcript {
                         val call =
                             at?.let { items[it] as Call } ?: Call(key, "", "", "", status, "", time)
                         val answered =
-                            call.copy(status = status, output = output(item), time = time)
+                            call.copy(
+                                status = status,
+                                output = output(item),
+                                time = time,
+                                images = images(item["output"]),
+                            )
                         if (at == null) items += answered else items[at] = answered
                     }
                     item.isUser ->
@@ -100,7 +105,7 @@ class Transcript {
                                 end,
                             )
                     item.kind == "message" && item.isAgent ->
-                        items += Reply(key, text(item), time, end)
+                        items += Reply(key, text(item), time, end, images(item["content"]))
                     item.kind == "reasoning" -> {
                         val thought = texts(item["summary"], "summary_text")
                         if (thought.isNotBlank()) items += Thought(key, thought, time)

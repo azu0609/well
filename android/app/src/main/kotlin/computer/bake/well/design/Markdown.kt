@@ -1,16 +1,21 @@
 package computer.bake.well.design
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.font.FontStyle
@@ -26,17 +31,21 @@ import com.mikepenz.markdown.compose.elements.MarkdownTableHeader
 import com.mikepenz.markdown.compose.elements.MarkdownTableRow
 import com.mikepenz.markdown.model.DefaultMarkdownColors
 import com.mikepenz.markdown.model.DefaultMarkdownTypography
+import com.mikepenz.markdown.model.ImageData
+import com.mikepenz.markdown.model.ImageTransformer
 import com.mikepenz.markdown.model.StreamingMarkdownState
 import com.mikepenz.markdown.model.markdownAlertColors
 import com.mikepenz.markdown.model.markdownAnimations
 import com.mikepenz.markdown.model.markdownPadding
 import com.mikepenz.markdown.model.parseMarkdown
 import com.mikepenz.markdown.model.rememberStreamingMarkdownState
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun Markdown(
     text: String,
+    image: suspend (String) -> ImageBitmap?,
     modifier: Modifier = Modifier,
     color: Color = MiuixTheme.colorScheme.onSurface,
     small: Boolean = false,
@@ -83,7 +92,14 @@ fun Markdown(
             textLink = TextLinkStyles(SpanStyle(color = MiuixTheme.colorScheme.primary)),
             table = body,
         )
-    val components = remember { markdownComponents(table = { WrappingTable(it) }) }
+    val images = remember(image) { MarkdownImages(image) }
+    val components =
+        remember(images) {
+            markdownComponents(
+                table = { WrappingTable(it) },
+                inlineImage = { images.Inline(it.content) },
+            )
+        }
     val padding = markdownPadding(block = 4.dp)
     val animations = markdownAnimations(animateTextSize = { this })
     if (live) {
@@ -92,6 +108,7 @@ fun Markdown(
             colors = colors,
             typography = typography,
             components = components,
+            imageTransformer = images,
             modifier = modifier.fillMaxWidth(),
             padding = padding,
             animations = animations,
@@ -102,10 +119,33 @@ fun Markdown(
             colors = colors,
             typography = typography,
             components = components,
+            imageTransformer = images,
             modifier = modifier.fillMaxWidth(),
             padding = padding,
             animations = animations,
         )
+    }
+}
+
+private class MarkdownImages(private val load: suspend (String) -> ImageBitmap?) :
+    ImageTransformer {
+    private val pictures = mutableStateMapOf<String, ImageData?>()
+
+    @Composable
+    override fun transform(link: String): ImageData? {
+        LaunchedEffect(this, link) {
+            if (link !in pictures) {
+                pictures[link] =
+                    load(link)?.let { ImageData(BitmapPainter(it), contentDescription = link) }
+            }
+        }
+        return pictures[link]
+    }
+
+    @Composable
+    fun Inline(link: String) {
+        val image = pictures[link]
+        if (image == null) Text(link) else Image(image.painter, link, Modifier.fillMaxSize())
     }
 }
 

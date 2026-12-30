@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -84,6 +85,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 class Actions(
     val session: String,
+    val image: suspend (String) -> ImageBitmap?,
     val widgets: Widgets,
     val covered: () -> Dp,
     val expanded: SnapshotStateMap<String, Boolean>,
@@ -154,10 +156,11 @@ internal fun ReplyView(reply: Reply, tail: Boolean, actions: Actions) {
         val parts = remember(reply.text, reply.end) { parts(reply.text, live = reply.end == null) }
         parts.forEach {
             when (it) {
-                is Prose -> Markdown(it.text, live = reply.end == null)
+                is Prose -> Markdown(it.text, image = actions.image, live = reply.end == null)
                 is Markup -> WidgetView(it, actions.widgets, actions.covered)
             }
         }
+        reply.images.forEach { Brought(it) }
         if (reply.time != null) Meta(reply.time, null, Modifier.align(Alignment.End))
     }
 }

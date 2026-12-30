@@ -28,6 +28,7 @@ data class Reply(
     val text: String,
     override val time: Long?,
     val end: Long?,
+    val images: List<Attached.Image> = emptyList(),
 ) : Item
 
 data class Thought(override val key: String, val text: String, override val time: Long?) : Item
@@ -40,6 +41,7 @@ data class Call(
     val status: Status,
     val output: String,
     override val time: Long?,
+    val images: List<Attached.Image> = emptyList(),
 ) : Item
 
 data class Notice(

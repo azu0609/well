@@ -10,7 +10,29 @@ use std::{
 };
 
 static COOKED: OnceLock<Termios> = OnceLock::new();
-static KITTY: OnceLock<bool> = OnceLock::new();
+static KITTY: OnceLock<Kitty> = OnceLock::new();
+
+#[derive(Default)]
+struct Kitty {
+    keyboard: bool,
+    graphics: bool,
+}
+
+pub fn graphics() -> bool {
+    KITTY.get().is_some_and(|kitty| kitty.graphics)
+}
+
+pub fn cell() -> (usize, usize) {
+    if let Ok(size) = termios::tcgetwinsize(io::stdout())
+        && let Some(width) = size.ws_xpixel.checked_div(size.ws_col)
+        && let Some(height) = size.ws_ypixel.checked_div(size.ws_row)
+        && width > 0
+        && height > 0
+    {
+        return (width as usize, height as usize);
+    }
+    (8, 16)
+}
 
 pub fn size() -> (usize, usize) {
     termios::tcgetwinsize(io::stdout()).map_or((80, 24), |size| (size.ws_col as usize, size.ws_row as usize))
@@ -21,16 +43,16 @@ pub fn enter() -> io::Result<()> {
     COOKED.get_or_init(|| raw.clone());
     raw.make_raw();
     termios::tcsetattr(io::stdin(), OptionalActions::Now, &raw)?;
-    let kitty = *KITTY.get_or_init(kitty);
+    let kitty = KITTY.get_or_init(kitty);
     let mut out = io::stdout();
-    write!(out, "\x1b[?2004h{}", if kitty { "\x1b[>1u" } else { "" })?;
+    write!(out, "\x1b[?2004h{}", if kitty.keyboard { "\x1b[>1u" } else { "" })?;
     out.flush()
 }
 
 pub fn leave() -> io::Result<()> {
     let Some(cooked) = COOKED.get() else { return Ok(()) };
     let mut out = io::stdout();
-    write!(out, "{}\x1b[?2004l", if KITTY.get() == Some(&true) { "\x1b[<u" } else { "" })?;
+    write!(out, "{}\x1b[?2004l", if KITTY.get().is_some_and(|kitty| kitty.keyboard) { "\x1b[<u" } else { "" })?;
     out.flush()?;
     Ok(termios::tcsetattr(io::stdin(), OptionalActions::Now, cooked)?)
 }
@@ -41,10 +63,10 @@ fn ready(timeout: Duration) -> bool {
     poll(&mut [PollFd::new(&stdin, PollFlags::IN)], Some(&timeout)).is_ok_and(|n| n > 0)
 }
 
-fn kitty() -> bool {
+fn kitty() -> Kitty {
     let mut out = io::stdout();
-    if write!(out, "\x1b[?u\x1b[c").and_then(|()| out.flush()).is_err() {
-        return false;
+    if write!(out, "\x1b[?u\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[c").and_then(|()| out.flush()).is_err() {
+        return Kitty::default();
     }
     let replied = |got: &[u8], last: u8| {
         let mut replies = got.split(|&b| b == 0x1b).filter_map(|reply| reply.strip_prefix(b"[?"));
@@ -57,7 +79,8 @@ fn kitty() -> bool {
             Ok(n) => got.extend_from_slice(&buf[..n]),
         }
     }
-    replied(&got, b'u')
+    let graphics = got.split(|&b| b == 0x1b).any(|reply| reply == b"_Gi=31;OK");
+    Kitty { keyboard: replied(&got, b'u'), graphics }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]

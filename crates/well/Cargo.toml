@@ -9,6 +9,7 @@ license.workspace = true
 [dependencies]
 base64.workspace = true
 libc.workspace = true
+percent-encoding.workspace = true
 rustix = { workspace = true, features = ["event", "fs", "net", "pipe", "process"] }
 serde.workspace = true
 serde_json.workspace = true

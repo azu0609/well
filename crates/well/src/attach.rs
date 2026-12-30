@@ -1,10 +1,13 @@
 use crate::mention;
 use base64::{Engine, prelude::BASE64_STANDARD};
+use percent_encoding::percent_decode_str;
+use rustix::fs::{Mode, OFlags, ResolveFlags, openat2};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
     collections::HashSet,
-    fs,
+    fs::{self, File},
+    io::Read,
     path::{Path, PathBuf},
 };
 
@@ -71,6 +74,29 @@ pub(crate) fn message(text: &str, brought: Vec<Brought>) -> Value {
     let parts = brought.into_iter().flat_map(|brought| brought.parts);
     let content: Vec<_> = [json!({"type": "input_text", "text": text})].into_iter().chain(parts).collect();
     json!({"type": "message", "role": "user", "content": content})
+}
+
+pub fn image_file(dir: &Path, link: &str) -> Option<(&'static str, Vec<u8>)> {
+    let link = link.strip_prefix('<').and_then(|s| s.strip_suffix('>')).unwrap_or(link);
+    let link = link.split(['?', '#']).next()?;
+    let path = match link.strip_prefix("file://") {
+        Some(path) if path.starts_with('/') => path,
+        None if !link.starts_with("//") && !link.split('/').next()?.contains(':') => link,
+        _ => return None,
+    };
+    let path = percent_decode_str(path).decode_utf8().ok()?;
+    let path = mention::resolve(&path, dir);
+    let root = File::open(dir).ok()?;
+    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY;
+    let fd = openat2(root, path.strip_prefix(dir).ok()?, flags, Mode::empty(), ResolveFlags::BENEATH).ok()?;
+    let file = File::from(fd);
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() || meta.len() > 20 * MIB {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(meta.len()).read_to_end(&mut bytes).ok()?;
+    Some((image(&bytes)?, bytes))
 }
 
 fn image(bytes: &[u8]) -> Option<&'static str> {

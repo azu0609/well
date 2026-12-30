@@ -1,8 +1,9 @@
 use crate::{
-    markdown,
+    markdown, picture,
     text::{ACCENT, Color, GRAY, Line, clean, colored, plain, wrap},
     view::{Block, Kind, Status},
 };
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 use unicode_width::UnicodeWidthStr;
 use well::clock;
@@ -33,10 +34,11 @@ fn glyph(status: Status) -> char {
     }
 }
 
-fn rows(kind: Kind, text: &str, width: usize, full: bool) -> Vec<Line> {
+fn rows(kind: Kind, text: &str, width: usize, full: bool, dir: Option<&Path>) -> Vec<Line> {
     let gray = colored(GRAY);
     let mark;
     let (first, rest, bar, style) = match kind {
+        Kind::Image(w, h) => return picture::render(text, w, h, width.saturating_sub(4)),
         Kind::From(hue) => ("▌ ", "▌ ", colored(Color::Base(hue)), gray),
         Kind::User(hue) => ("▌ ", "▌ ", colored(hue.map_or(ACCENT, Color::Base)), plain()),
         Kind::Brought(hue) => ("▌ + ", "▌   ", colored(hue.map_or(ACCENT, Color::Base)), gray),
@@ -65,7 +67,7 @@ fn rows(kind: Kind, text: &str, width: usize, full: bool) -> Vec<Line> {
     }
     let room = width.saturating_sub(first.width());
     let mut lines = match kind {
-        Kind::Agent | Kind::Thought => markdown::render(text, style, room),
+        Kind::Agent | Kind::Thought => markdown::render(text, style, room, dir),
         Kind::Call(_) => {
             let split = text.find(char::is_whitespace).unwrap_or(text.len());
             let call = Line::new(&text[..split], gray.bold()).and(&text[split..], style);
@@ -86,11 +88,15 @@ fn rows(kind: Kind, text: &str, width: usize, full: bool) -> Vec<Line> {
     lines.into_iter().zip(prefixes).map(|(line, prefix)| Line::new(prefix, bar).append(line)).collect()
 }
 
-pub fn render(blocks: &[Block], width: usize, full: bool) -> Vec<Line> {
+pub fn render(blocks: &[Block], width: usize, full: bool, dir: Option<&Path>) -> Vec<Line> {
     let mut out = vec![];
     for (kind, text) in blocks {
-        let rows = rows(*kind, text, width, full);
-        if !rows.is_empty() && !matches!(kind, Kind::User(Some(_)) | Kind::Brought(_) | Kind::Said(_) | Kind::Output(_))
+        let rows = rows(*kind, text, width, full, dir);
+        if !rows.is_empty()
+            && !matches!(
+                kind,
+                Kind::User(Some(_)) | Kind::Brought(_) | Kind::Image(..) | Kind::Said(_) | Kind::Output(_)
+            )
         {
             out.push(Line::default());
         }

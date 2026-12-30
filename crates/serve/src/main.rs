@@ -24,6 +24,7 @@ static HOST: Mutex<()> = Mutex::new(());
 
 enum Action<'a> {
     View,
+    Image,
     Deliver,
     Tree,
     Fork,
@@ -32,8 +33,13 @@ enum Action<'a> {
 }
 
 fn split(rest: &str) -> (&str, Action<'_>) {
-    let suffixes =
-        [("/inbox", Action::Deliver), ("/tree", Action::Tree), ("/fork", Action::Fork), ("/stop", Action::Stop)];
+    let suffixes = [
+        ("/image", Action::Image),
+        ("/inbox", Action::Deliver),
+        ("/tree", Action::Tree),
+        ("/fork", Action::Fork),
+        ("/stop", Action::Stop),
+    ];
     for (suffix, action) in suffixes {
         if let Some(session) = rest.strip_suffix(suffix) {
             return (session, action);
@@ -369,6 +375,12 @@ fn route(request: &Request, out: &mut TcpStream) -> io::Result<Option<Reply>> {
                 ("GET", Action::View) => {
                     let _ = view(out, &session, request);
                     return Ok(None);
+                }
+                ("GET", Action::Image) => {
+                    match request.query.get("src").and_then(|src| well::image_file(session.dir(), src)) {
+                        Some((kind, body)) => Reply { status: 200, kind, body },
+                        None => Reply::text(404, "no such image"),
+                    }
                 }
                 ("DELETE", Action::View) => delete(session)?,
                 ("POST", Action::Deliver) => deliver(&session, request)?,

@@ -9,7 +9,9 @@ license = "MIT"
 
 [workspace.dependencies]
 base64 = "0.23"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 libc = "0.2.192"
+percent-encoding = "2"
 pulldown-cmark = { version = "0.13", default-features = false }
 rustix = "1.1"
 serde = { version = "1.0.230", features = ["derive"] }

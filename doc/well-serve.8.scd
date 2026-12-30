@@ -116,6 +116,12 @@ that exists.
 	the last event id it saw in Last-Event-ID, or as ?from=; otherwise the
 	stream starts at the beginning of the file.
 
+*GET /session/*_path_*/image?src=*_link_
+	The PNG, JPEG, GIF or WebP file a Markdown image links to, as bytes with
+	its media type, or 404 if unavailable. The link is resolved relative to
+	the session's directory and must stay within it, even through symlinks.
+	Files larger than 20 MiB are not served.
+
 *DELETE /session/*_path_
 	Deletes the session and its children, as in well(5), stopping whichever
 	are running, and answers once they are gone.

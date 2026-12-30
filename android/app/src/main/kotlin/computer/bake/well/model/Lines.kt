@@ -69,17 +69,29 @@ fun args(call: JsonObject): String {
     }
 }
 
-fun attached(message: JsonObject, step: JsonObject): List<Attached> {
-    val images = message["content"].parts().mapNotNull { it.string("image_url") }.iterator()
-    return step["brought"].parts().mapNotNull { file ->
-        val path = file.string("path").orEmpty()
-        when (file.string("kind")) {
-            "image" -> Attached.Image(path, if (images.hasNext()) images.next() else "")
-            "audio" -> Attached.Audio(path)
-            "text" -> Attached.Text(path, file.long("lines")?.toInt() ?: 0)
-            else -> null
-        }
+fun images(content: JsonElement?): List<Attached.Image> {
+    val parts = content.parts()
+    return parts.mapIndexedNotNull { i, part ->
+        val url = part.string("image_url") ?: return@mapIndexedNotNull null
+        val label = parts.getOrNull(i - 1)?.string("text")
+        val path = label?.takeIf { it.startsWith("Image: ") }?.removePrefix("Image: ")
+        Attached.Image(path.orEmpty(), url)
     }
+}
+
+fun attached(message: JsonObject, step: JsonObject): List<Attached> {
+    val images = images(message["content"]).iterator()
+    val files =
+        step["brought"].parts().mapNotNull { file ->
+            val path = file.string("path").orEmpty()
+            when (file.string("kind")) {
+                "image" -> Attached.Image(path, if (images.hasNext()) images.next().url else "")
+                "audio" -> Attached.Audio(path)
+                "text" -> Attached.Text(path, file.long("lines")?.toInt() ?: 0)
+                else -> null
+            }
+        }
+    return files + images.asSequence()
 }
 
 data class Settings(

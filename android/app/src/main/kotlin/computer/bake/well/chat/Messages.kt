@@ -44,6 +44,7 @@ import computer.bake.well.model.Pending
 import computer.bake.well.model.Target
 import computer.bake.well.model.Well
 import computer.bake.well.model.move
+import computer.bake.well.platform.decodeImage
 import computer.bake.well.text.phrase
 import computer.bake.well.widget.Offstage
 import computer.bake.well.widget.rememberWidgets
@@ -131,6 +132,10 @@ internal fun Messages(
     val actions =
         Actions(
             session = chat.path,
+            image =
+                remember(chat, chat.host.address) {
+                    { link -> chat.host.server.image(chat.path, link)?.let { decodeImage(it) } }
+                },
             widgets = widgets,
             covered = padding::calculateBottomPadding,
             expanded = feed.expanded,

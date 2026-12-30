@@ -2,6 +2,7 @@ mod clipboard;
 mod complete;
 mod editor;
 mod markdown;
+mod picture;
 mod screen;
 mod term;
 mod text;

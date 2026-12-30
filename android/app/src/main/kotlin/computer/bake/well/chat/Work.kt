@@ -66,7 +66,13 @@ internal fun ThoughtView(thought: Thought, actions: Actions) {
             .clickable(enabled = more) { actions.toggle(thought.key) }
     ) {
         if (open) {
-            Markdown(thought.text, color = gray, small = true, live = thought.time == null)
+            Markdown(
+                thought.text,
+                image = actions.image,
+                color = gray,
+                small = true,
+                live = thought.time == null,
+            )
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -118,7 +124,9 @@ internal fun CallView(call: Call, actions: Actions) {
             .padding(start = RowIndent, end = 48.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(colors.surfaceContainer)
-            .clickable(enabled = open || cut || output.isNotEmpty()) { actions.toggle(call.key) }
+            .clickable(enabled = open || cut || output.isNotEmpty() || call.images.isNotEmpty()) {
+                actions.toggle(call.key)
+            }
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row {
@@ -126,6 +134,13 @@ internal fun CallView(call: Call, actions: Actions) {
                 Modifier.weight(1f).padding(end = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                if (!open && call.images.isNotEmpty())
+                    Icon(
+                        Solar.AlbumBoldDuotone,
+                        stringResource(R.string.photos),
+                        Modifier.size(16.dp),
+                        tint = gray,
+                    )
                 if (call.name.isNotEmpty())
                     Text(
                         call.name,
@@ -175,6 +190,7 @@ internal fun CallView(call: Call, actions: Actions) {
                 color = gray,
             )
         }
+        if (open) call.images.forEach { Brought(it) }
     }
 }
 

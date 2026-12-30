@@ -1,7 +1,5 @@
 package computer.bake.well.chat
 
-import android.graphics.BitmapFactory
-import android.util.Base64
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -10,23 +8,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,10 +30,8 @@ import androidx.compose.ui.unit.sp
 import computer.bake.well.R
 import computer.bake.well.design.Solar
 import computer.bake.well.model.Attached
-import computer.bake.well.model.Row
+import computer.bake.well.platform.decodeImage
 import computer.bake.well.text.baseName
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -83,37 +77,29 @@ private fun File(icon: ImageVector, name: String, detail: String?) {
     }
 }
 
-private val Pictures = LruCache<String, ImageBitmap>(24)
+private val Pictures =
+    object : LruCache<String, ImageBitmap>(32 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap) =
+            key.length * 2 + value.width * value.height * 4
+    }
 
 @Composable
 private fun Picture(image: Attached.Image) {
+    val name = if (image.path.isBlank()) stringResource(R.string.image) else baseName(image.path)
     val picture by
-        produceState(Pictures[image.url], image.url) {
-            if (value == null)
-                value =
-                    withContext(Dispatchers.Default) { decode(image.url) }
-                        ?.also { Pictures.put(image.url, it) }
+        key(image.url) {
+            produceState(Pictures[image.url]) {
+                if (value == null)
+                    value = decodeImage(image.url)?.also { Pictures.put(image.url, it) }
+            }
         }
-    val bitmap = picture ?: return File(Solar.FileTextBoldDuotone, baseName(image.path), null)
+    val bitmap = picture ?: return File(Solar.FileTextBoldDuotone, name, null)
     Image(
         bitmap,
-        baseName(image.path),
+        name,
         Modifier.padding(top = 2.dp, bottom = 6.dp)
             .fillMaxWidth()
             .aspectRatio((bitmap.width.toFloat() / bitmap.height).coerceIn(0.6f, 2f))
             .clip(RoundedCornerShape(12.dp)),
-        contentScale = ContentScale.Crop,
     )
-}
-
-private fun decode(url: String): ImageBitmap? {
-    val bytes =
-        runCatching { Base64.decode(url.substringAfter("base64,"), Base64.DEFAULT) }.getOrNull()
-            ?: return null
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    var sample = 1
-    while (bounds.outWidth / (sample * 2) >= 1080) sample *= 2
-    val options = BitmapFactory.Options().apply { inSampleSize = sample }
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
 }

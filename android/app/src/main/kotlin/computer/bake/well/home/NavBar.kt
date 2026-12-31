@@ -52,6 +52,8 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+internal val NewButtonHeight = 48.dp
+
 @Composable
 internal fun NavBar(
     sidebar: Boolean,
@@ -133,7 +135,7 @@ private fun NewButton(selected: () -> Float, onClick: () -> Unit) {
     val pressed by interactions.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.92f else 1f, spring(0.6f, 700f))
     Box(
-        Modifier.size(88.dp, 48.dp)
+        Modifier.size(88.dp, NewButtonHeight)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale

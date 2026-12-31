@@ -16,12 +16,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -32,17 +34,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import computer.bake.well.chat.ChatPage
@@ -251,7 +260,10 @@ fun Home(well: Well, onSettings: () -> Unit) {
             val tabsVisibility = places.visibility(Place.Tabs)
             val sessionAlpha by visibility.presence(until = 0.5f)
             val selected by animateFloatAsState(if (nav.place == Place.Session) 1f else 0f)
-            SharedTransitionLayout(Modifier.fillMaxSize()) {
+            val homeShape = remember(corner) { HomeShape(corner) }
+            SharedTransitionLayout(
+                Modifier.fillMaxSize().onSizeChanged { homeShape.height = it.height }
+            ) {
                 places.AnimatedVisibility(
                     { it == Place.Tabs },
                     enter = EnterTransition.None,
@@ -267,7 +279,13 @@ fun Home(well: Well, onSettings: () -> Unit) {
                 if (places.shows(Place.Session)) {
                     val morph =
                         if (tab == null) Modifier
-                        else Modifier.morph(this@SharedTransitionLayout, tab, visibility)
+                        else
+                            Modifier.morph(
+                                this@SharedTransitionLayout,
+                                tab,
+                                visibility,
+                                shape = if (tab === home) homeShape else CardShape,
+                            )
                     Box(
                         Modifier.fillMaxSize()
                             .graphicsLayer { alpha = sessionAlpha }
@@ -284,7 +302,12 @@ fun Home(well: Well, onSettings: () -> Unit) {
                         },
                         newTarget =
                             if (home != null && places.shows(Place.Tabs))
-                                Modifier.morph(this@SharedTransitionLayout, home, tabsVisibility)
+                                Modifier.morph(
+                                    this@SharedTransitionLayout,
+                                    home,
+                                    tabsVisibility,
+                                    shape = homeShape,
+                                )
                             else Modifier,
                         tabs = nav.place == Place.Tabs,
                         open = well.opened.size,
@@ -300,6 +323,19 @@ fun Home(well: Well, onSettings: () -> Unit) {
         }
         if (composer != null) DictationOverlay(composer, well.dictation)
     }
+}
+
+private class HomeShape(private val corner: Dp) : Shape {
+    var height by mutableIntStateOf(0)
+
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) =
+        with(density) {
+            val button = NewButtonHeight.roundToPx()
+            val expanded =
+                ((size.height - button) / (height - button).coerceAtLeast(1)).coerceIn(0f, 1f)
+            val radius = lerp(button / 2f, corner.toPx(), expanded)
+            RoundedCornerShape(radius).createOutline(size, layoutDirection, density)
+        }
 }
 
 private fun Modifier.placedIf(shown: () -> Boolean) = layout { measurable, constraints ->

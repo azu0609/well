@@ -15,7 +15,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.createChildTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -26,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -113,6 +113,7 @@ internal fun Modifier.morph(
     shared: SharedTransitionScope,
     tab: Tab,
     visibility: AnimatedVisibilityScope,
+    shape: Shape = CardShape,
     zIndex: Float = 0f,
     scale: ContentScale = ContentScale.FillWidth,
     enter: EnterTransition = EnterTransition.None,
@@ -138,7 +139,7 @@ internal fun Modifier.morph(
                         if (tab.draft != null) Alignment.Center else Alignment.TopCenter,
                     ),
                 zIndexInOverlay = zIndex,
-                clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(CardRadius)),
+                clipInOverlayDuringTransition = OverlayClip(shape),
             )
         }
         .graphicsLayer {

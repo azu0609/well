@@ -73,7 +73,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal val CardRadius = 20.dp
-private val CardShape = RoundedCornerShape(CardRadius)
+internal val CardShape = RoundedCornerShape(CardRadius)
 private val CardHeight = 208.dp
 private val Gap = 12.dp
 private val Compact = 56.dp

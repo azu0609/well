@@ -135,6 +135,8 @@ private const val SweepAngle = 96f
 private const val GapHalfAngle = (360f - SweepAngle) / 2f
 
 private const val EdgeScrollSpeed = 5f
+private const val EdgeScrollAcceleration = 6f
+private const val MaxEdgeScrollSpeed = 20f
 private const val EdgeScrollZone = 0.75f
 private const val FlingFriction = 4f
 private const val MinFlingSpeed = 0.05f
@@ -173,6 +175,7 @@ private class ArcMenuState(private val density: Density) {
     var latchedInner by mutableStateOf<Int?>(null)
 
     var edgeScrollEnabled = false
+    private var edgeHeldSeconds = 0f
     private var outerAnchor = 0
     private var funnelActive = false
 
@@ -204,16 +207,16 @@ private class ArcMenuState(private val density: Density) {
 
     val aimed by derivedStateOf { finger?.let(::hitTest) ?: keyed }
 
-    val edgeScrollVelocity by derivedStateOf {
+    val edgePull by derivedStateOf {
         val offset = finger?.takeIf { edgeScrollEnabled } ?: return@derivedStateOf 0f
         val radius = offset.getDistance()
         if (radius < HubRadius.px || radius >= OuterRadius.px) return@derivedStateOf 0f
         val angle = angleAlong(offset)
         val zone = InnerSlotAngle * EdgeScrollZone
         when {
-            angle < zone && scroll > 0f -> -EdgeScrollSpeed * min(1f, 1f - angle / zone)
+            angle < zone && scroll > 0f -> -min(1f, 1f - angle / zone)
             angle > SweepAngle - zone && scroll < maxScroll ->
-                EdgeScrollSpeed * min(1f, 1f - (SweepAngle - angle) / zone)
+                min(1f, 1f - (SweepAngle - angle) / zone)
             else -> 0f
         }
     }
@@ -305,6 +308,7 @@ private class ArcMenuState(private val density: Density) {
 
     fun track(offset: Offset?) {
         finger = offset
+        if (edgePull == 0f) edgeHeldSeconds = 0f
         if (offset == null) {
             funnelActive = false
             return
@@ -338,12 +342,17 @@ private class ArcMenuState(private val density: Density) {
     }
 
     fun advanceScroll(seconds: Float) {
-        val next = scroll + (edgeScrollVelocity + flingVelocity) * seconds
+        val edgeSpeed =
+            min(EdgeScrollSpeed + EdgeScrollAcceleration * edgeHeldSeconds, MaxEdgeScrollSpeed)
+        val next = scroll + (edgePull * edgeSpeed + flingVelocity) * seconds
         scroll = next.coerceIn(0f, maxScroll)
         flingVelocity =
             if (scroll != next || abs(flingVelocity) < MinFlingSpeed) 0f
             else flingVelocity * exp(-FlingFriction * seconds)
-        if (edgeScrollVelocity != 0f) aimed?.takeUnless { it.outer }?.let { latch(it.index) }
+        if (edgePull != 0f) {
+            edgeHeldSeconds += seconds
+            aimed?.takeUnless { it.outer }?.let { latch(it.index) }
+        }
     }
 
     private fun latch(index: Int) {
@@ -464,7 +473,7 @@ private fun BoxScope.ArcOverlay(
     }
 
     LaunchedEffect(state) {
-        snapshotFlow { state.edgeScrollVelocity != 0f || state.flingVelocity != 0f }
+        snapshotFlow { state.edgePull != 0f || state.flingVelocity != 0f }
             .collectLatest { scrolling ->
                 if (!scrolling) return@collectLatest
                 var previous = withFrameNanos { it }

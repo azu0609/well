@@ -71,7 +71,8 @@ fun Home(well: Well, onSettings: () -> Unit) {
     val strip = workspace.strip
     val nav = remember(strip) { Navigator(scope) }
     val docked = workspace.dock != null
-    val modal = !docked && drawer.isOpen
+    val overlay = drawer.takeUnless { docked }
+    val modal = overlay?.isOpen == true
     val active = nav.place == Place.Session && !modal
     val tab = well.tab
     val composer = tab?.composer
@@ -81,12 +82,12 @@ fun Home(well: Well, onSettings: () -> Unit) {
     val deck =
         if (home == null) null
         else
-            remember(home) {
+            remember(home, overlay) {
                 val pull =
                     HomeSlide(scope, haptics, tab === home) {
                         if (well.tab === home) well.back() else well.newTab()
                     }
-                DeckState(well, home, pull)
+                DeckState(well, home, pull, overlay)
             }
 
     val focus = LocalFocusManager.current
@@ -167,8 +168,8 @@ fun Home(well: Well, onSettings: () -> Unit) {
         else
             Modifier.slidesDeck(
                 deck,
-                enabled = active && tab !== home && tabs.size > 1,
-                drawerEdge = if (docked) 0.dp else 64.dp,
+                enabled = nav.place == Place.Session && tab !== home && tabs.size > 1,
+                drawerEdge = if (docked || tab === tabs.firstOrNull()) 0.dp else 64.dp,
             )
     val unread by
         remember(well) {

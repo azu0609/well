@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import computer.bake.well.composer.Composer
+import computer.bake.well.design.DrawerState
 import computer.bake.well.design.FootBand
 import computer.bake.well.design.readable
 import computer.bake.well.model.Tab
@@ -56,7 +57,12 @@ private val Slide =
     spring<Float>(dampingRatio = 0.95f, stiffness = 420f, visibilityThreshold = 0.001f)
 
 @Stable
-internal class DeckState(val well: Well, val home: Tab, val pull: HomeSlide) {
+internal class DeckState(
+    val well: Well,
+    val home: Tab,
+    val pull: HomeSlide,
+    private val drawer: DrawerState?,
+) {
     val current
         get() = well.selected ?: home
 
@@ -75,7 +81,10 @@ internal class DeckState(val well: Well, val home: Tab, val pull: HomeSlide) {
     }
 
     val drag = DraggableState { delta ->
-        position = (position - delta / stride).coerceIn(0f, track.lastIndex.toFloat())
+        val revealed = drawer?.offset ?: 0f
+        val x = revealed - position * stride + delta
+        if (x > 0f || revealed > 0f) drawer?.drag(x - revealed)
+        position = (-x / stride).coerceIn(0f, track.lastIndex.toFloat())
     }
 
     fun offset(tab: Tab) = (track.indexOf(tab) - position) * stride
@@ -118,16 +127,19 @@ internal class DeckState(val well: Well, val home: Tab, val pull: HomeSlide) {
         settle(tab, speed)
     }
 
-    suspend fun release(velocity: Float, threshold: Float) = drag.drag {
-        val index =
-            when {
-                velocity < -threshold -> ceil(position).toInt()
-                velocity > threshold -> floor(position).toInt()
-                else -> position.roundToInt()
-            }
-        val tab = track[index]
-        settle(tab, -velocity / stride)
-        if (tab in well.opened && tab !== current && well.tab !== home) well.select(tab)
+    suspend fun release(velocity: Float, threshold: Float) {
+        drag.drag {
+            val index =
+                when {
+                    velocity < -threshold -> ceil(position).toInt()
+                    velocity > threshold -> floor(position).toInt()
+                    else -> position.roundToInt()
+                }
+            val tab = track[index]
+            settle(tab, -velocity / stride)
+            if (tab in well.opened && tab !== current && well.tab !== home) well.select(tab)
+        }
+        if (drawer != null && drawer.offset > 0f) drawer.release(velocity)
     }
 
     private suspend fun settle(tab: Tab, velocity: Float) {

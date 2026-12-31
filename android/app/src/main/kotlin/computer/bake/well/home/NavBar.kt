@@ -142,7 +142,7 @@ private fun NewButton(selected: () -> Float, onClick: () -> Unit) {
             .background(colors.surfaceContainer)
             .drawWithContent {
                 drawContent()
-                val stroke = 1.dp.toPx()
+                val stroke = 2.dp.toPx()
                 drawRoundRect(
                     colors.dividerLine,
                     Offset(stroke / 2, stroke / 2),

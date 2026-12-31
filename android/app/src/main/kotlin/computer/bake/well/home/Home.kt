@@ -191,7 +191,7 @@ fun Home(well: Well, onSettings: () -> Unit) {
                         onSidebar = drawer::toggle,
                         onSelect = ::select,
                         onClose = well::close,
-                        onNew = ::newTab,
+                        onHome = ::newTab,
                     )
             },
             sidebar = { modifier ->

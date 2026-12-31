@@ -1,6 +1,5 @@
 package computer.bake.well.home
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,7 +17,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,7 +39,8 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val TabShape = RoundedCornerShape(12.dp)
+private val TabCorner = 12.dp
+private val TabMargin = 3.dp
 
 @Composable
 internal fun TabStrip(
@@ -52,16 +51,22 @@ internal fun TabStrip(
     onSidebar: () -> Unit,
     onSelect: (Tab) -> Unit,
     onClose: (Tab) -> Unit,
-    onNew: () -> Unit,
+    onHome: () -> Unit,
 ) {
     val tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val label = stringResource(if (unread) R.string.sidebar_unread else R.string.toggle_sidebar)
     Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onSidebar, Modifier.size(48.dp).semantics { contentDescription = label }) {
+        IconButton(
+            onSidebar,
+            Modifier.padding(horizontal = TabMargin).size(48.dp).semantics {
+                contentDescription = label
+            },
+            cornerRadius = TabCorner,
+        ) {
             SidebarIcon(sidebar, unread, tint)
         }
         if (current == null) return@Row
-        NewButton(current.draft != null, tint, onNew)
+        HomeButton(current.draft != null, tint, onHome)
         if (tabs.isEmpty()) return@Row
         val index = tabs.indexOf(current)
         val state = rememberLazyListState(index.coerceAtLeast(0))
@@ -86,7 +91,7 @@ internal fun TabStrip(
                         current === tab,
                         onSelect = { onSelect(tab) },
                         onClose = { onClose(tab) },
-                        Modifier.width(width).animateItem(),
+                        Modifier.width(width),
                     )
                 }
             }
@@ -95,16 +100,17 @@ internal fun TabStrip(
 }
 
 @Composable
-private fun NewButton(selected: Boolean, tint: Color, onClick: () -> Unit) {
+private fun HomeButton(selected: Boolean, tint: Color, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
-    val surface by animateColorAsState(colors.onSurface.copy(alpha = if (selected) 0.1f else 0f))
     IconButton(
         onClick,
-        Modifier.size(48.dp).background(surface, TabShape).semantics { this.selected = selected },
+        Modifier.padding(horizontal = TabMargin).size(48.dp).semantics { this.selected = selected },
+        backgroundColor = colors.onSurface.copy(alpha = if (selected) 0.1f else 0f),
+        cornerRadius = TabCorner,
     ) {
         Icon(
-            Solar.AddLinear,
-            stringResource(R.string.new_session),
+            Solar.HomeLinear,
+            stringResource(R.string.home),
             Modifier.size(24.dp),
             tint = if (selected) colors.onSurface else tint,
         )
@@ -123,14 +129,13 @@ private fun SessionTab(
     val session = chat.host.sessions?.find { it.path == chat.path }
     val title = chat.host.title(chat.path)
     val colors = MiuixTheme.colorScheme
-    val surface by animateColorAsState(colors.onSurface.copy(alpha = if (selected) 0.1f else 0f))
     Row(
         modifier
             .height(48.dp)
-            .padding(horizontal = 3.dp)
-            .clip(TabShape)
+            .padding(horizontal = TabMargin)
+            .clip(RoundedCornerShape(TabCorner))
             .selectable(selected, role = Role.Tab, onClick = onSelect)
-            .background(surface)
+            .background(colors.onSurface.copy(alpha = if (selected) 0.1f else 0f))
             .padding(start = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

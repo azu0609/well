@@ -32,6 +32,7 @@
     <string name="duration_hours">%1$dh %2$dm</string>
     <string name="more_than">%1$d+</string>
 
+    <string name="home">Home</string>
     <string name="new_session">New session</string>
     <string name="sessions">Sessions</string>
     <string name="sidebar">Sidebar</string>
@@ -77,7 +78,7 @@
     <string name="empty_unread">All caught up</string>
     <string name="empty_unread_hint">Nothing\'s waiting on you.</string>
     <string name="empty_sessions">No sessions yet</string>
-    <string name="empty_sessions_hint">Tap + to start one.</string>
+    <string name="empty_sessions_hint">Start one and it\'ll show up here.</string>
 
     <string-array name="greetings">
         <item>drop a message down the well</item>

@@ -86,7 +86,7 @@ float ribbon(float y, float center, float thickness, float trail) {
 
 half4 main(float2 xy) {
     float width = max(size.x, 1.0);
-    float2 p = float2((xy.x - width * 0.5) / width, (horizon - xy.y) / width);
+    float2 p = float2((xy.x - width * 0.5) / width, (horizon - xy.y) / max(horizon * 0.25, 1.0));
     float dx = p.x - focus * 0.26;
 
     float w1 = drift(float2(p.x * 1.4, p.y * 0.9), time);

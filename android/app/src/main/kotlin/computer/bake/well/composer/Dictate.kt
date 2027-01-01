@@ -27,7 +27,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -48,7 +47,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -83,7 +81,7 @@ private val Lift = 136.dp
 private val Gap = 56.dp
 private val Moat = 20.dp
 private val Rise = 28.dp
-private val Fade = 56.dp
+private const val Veil = 0.94f
 private val ShowSpring = spring<Float>(dampingRatio = 0.82f, stiffness = 500f)
 private val AimSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 520f)
 private val FocusSpring = spring<Float>(dampingRatio = 0.85f, stiffness = 300f)
@@ -203,6 +201,7 @@ fun DictationOverlay(state: ComposerState, dictation: Dictation) {
     if (arcs == null || shown == 0f) return
 
     val partial by dictation.partial.collectAsState()
+    val draft = remember(arcs) { state.field.text.toString() }
     var spoken by remember(arcs) { mutableStateOf("") }
     if (state.dictating && partial.isNotEmpty()) spoken = partial
 
@@ -258,7 +257,7 @@ fun DictationOverlay(state: ComposerState, dictation: Dictation) {
 
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown }) {
         Canvas(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            drawRect(colors.surface, alpha = if (dark) 0.52f else 0.42f)
+            drawRect(colors.surface, alpha = Veil)
             aurora(
                 shader = shader,
                 horizon = arcs.crown + arcs.thickness * 0.45f,
@@ -343,35 +342,16 @@ fun DictationOverlay(state: ComposerState, dictation: Dictation) {
                 )
                 hint(R.string.release_to_send, send, colors.primary, arcs.label, above(send), 1f)
             }
-
-            Transcript(spoken, arcs, alpha = 1f - 0.55f * cancel)
         }
-    }
-}
 
-@Composable
-private fun Transcript(text: String, arcs: Arcs, alpha: Float) {
-    val ink = MiuixTheme.colorScheme.onSurface
-    val style = MiuixTheme.textStyles.title4
-    val measurer = rememberTextMeasurer()
-    val line =
-        remember(text, style, measurer) {
-            measurer.measure(text.replace('\n', ' '), style, softWrap = false, maxLines = 1)
-        }
-    Canvas(Modifier.fillMaxSize()) {
-        val fade = Fade.toPx()
-        val width = line.size.width
-        val head = minOf((size.width - width) / 2f, size.width - fade - width)
-        val rtl = line.getParagraphDirection(0) == ResolvedTextDirection.Rtl
-        val left = if (rtl) size.width - head - width else head
-        val bottom = arcs.crown - arcs.thickness / 2f - 48.dp.toPx()
-        val edge =
-            Brush.horizontalGradient(
-                listOf(ink.copy(alpha = 0f), ink),
-                startX = (if (rtl) size.width else 0f) - left,
-                endX = (if (rtl) size.width - fade else fade) - left,
-            )
-        drawText(line, edge, Offset(left, bottom - line.size.height), alpha)
+        Verse(
+            spoken,
+            draft,
+            arcs,
+            voice,
+            flow,
+            Modifier.graphicsLayer { alpha = 1f - 0.55f * cancel },
+        )
     }
 }
 

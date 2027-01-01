@@ -150,6 +150,7 @@
     <string name="model_and_effort">Model and effort</string>
     <string name="effort_default">default</string>
     <string name="hold_to_dictate">Hold to dictate</string>
+    <string name="speak_now">Speak now…</string>
     <string name="release_to_insert">Release to insert</string>
     <string name="release_to_cancel">Release to cancel</string>
     <string name="release_to_send">Release to send</string>

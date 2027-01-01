@@ -84,14 +84,8 @@ internal enum class DrawerValue {
 private val Motion = spring<Float>(dampingRatio = 0.9f, stiffness = 500f)
 
 @Stable
-class DrawerState
-internal constructor(
-    private val scope: CoroutineScope,
-    internal val anchored: AnchoredDraggableState<DrawerValue>,
-    internal val fling: FlingBehavior,
-) {
-    internal val offset
-        get() = anchored.offset.takeUnless(Float::isNaN) ?: 0f
+class DrawerState internal constructor(private val scope: CoroutineScope) {
+    internal val anchored = AnchoredDraggableState(DrawerValue.Closed)
 
     val isOpen: Boolean
         get() =
@@ -103,22 +97,6 @@ internal constructor(
 
     fun toggle() = if (isOpen) close() else open()
 
-    internal fun drag(delta: Float) = anchored.dispatchRawDelta(delta)
-
-    internal suspend fun release(velocity: Float) {
-        anchored.anchoredDrag {
-            val scope =
-                object : ScrollScope {
-                    override fun scrollBy(pixels: Float): Float {
-                        val from = anchored.offset
-                        dragTo(from + pixels)
-                        return anchored.offset - from
-                    }
-                }
-            with(fling) { scope.performFling(velocity) }
-        }
-    }
-
     private fun settle(value: DrawerValue) {
         scope.launch { anchored.animateTo(value, Motion) }
     }
@@ -127,9 +105,7 @@ internal constructor(
 @Composable
 fun rememberDrawerState(): DrawerState {
     val scope = rememberCoroutineScope()
-    val anchored = remember { AnchoredDraggableState(DrawerValue.Closed) }
-    val fling = AnchoredDraggableDefaults.flingBehavior(anchored)
-    return remember(fling) { DrawerState(scope, anchored, fling) }
+    return remember { DrawerState(scope) }
 }
 
 data class Dock(val width: Dp, val seam: Dp = 0.dp)
@@ -185,7 +161,8 @@ fun Drawer(
     val backdrop = MiuixTheme.colorScheme.backdrop
     val dim = MiuixTheme.colorScheme.surfaceContainerHighest
     val corner = rememberNavSystemCornerRadius()
-    val spill = remember(state) { Spill(state) }
+    val fling = AnchoredDraggableDefaults.flingBehavior(anchored)
+    val spill = remember(fling) { Spill(anchored, fling) }
 
     BoxWithConstraints(
         modifier
@@ -197,7 +174,7 @@ fun Drawer(
                 anchored,
                 Orientation.Horizontal,
                 enabled = dock == null,
-                flingBehavior = state.fling,
+                flingBehavior = fling,
             )
     ) {
         val sidebarWidth = dock?.width ?: if (workspace.strip) 400.dp else maxWidth * 0.84f
@@ -211,7 +188,8 @@ fun Drawer(
                 if (dock != null) DrawerValue.Open else DrawerValue.Closed,
             )
         }
-        val progress = { if (width == 0f) 0f else (state.offset / width).coerceIn(0f, 1f) }
+        val offset = { anchored.offset.takeUnless(Float::isNaN) ?: 0f }
+        val progress = { if (width == 0f) 0f else (offset() / width).coerceIn(0f, 1f) }
         val scrim = { if (dock == null) progress() else 0f }
 
         PredictiveBackHandler(
@@ -229,7 +207,7 @@ fun Drawer(
                 .then(
                     if (dock == null)
                         Modifier.nestedScroll(spill).graphicsLayer {
-                            translationX = (state.offset - width) * 0.3f
+                            translationX = (offset() - width) * 0.3f
                             alpha = progress()
                         }
                     else Modifier.consumeWindowInsets(Sides.only(WindowInsetsSides.End))
@@ -247,7 +225,7 @@ fun Drawer(
                     if (dock != null) Modifier.inset(dock, progress)
                     else
                         Modifier.graphicsLayer {
-                                translationX = state.offset
+                                translationX = offset()
                                 shape = RoundedCornerShape(corner)
                                 shadowElevation = 16.dp.toPx() * scrim()
                             }
@@ -339,17 +317,31 @@ private fun Modifier.inset(dock: Dock, progress: () -> Float): Modifier {
         .windowInsetsPadding(frame.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))
 }
 
-private class Spill(val drawer: DrawerState) : NestedScrollConnection {
+private class Spill(
+    val anchored: AnchoredDraggableState<DrawerValue>,
+    val fling: FlingBehavior,
+) : NestedScrollConnection {
     override fun onPreScroll(available: Offset, source: NestedScrollSource) =
-        if (available.x > 0f) Offset(drawer.drag(available.x), 0f) else Offset.Zero
+        if (available.x > 0f) Offset(anchored.dispatchRawDelta(available.x), 0f) else Offset.Zero
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
-        if (source == NestedScrollSource.UserInput) Offset(drawer.drag(available.x), 0f)
+        if (source == NestedScrollSource.UserInput)
+            Offset(anchored.dispatchRawDelta(available.x), 0f)
         else Offset.Zero
 
     override suspend fun onPreFling(available: Velocity): Velocity {
-        if (drawer.offset == drawer.anchored.anchors.maxPosition()) return Velocity.Zero
-        drawer.release(available.x)
+        if (anchored.offset == anchored.anchors.maxPosition()) return Velocity.Zero
+        anchored.anchoredDrag {
+            val scope =
+                object : ScrollScope {
+                    override fun scrollBy(pixels: Float): Float {
+                        val from = anchored.offset
+                        dragTo(from + pixels)
+                        return anchored.offset - from
+                    }
+                }
+            with(fling) { scope.performFling(available.x) }
+        }
         return available
     }
 }

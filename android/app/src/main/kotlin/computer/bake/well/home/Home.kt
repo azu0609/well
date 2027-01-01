@@ -56,6 +56,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import computer.bake.well.chat.ChatPage
 import computer.bake.well.chat.Hostless
+import computer.bake.well.composer.Composer
 import computer.bake.well.composer.DictationOverlay
 import computer.bake.well.composer.TileSize
 import computer.bake.well.design.Drawer
@@ -80,8 +81,7 @@ fun Home(well: Well, onSettings: () -> Unit) {
     val strip = workspace.strip
     val nav = remember(strip) { Navigator(scope) }
     val docked = workspace.dock != null
-    val overlay = drawer.takeUnless { docked }
-    val modal = overlay?.isOpen == true
+    val modal = !docked && drawer.isOpen
     val active = nav.place == Place.Session && !modal
     val tab = well.tab
     val composer = tab?.composer
@@ -91,12 +91,12 @@ fun Home(well: Well, onSettings: () -> Unit) {
     val deck =
         if (home == null) null
         else
-            remember(home, overlay) {
+            remember(home) {
                 val pull =
                     HomeSlide(scope, haptics, tab === home) {
                         if (well.tab === home) well.back() else well.newTab()
                     }
-                DeckState(well, home, pull, overlay)
+                DeckState(origin ?: home, pull)
             }
 
     val focus = LocalFocusManager.current
@@ -168,14 +168,7 @@ fun Home(well: Well, onSettings: () -> Unit) {
         }
     }
 
-    val swipe =
-        if (deck == null) Modifier
-        else
-            Modifier.slidesDeck(
-                deck,
-                enabled = nav.place == Place.Session && tab !== home && tabs.size > 1,
-                drawerEdge = if (docked || tab === tabs.firstOrNull()) 0.dp else 64.dp,
-            )
+    val sliding = active && tab !== home && well.opened.size > 1
     val unread by
         remember(well) {
             derivedStateOf {
@@ -229,10 +222,20 @@ fun Home(well: Well, onSettings: () -> Unit) {
             else
                 Deck(
                     deck,
-                    active,
+                    well,
+                    home,
                     corner,
                     workspace.bottom,
-                    session.then(swipe),
+                    session,
+                    composer = { backdrop, modifier ->
+                        Composer(
+                            well,
+                            tab,
+                            active,
+                            backdrop,
+                            Modifier.slidesDeck(deck, sliding).then(modifier),
+                        )
+                    },
                 ) { page, visible, covered ->
                     val current = page === tab
                     key(page.current) {
@@ -311,7 +314,10 @@ fun Home(well: Well, onSettings: () -> Unit) {
                         onNew = ::newTab,
                         onTabs = { nav.toggle(Place.Tabs) },
                         Modifier.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 2f)
-                            .then(swipe)
+                            .then(
+                                if (sliding && deck != null) Modifier.slidesDeck(deck, true)
+                                else Modifier
+                            )
                             .windowInsetsPadding(WindowInsets.navigationBars),
                     )
                 }

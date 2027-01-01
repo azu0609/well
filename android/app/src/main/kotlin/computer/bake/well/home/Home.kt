@@ -168,7 +168,9 @@ fun Home(well: Well, onSettings: () -> Unit) {
         }
     }
 
-    val sliding = active && tab !== home && well.opened.size > 1
+    val swipe =
+        if (deck != null && active && tab !== home && tabs.size > 1) Modifier.slidesDeck(deck)
+        else Modifier
     val unread by
         remember(well) {
             derivedStateOf {
@@ -227,14 +229,8 @@ fun Home(well: Well, onSettings: () -> Unit) {
                     corner,
                     workspace.bottom,
                     session,
-                    composer = { backdrop, modifier ->
-                        Composer(
-                            well,
-                            tab,
-                            active,
-                            backdrop,
-                            Modifier.slidesDeck(deck, sliding).then(modifier),
-                        )
+                    composer = { page, backdrop, modifier ->
+                        Composer(well, page, active && page === tab, backdrop, swipe.then(modifier))
                     },
                 ) { page, visible, covered ->
                     val current = page === tab
@@ -314,10 +310,7 @@ fun Home(well: Well, onSettings: () -> Unit) {
                         onNew = ::newTab,
                         onTabs = { nav.toggle(Place.Tabs) },
                         Modifier.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 2f)
-                            .then(
-                                if (sliding && deck != null) Modifier.slidesDeck(deck, true)
-                                else Modifier
-                            )
+                            .then(swipe)
                             .windowInsetsPadding(WindowInsets.navigationBars),
                     )
                 }

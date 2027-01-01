@@ -37,10 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import computer.bake.well.design.FootBand
@@ -124,12 +122,11 @@ internal class DeckState(tab: Tab, val pull: HomeSlide) {
 }
 
 @Composable
-internal fun Modifier.slidesDeck(deck: DeckState, enabled: Boolean) =
+internal fun Modifier.slidesDeck(deck: DeckState) =
     anchoredDraggable(
         deck.drag,
         reverseDirection = false,
         Orientation.Horizontal,
-        enabled,
         flingBehavior = AnchoredDraggableDefaults.flingBehavior(deck.drag, animationSpec = Slide),
     )
 
@@ -141,14 +138,12 @@ internal fun Deck(
     corner: Dp,
     bottom: Dp,
     modifier: Modifier = Modifier,
-    composer: @Composable (Backdrop, Modifier) -> Unit,
+    composer: @Composable (Tab, Backdrop, Modifier) -> Unit,
     page: @Composable (Tab, Boolean, Dp) -> Unit,
 ) {
-    val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val ime = WindowInsets.ime
-    val bar = WindowInsets.navigationBars.add(WindowInsets(bottom = bottom))
-    val backdrop = rememberLayerBackdrop()
+    val homeVisible by remember(deck) { derivedStateOf { deck.pull.progress > 0f } }
     val moving by
         remember(deck) { derivedStateOf { deck.pull.progress > 0f && deck.pull.progress < 1f } }
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -159,64 +154,40 @@ internal fun Deck(
             (height - (ime.getBottom(density) - room).coerceAtLeast(0f)).coerceAtLeast(1f)
         }
         val trigger = with(density) { 120.dp.toPx() }
-        val tabs = well.opened
-        val current = well.selected
+        val tabs = well.opened.ifEmpty { listOf(home) }
+        val current = well.selected ?: home
         val atHome = well.tab === home
         SideEffect {
             deck.pull.size(travel, trigger)
             deck.pull.show(atHome)
-            if (current != null) deck.lay(tabs, current, stride)
+            deck.lay(tabs, current, stride)
         }
-        LaunchedEffect(deck, current) {
-            if (current != null) deck.slide(current)
-        }
+        LaunchedEffect(deck, current) { deck.slide(current) }
         LaunchedEffect(deck) {
             snapshotFlow { deck.drag.settledValue }
                 .collect {
-                    if (well.tab === home || it === well.selected || it !in well.opened)
-                        return@collect
-                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                    well.select(it)
+                    if (well.tab !== home && it !== well.selected && it in well.opened)
+                        well.select(it)
                 }
         }
-        val nearby = if (current == null) emptyList() else deck.near(tabs, current)
-        Scaffold(
-            contentWindowInsets = WindowInsets(0),
-            bottomBar = {
-                Box {
-                    composer(
-                        backdrop,
-                        Modifier.windowInsetsPadding(
-                                bar.union(ime.add(WindowInsets(bottom = 8.dp)))
-                            )
-                            .readable(),
-                    )
-                    FootBand(
-                        backdrop,
-                        moving && ime.getBottom(density) == 0,
-                        MiuixTheme.colorScheme.surface,
-                        Modifier.align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .windowInsetsBottomHeight(bar),
-                    )
-                }
-            },
-        ) { padding ->
-            val covered = padding.calculateBottomPadding()
-            Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-                for (tab in nearby + home) {
-                    key(tab) {
-                        val draft = tab === home
-                        val placed by
-                            remember(deck, draft) {
-                                derivedStateOf {
-                                    if (draft) deck.pull.progress > 0f else deck.shows(tab)
-                                }
-                            }
-                        Box(
-                            Modifier.fillMaxSize().dealt(deck, tab, draft, placed, corner, travel)
-                        ) {
+        for (tab in deck.near(tabs, current)) {
+            key(tab) {
+                val placed by remember(deck) { derivedStateOf { deck.shows(tab) } }
+                Panel(
+                    if (atHome && tab === current) home else tab,
+                    bottom,
+                    moving,
+                    Modifier.fillMaxSize().dealt(deck, tab, placed, corner),
+                    composer,
+                ) { covered ->
+                    if (tab !== home) {
+                        Box(Modifier.fillMaxSize().rise(deck.pull, false, travel)) {
                             page(tab, placed && !atHome && !moving, covered)
+                        }
+                    }
+                    if (tab === current && homeVisible) {
+                        Box(Modifier.fillMaxSize().rise(deck.pull, true, travel)) {
+                            page(home, false, covered)
                         }
                     }
                 }
@@ -225,24 +196,60 @@ internal fun Deck(
     }
 }
 
-private fun Modifier.dealt(
-    deck: DeckState,
+@Composable
+private fun Panel(
     tab: Tab,
-    home: Boolean,
-    placed: Boolean,
-    corner: Dp,
-    travel: () -> Float,
-) =
+    bottom: Dp,
+    moving: Boolean,
+    modifier: Modifier,
+    composer: @Composable (Tab, Backdrop, Modifier) -> Unit,
+    content: @Composable (Dp) -> Unit,
+) {
+    val backdrop = rememberLayerBackdrop()
+    val bar = WindowInsets.navigationBars.add(WindowInsets(bottom = bottom))
+    val ime = WindowInsets.ime
+    Scaffold(
+        modifier = modifier,
+        contentWindowInsets = WindowInsets(0),
+        bottomBar = {
+            Box {
+                composer(
+                    tab,
+                    backdrop,
+                    Modifier.windowInsetsPadding(bar.union(ime.add(WindowInsets(bottom = 8.dp))))
+                        .readable(),
+                )
+                FootBand(
+                    backdrop,
+                    moving && ime.getBottom(LocalDensity.current) == 0,
+                    MiuixTheme.colorScheme.surface,
+                    Modifier.align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .windowInsetsBottomHeight(bar),
+                )
+            }
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+            content(padding.calculateBottomPadding())
+        }
+    }
+}
+
+private fun Modifier.dealt(deck: DeckState, tab: Tab, placed: Boolean, corner: Dp) =
     if (!placed) layout { _, constraints -> layout(constraints.maxWidth, constraints.maxHeight) {} }
     else
         graphicsLayer {
-            translationX = if (home) 0f else deck.x(tab)
-            val progress = deck.pull.progress
-            compositingStrategy =
-                if (progress > 0f && progress < 1f) CompositingStrategy.Offscreen
-                else CompositingStrategy.Auto
-            val shift = (if (home) 1f else 0f) - progress
-            translationY = if (shift == 0f) 0f else shift * travel()
+            translationX = deck.x(tab)
             clip = translationX != 0f
             shape = RoundedCornerShape(corner)
         }
+
+private fun Modifier.rise(pull: HomeSlide, home: Boolean, travel: () -> Float) = graphicsLayer {
+    val progress = pull.progress
+    compositingStrategy =
+        if (progress > 0f && progress < 1f) CompositingStrategy.Offscreen
+        else CompositingStrategy.Auto
+    val shift = (if (home) 1f else 0f) - progress
+    translationY = if (shift == 0f) 0f else shift * travel()
+}

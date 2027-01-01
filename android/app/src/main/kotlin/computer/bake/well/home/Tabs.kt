@@ -60,6 +60,7 @@ import computer.bake.well.chat.Follow
 import computer.bake.well.design.NavBarHeight
 import computer.bake.well.design.PictogramIcon
 import computer.bake.well.design.Solar
+import computer.bake.well.design.TopBand
 import computer.bake.well.design.backdrop
 import computer.bake.well.design.color
 import computer.bake.well.design.sinking
@@ -70,6 +71,9 @@ import computer.bake.well.text.tilde
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal val CardRadius = 20.dp
@@ -136,11 +140,12 @@ internal fun AnimatedVisibilityScope.Tabs(
                 if (space >= header) LazyGridState()
                 else LazyGridState(index + if (leading > 0) 1 else 0, -offset)
             }
+        val backdrop = rememberLayerBackdrop { drawRect(behind) }
         LazyVerticalGrid(
             GridCells.Fixed(columns),
-            Modifier.fillMaxSize().padding(top = Compact).sinking(behind, bottom),
+            Modifier.fillMaxSize().layerBackdrop(backdrop).sinking(behind, bottom),
             grid,
-            PaddingValues(16.dp, top - Compact, 16.dp, bottom),
+            PaddingValues(16.dp, top, 16.dp, bottom),
             verticalArrangement = Arrangement.spacedBy(Gap, Alignment.Bottom),
             horizontalArrangement = Arrangement.spacedBy(Gap),
         ) {
@@ -167,12 +172,12 @@ internal fun AnimatedVisibilityScope.Tabs(
                 )
             }
         }
-        TabsTitle(grid, top, tabs.isEmpty())
+        TabsTitle(grid, top, tabs.isEmpty(), backdrop)
     }
 }
 
 @Composable
-private fun TabsTitle(grid: LazyGridState, top: Dp, empty: Boolean) {
+private fun TabsTitle(grid: LazyGridState, top: Dp, empty: Boolean, backdrop: Backdrop) {
     val scrolled =
         if (grid.firstVisibleItemIndex == 0)
             with(LocalDensity.current) { grid.firstVisibleItemScrollOffset.toDp() }
@@ -180,6 +185,11 @@ private fun TabsTitle(grid: LazyGridState, top: Dp, empty: Boolean) {
     val height = (top - scrolled).coerceIn(Compact, top)
     val expanded = if (empty) 0f else ((height - Compact) / 96.dp).coerceAtMost(1f)
     Box(Modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
+        TopBand(
+            backdrop,
+            height == Compact && grid.canScrollBackward,
+            Modifier.align(Alignment.TopCenter).height(Compact),
+        )
         Text(
             stringResource(if (empty) R.string.empty_tabs else R.string.tabs),
             Modifier.semantics { heading() },

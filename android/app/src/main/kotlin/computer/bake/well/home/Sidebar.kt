@@ -4,9 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -53,9 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -69,6 +65,7 @@ import androidx.compose.ui.zIndex
 import computer.bake.well.R
 import computer.bake.well.design.Empty
 import computer.bake.well.design.Solar
+import computer.bake.well.design.TopBand
 import computer.bake.well.design.Trouble
 import computer.bake.well.design.backdrop
 import computer.bake.well.design.sinking
@@ -82,9 +79,7 @@ import computer.bake.well.text.directoryOf
 import computer.bake.well.text.stem
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private enum class Vacancy(
@@ -301,25 +296,10 @@ fun Sidebar(
                 }
             }
         }
-        val behind = MiuixTheme.colorScheme.backdrop
-        val shade = remember(behind) { GlassTopAppBarDefaults.bandBrush(behind) }
-        val band by
-            animateFloatAsState(
-                if (list.canScrollBackward || covered > 0f) 1f else 0f,
-                tween(100, easing = LinearEasing),
-            )
-        Box(
-            Modifier.align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .graphicsLayer { alpha = band }
-                .progressiveTextureBlur(
-                    backdrop,
-                    RectangleShape,
-                    blurRadius = 12f,
-                    enabled = band > 0f,
-                )
-                .background(shade)
-                .windowInsetsTopHeight(WindowInsets.statusBars)
+        TopBand(
+            backdrop,
+            list.canScrollBackward || covered > 0f,
+            Modifier.align(Alignment.TopCenter).windowInsetsTopHeight(WindowInsets.statusBars),
         )
         Crossfade(
             selection != null,

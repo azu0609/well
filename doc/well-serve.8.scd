@@ -68,6 +68,12 @@ that exists.
 	"typed", the end of _text_ the offers replace, and "offers", each with the
 	"text" to put there, a "label" and a "desc". See *COMMANDS* in well(5).
 
+*GET /commands?dir=*_dir_[*&session=*_path_]*&prefix=*_prefix_
+	All candidates before filtering, one per line, optionally followed by a
+	tab and a description. Send / for command names, or everything up to
+	but not including the word being typed for argument completion. The
+	client can filter and quote the results as that word changes.
+
 *POST /commands?id=*_id_*&dir=*_dir_[*&session=*_path_]
 	Starts the command the body invokes, there, and answers without waiting
 	for it. _id_ is the client's own, as for an inbox, and names the command

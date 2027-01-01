@@ -82,8 +82,8 @@ class Server(address: String) {
     private fun place(dir: String, session: String?): String =
         "dir=${query(dir)}" + session?.let { "&session=${query(it)}" }.orEmpty()
 
-    suspend fun complete(dir: String, session: String?, text: String): Completion =
-        json.decodeFromString(call("GET", "/commands?${place(dir, session)}&q=${query(text)}"))
+    suspend fun candidates(dir: String, session: String?, prefix: String): String =
+        call("GET", "/commands?${place(dir, session)}&prefix=${query(prefix)}")
 
     suspend fun startCommand(dir: String, session: String?, text: String): String {
         val id = UUID.randomUUID().toString()

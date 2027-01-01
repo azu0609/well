@@ -169,6 +169,12 @@ fn object(value: Value) -> Reply {
 
 fn complete(request: &Request) -> io::Result<Reply> {
     let Some((dir, session)) = place(request) else { return Ok(Reply::text(400, "no such dir or session")) };
+    if let Some(prefix) = request.query.get("prefix") {
+        return Ok(match command::candidates(&dir, session.as_deref(), prefix) {
+            Ok(lines) => Reply::text(200, lines),
+            Err(error) => Reply::text(400, error.to_string()),
+        });
+    }
     let text = request.query.get("q").map_or("", String::as_str);
     let lines = |_, ask| Ok(command::output(ask)?.lines().map(String::from).collect::<Vec<_>>());
     Ok(match command::complete(&dir, session.as_deref(), text, lines) {

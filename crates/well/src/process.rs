@@ -153,6 +153,7 @@ pub fn run(
     drop(tx);
     let start = Instant::now();
     let mut ended: Option<(Exit, Instant)> = None;
+    let mut drained = false;
     loop {
         if ended.is_none() {
             let exit = match group.child.try_wait()? {
@@ -166,6 +167,13 @@ pub fn run(
                 ended = Some((exit, Instant::now()));
             }
         }
+        if drained {
+            if let Some((exit, _)) = ended {
+                return Ok(exit);
+            }
+            thread::sleep(Duration::from_millis(25));
+            continue;
+        }
         match rx.recv_timeout(Duration::from_millis(25)) {
             Ok(read) => {
                 let (stderr, bytes) = read?;
@@ -176,10 +184,7 @@ pub fn run(
                 return Ok(ended.unwrap().0);
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(mpsc::RecvTimeoutError::Disconnected) => match ended {
-                Some((exit, _)) => return Ok(exit),
-                None => thread::sleep(Duration::from_millis(25)),
-            },
+            Err(mpsc::RecvTimeoutError::Disconnected) => drained = true,
         }
     }
 }

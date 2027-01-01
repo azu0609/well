@@ -185,6 +185,25 @@ pub(crate) fn run(
     Ok(Effect { open, inbox, input, clipboard, quit })
 }
 
+fn completer(dir: &Path, session: Option<&Path>, name: &str, args: &[String]) -> Result<Option<(String, Command)>> {
+    let (name, _) = find(name)?;
+    let Some(path) = crate::programs("completions.d").remove(&name) else { return Ok(None) };
+    Ok(Some((name, program(&path, dir, session, args))))
+}
+
+pub fn candidates(dir: &Path, session: Option<&Path>, prefix: &str) -> Result<String> {
+    let (name, rest) = split(prefix).ok_or("not a command")?;
+    if rest.is_empty() {
+        return Ok(crate::programs("commands.d").into_keys().map(|name| format!("/{name}\n")).collect());
+    }
+    let (mut args, _, _) = words(rest);
+    args.pop();
+    match completer(dir, session, name, &args)? {
+        Some((_, command)) => output(command),
+        None => Ok(String::new()),
+    }
+}
+
 pub fn complete<'a, L: AsRef<[String]>>(
     dir: &Path,
     session: Option<&Path>,
@@ -200,11 +219,10 @@ pub fn complete<'a, L: AsRef<[String]>>(
     }
     let (mut args, typed, _) = words(rest);
     let query = args.pop().unwrap_or_default();
-    let (name, _) = find(name)?;
-    let Some(path) = crate::programs("completions.d").remove(&name) else {
+    let Some((name, command)) = completer(dir, session, name, &args)? else {
         return Ok(Completion { typed, offers: vec![] });
     };
-    let lines = ask(format!("{name}\0{}", args.join("\0")), program(&path, dir, session, &args))?;
+    let lines = ask(format!("{name}\0{}", args.join("\0")), command)?;
     Ok(Completion { typed, offers: rank(&query, lines.as_ref()) })
 }
 

@@ -88,10 +88,6 @@ data class Queued(
     val line: JsonObject? = null,
 )
 
-@Serializable data class Completion(val typed: String, val offers: List<Offer>)
-
-@Serializable data class Offer(val text: String, val label: String, val desc: String)
-
 @Serializable
 data class Effect(
     val open: String? = null,

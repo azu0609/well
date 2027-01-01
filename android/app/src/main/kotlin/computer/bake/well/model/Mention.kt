@@ -43,9 +43,11 @@ fun mentioned(word: String): String? {
     return null
 }
 
-fun mention(path: String): String =
-    if (path.none { it.isWhitespace() || it == '"' || it == '\\' }) "@$path"
-    else "@\"" + path.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+fun mention(path: String): String = "@" + quote(path)
+
+internal fun quote(path: String): String =
+    if (path.none { it.isWhitespace() || it == '"' || it == '\\' }) path
+    else "\"" + path.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 fun typing(text: String, cursor: Int): IntRange? =
     words(text.substring(0, cursor)).lastOrNull()?.takeIf {

@@ -2,16 +2,16 @@ package computer.bake.well.composer
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -40,8 +40,11 @@ import computer.bake.well.model.Well
 import computer.bake.well.model.typing
 import computer.bake.well.net.WellException
 import computer.bake.well.text.baseName
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.supervisorScope
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -61,21 +64,29 @@ internal fun Suggestions(
     modifier: Modifier = Modifier,
     onPick: (Int) -> Unit,
 ) {
-    val view = remember { BringIntoViewRequester() }
-    LaunchedEffect(chosen) { if (chosen != null) view.bringIntoView() }
+    val list = rememberLazyListState()
+    LaunchedEffect(items, chosen) {
+        val index = chosen ?: 0
+        val info = list.layoutInfo
+        val item = info.visibleItemsInfo.find { it.index == index }
+        if (item == null || item.offset < 0) list.scrollToItem(index)
+        else {
+            val overflow = item.offset + item.size - info.viewportEndOffset
+            if (overflow > 0) list.scrollBy(overflow.toFloat())
+        }
+    }
     Card(cornerRadius = 20.dp, modifier = modifier) {
-        Column(
-            Modifier.heightIn(max = 236.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 6.dp)
+        LazyColumn(
+            Modifier.heightIn(max = 236.dp),
+            state = list,
+            contentPadding = PaddingValues(vertical = 6.dp),
         ) {
-            items.forEachIndexed { index, item ->
+            itemsIndexed(items) { index, item ->
                 Row(
                     Modifier.fillMaxWidth()
                         .then(
                             if (index == chosen)
-                                Modifier.bringIntoViewRequester(view)
-                                    .background(MiuixTheme.colorScheme.surfaceContainerHighest)
+                                Modifier.background(MiuixTheme.colorScheme.surfaceContainerHighest)
                             else Modifier
                         )
                         .clickable { onPick(index) }
@@ -188,49 +199,56 @@ internal fun rememberOffers(
 ): Offers {
     val host = destination.host
     val dir = destination.dir
-    val offers = remember(state, destination, host, dir) { Offers(state, submit) }
+    val session = destination.session
+    val offers =
+        remember(state, destination, host, host.address, dir, session) { Offers(state, submit) }
     LaunchedEffect(offers) {
-        var told = false
-        snapshotFlow { state.field.text.toString() to state.field.selection }
-            .collectLatest { (text, selection) ->
+        supervisorScope {
+            val server = host.server
+            var told = false
+            var before: String? = null
+            var candidates: Deferred<String>? = null
+
+            suspend fun suggest(text: String, selection: TextRange): Menu? {
                 val end = selection.start
-                val prefix = text.take(end)
-                val range = typing(text, end)
-                if (!selection.collapsed || range == null && !isCommand(prefix)) {
-                    told = false
-                    return@collectLatest offers.show(null)
+                val prefix = if (selection.collapsed) text.take(end) else ""
+                val range = typing(prefix, prefix.length)
+                val word = if (range == null && isCommand(prefix)) commandWord(prefix) else null
+                if (word?.prefix != before) {
+                    candidates?.cancel()
+                    candidates = null
+                    before = word?.prefix
                 }
-                delay(120)
-                val menu =
-                    try {
-                        if (range != null) {
-                            val files = host.server.mentions(dir, prefix.substring(range.first + 1))
-                            Menu(text, range.first, end, files.take(50).map(::file))
-                        } else {
-                            val result = host.server.complete(dir, destination.session, prefix)
-                            if (!prefix.endsWith(result.typed))
-                                return@collectLatest offers.show(null)
-                            Menu(
-                                text,
-                                end - result.typed.length,
-                                end,
-                                result.offers.map {
-                                    Suggestion(
-                                        it.label,
-                                        it.desc.ifEmpty { null },
-                                        it.text,
-                                        Solar.FileTerminalBoldDuotone,
-                                    )
-                                },
-                            )
-                        }
-                    } catch (e: WellException) {
-                        if (!told) well.toast(e.phrase)
-                        told = true
-                        null
-                    }
-                offers.show(menu?.takeIf { it.items.isNotEmpty() })
+                if (word != null) {
+                    val request =
+                        candidates ?: async { server.candidates(dir, session, word.prefix) }
+                    candidates = request
+                    val items = word.suggestions(request.await())
+                    return Menu(text, word.before.length, end, items)
+                }
+                if (range != null) {
+                    delay(120)
+                    val files = server.mentions(dir, prefix.substring(range.first + 1))
+                    return Menu(text, range.first, end, files.take(50).map(::file))
+                }
+                told = false
+                return null
             }
+
+            snapshotFlow { state.field.text.toString() to state.field.selection }
+                .collectLatest { (text, selection) ->
+                    val menu =
+                        try {
+                            suggest(text, selection)
+                        } catch (e: WellException) {
+                            candidates = null
+                            if (!told) well.toast(e.phrase)
+                            told = true
+                            null
+                        }
+                    offers.show(menu?.takeIf { it.items.isNotEmpty() })
+                }
+        }
     }
     return offers
 }

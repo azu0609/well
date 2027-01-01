@@ -132,7 +132,7 @@ internal fun Composer(
         GlassFloatingToolbar(
             modifier = Modifier.fillMaxWidth(),
             backdrop = backdrop,
-            shape = remember { GlassShape(Bar / 2, smoothing = 0f) },
+            shape = remember { GlassShape(Bar / 2, extension = 1f) },
             outSidePadding = PaddingValues(0.dp),
         ) {
             Prompt(

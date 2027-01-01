@@ -33,8 +33,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.BlendColorEntry
-import top.yukonga.miuix.kmp.blur.BlurDefaults
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -77,7 +75,12 @@ fun Footed(
             with(LocalDensity.current) { height.toDp() },
         )
         Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { height = it.height }) {
-            FootBand(layer, under, surface, Modifier.matchParentSize())
+            FootBand(
+                layer,
+                under,
+                MiuixTheme.colorScheme.surfaceContainer,
+                Modifier.matchParentSize(),
+            )
             Box(
                 Modifier.fillMaxWidth()
                     .padding(start = 12.dp, top = 12.dp, end = 12.dp)
@@ -96,17 +99,13 @@ internal fun FootBand(layer: LayerBackdrop, shown: Boolean, shade: Color, modifi
         remember(shade) {
             Brush.verticalGradient(
                 0f to Color.Transparent,
-                0.1f to shade.copy(alpha = 0.05f),
-                0.25f to shade.copy(alpha = 0.16f),
-                0.5f to shade.copy(alpha = 0.32f),
-                0.75f to shade.copy(alpha = 0.44f),
-                1f to shade.copy(alpha = 0.50f),
+                0.1f to shade.copy(alpha = 0.03f),
+                0.25f to shade.copy(alpha = 0.11f),
+                0.5f to shade.copy(alpha = 0.22f),
+                0.75f to shade.copy(alpha = 0.31f),
+                1f to shade.copy(alpha = 0.36f),
             )
         }
-    val colors =
-        BlurDefaults.blurColors(
-            blendColors = remember(shade) { listOf(BlendColorEntry(shade.copy(alpha = 0.2f))) }
-        )
     val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(100, easing = LinearEasing))
     Box(
         modifier
@@ -115,9 +114,8 @@ internal fun FootBand(layer: LayerBackdrop, shown: Boolean, shade: Color, modifi
             .progressiveTextureBlur(
                 backdrop = layer,
                 shape = RectangleShape,
-                gradient = ProgressiveBlur.Bottom.copy(curve = 0.25f),
+                gradient = ProgressiveBlur.Bottom,
                 blurRadius = GlassBottomSheetDefaults.ProgressiveBlurRadius.value,
-                colors = colors,
                 enabled = alpha > 0f,
             )
             .drawBehind { drawRect(scrim) }

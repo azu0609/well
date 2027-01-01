@@ -23,7 +23,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -247,8 +246,8 @@ private fun MenuRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             AnimatedVisibility(selecting) {
                 Checkbox(
-                    ToggleableState(chosen == true),
-                    onClick = null,
+                    chosen == true,
+                    onCheckedChange = null,
                     Modifier.padding(end = Gap),
                 )
             }

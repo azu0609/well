@@ -2,7 +2,7 @@
 agp = "9.5.3"
 kotlin = "2.5.0"
 compose-multiplatform = "1.13.0"
-miuix = "0.9.5-rc06"
+miuix = "0.9.5-rc08"
 adaptive = "1.3.0"
 markdown-renderer = "0.46.0"
 aboutlibraries = "15.3.0"

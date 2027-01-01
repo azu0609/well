@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
@@ -33,17 +32,13 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
+import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val HeadingInset =
     GlassTopAppBarDefaults.HorizontalPadding + GlassTopAppBarDefaults.ButtonSize + 8.dp
-
-// Without a status bar above it, sets the buttons as far from the top as from the sides.
-private val TopInset =
-    GlassTopAppBarDefaults.HorizontalPadding -
-        (TopAppBarDefaults.CollapsedHeight - GlassTopAppBarDefaults.ButtonSize) / 2
 
 @Composable
 fun TopBar(
@@ -54,7 +49,7 @@ fun TopBar(
     actions: @Composable RowScope.() -> Unit = {},
     heading: @Composable () -> Unit,
 ) {
-    val top = Modifier.padding(top = if (inset) TopInset else 0.dp)
+    val top = Modifier.padding(top = if (inset) GlassNavigationRailDefaults.MinTopInset else 0.dp)
     Box {
         GlassTopAppBar(
             title = "",
@@ -69,10 +64,10 @@ fun TopBar(
         Box(
             top.fillMaxWidth()
                 .windowInsetsPadding(
-                    WindowInsets.displayCutout
-                        .union(WindowInsets.navigationBars)
-                        .only(WindowInsetsSides.Horizontal)
-                        .union(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                    WindowInsets.systemBars
+                        .union(WindowInsets.displayCutout)
+                        .union(WindowInsets(top = GlassNavigationRailDefaults.MinTopInset))
+                        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
                 )
                 .height(TopAppBarDefaults.CollapsedHeight)
                 .padding(horizontal = HeadingInset),

@@ -211,7 +211,7 @@ private fun Summoned(
         ) {
             items.forEach { item ->
                 GlassPopupItem(
-                    item.text,
+                    item,
                     onClick = {
                         state.close()
                         item.onClick?.invoke()

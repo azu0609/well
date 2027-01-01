@@ -159,7 +159,7 @@ fun Modifier.modal(
     }
     return focusRequester(self)
         .onFocusChanged {
-            if (!held || handing) return@onFocusChanged
+            if (!shown || !held || handing) return@onFocusChanged
             when {
                 it.isFocused && holding() ->
                     scope.launch {

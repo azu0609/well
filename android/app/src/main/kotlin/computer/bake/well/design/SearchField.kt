@@ -30,7 +30,7 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
 import top.yukonga.miuix.kmp.glass.glass
 import top.yukonga.miuix.kmp.glass.glassShadow
-import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.GlassCapsule
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // The search pill of miuix's GlassSearchOverlay, on its own, as glass over `backdrop`.
@@ -44,16 +44,15 @@ fun SearchField(
     val colors = MiuixTheme.colorScheme
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
-    val pill = remember { GlassShape(GlassSearchOverlayDefaults.BarHeight / 2) }
     BasicTextField(
         query,
         modifier
             .fillMaxWidth()
             .height(GlassSearchOverlayDefaults.BarHeight)
-            .glassShadow(pill, GlassSearchOverlayDefaults.shadow())
+            .glassShadow(GlassCapsule, GlassSearchOverlayDefaults.shadow())
             .glass(
                 backdrop,
-                pill,
+                GlassCapsule,
                 material = GlassSearchOverlayDefaults.material(),
                 stroke = GlassSearchOverlayDefaults.stroke(),
                 shading = false,

@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -e
+script=$(cat)
+[ -n "$script" ] || { echo 'usage: /sh COMMAND' >&2; exit 2; }
+command -v direnv >/dev/null && eval "$(DIRENV_LOG_FORMAT= direnv export bash)"
+output=${WELL_CLIENT:?}/output
+{ bash -c "$script" </dev/null 2>&1 || echo "[exit $?]"; } | tee "$output"
+[ -s "$output" ] || exit 0
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/well/output
+mkdir -p "$cache"
+file=$(mktemp "$cache/XXXXXXXX-output.txt")
+{ printf '$ %s\n' "$script"; cat "$output"; } >"$file"
+jq -nrj --arg file "$file" '"@\($file | @json) "' >"$WELL_CLIENT/input"

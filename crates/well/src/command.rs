@@ -10,17 +10,18 @@ use std::{
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     process::Command,
+    sync::atomic::AtomicBool,
     time::Duration,
 };
 
 pub const TIMEOUT: Duration = Duration::from_secs(10);
 
+#[derive(Clone)]
 pub struct Effect {
     pub open: Option<String>,
     pub inbox: Vec<Entry>,
     pub input: Option<String>,
     pub clipboard: Option<String>,
-    pub output: String,
     pub quit: bool,
 }
 
@@ -85,17 +86,45 @@ fn program(path: &Path, dir: &Path, session: Option<&Path>, args: &[String]) -> 
     command
 }
 
-pub fn output(mut command: Command) -> Result<String> {
-    let (mut out, mut err) = (vec![], vec![]);
-    let exit = process::run(&mut command, None, TIMEOUT, |stderr, bytes| {
-        if out.len() + err.len() + bytes.len() > mention::INDEX as usize {
+pub fn output(command: Command) -> Result<String> {
+    let mut output = String::new();
+    stream(command, None, TIMEOUT, &process::STOP, |text| output.push_str(text))?;
+    Ok(output)
+}
+
+fn stream(
+    mut command: Command,
+    input: Option<Vec<u8>>,
+    timeout: Duration,
+    stop: &AtomicBool,
+    mut append: impl FnMut(&str),
+) -> Result<u64> {
+    let (mut pending, mut err) = (vec![], vec![]);
+    let mut left = mention::INDEX;
+    let exit = process::run(&mut command, input, timeout, stop, |stderr, bytes| {
+        if (err.len() + bytes.len()) as u64 > left {
             return Err("too much output".into());
         }
-        (if stderr { &mut err } else { &mut out }).extend_from_slice(bytes);
+        if stderr {
+            err.extend_from_slice(bytes);
+        } else {
+            left -= bytes.len() as u64;
+            pending.extend_from_slice(bytes);
+            let text = match str::from_utf8(&pending) {
+                Ok(text) => text,
+                Err(e) if e.error_len().is_none() => str::from_utf8(&pending[..e.valid_up_to()])?,
+                Err(e) => return Err(e.into()),
+            };
+            append(text);
+            pending.drain(..text.len());
+        }
         Ok(())
     })?;
     match exit {
-        Exit::Code(0) => Ok(String::from_utf8(out)?),
+        Exit::Code(0) => {
+            str::from_utf8(&pending)?;
+            Ok(left)
+        }
         Exit::Code(code) => match String::from_utf8_lossy(&err).trim() {
             "" => Err(format!("exited {code}").into()),
             said => Err(said.into()),
@@ -120,7 +149,13 @@ fn client_file(path: &Path, left: &mut u64) -> Result<Option<String>> {
     Ok(Some(text))
 }
 
-pub fn run(dir: &Path, session: Option<&Path>, text: &str) -> Result<Effect> {
+pub(crate) fn run(
+    dir: &Path,
+    session: Option<&Path>,
+    text: &str,
+    stop: &AtomicBool,
+    append: impl FnMut(&str),
+) -> Result<Effect> {
     let (name, rest) = split(text).ok_or("not a command")?;
     let (mut args, last, quoted) = words(rest);
     if quoted {
@@ -133,8 +168,7 @@ pub fn run(dir: &Path, session: Option<&Path>, text: &str) -> Result<Effect> {
     let client = tempfile::Builder::new().permissions(Permissions::from_mode(0o700)).tempdir()?;
     let mut command = program(&path, dir, session, &args);
     command.env("WELL_CLIENT", client.path());
-    let output = output(command)?;
-    let mut left = mention::INDEX - output.len() as u64;
+    let mut left = stream(command, Some(rest.trim().into()), Duration::MAX, stop, append)?;
     let mut read = |name: &str| client_file(&client.path().join(name), &mut left);
     let mut open = read("open")?.map(|path| path.trim_end_matches(['\r', '\n']).to_owned());
     let inbox = Entry::parse_lines(&read("inbox")?.unwrap_or_default())?;
@@ -148,7 +182,7 @@ pub fn run(dir: &Path, session: Option<&Path>, text: &str) -> Result<Effect> {
     if let Some(path) = open.as_mut().filter(|path| !path.is_empty()) {
         *path = Session::create(&mention::resolve(path, dir))?.path.to_string_lossy().into();
     }
-    Ok(Effect { open, inbox, input, clipboard, output, quit })
+    Ok(Effect { open, inbox, input, clipboard, quit })
 }
 
 pub fn complete<'a, L: AsRef<[String]>>(

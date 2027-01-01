@@ -45,6 +45,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.round
 import computer.bake.well.R
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.filter
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassBottomSheetDefaults
@@ -91,11 +93,20 @@ fun Sheet(
     opener: FocusRequester?,
     onDismiss: () -> Unit,
     bottomAction: (@Composable Foot.() -> Unit)? = null,
+    endAction: (@Composable () -> Unit)? = null,
+    follow: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Sheet(show, { SheetTitle(title) }, opener, onDismiss, null, bottomAction = bottomAction) {
-        viewport ->
-        Page(viewport, content = content)
+    Sheet(
+        show,
+        { SheetTitle(title) },
+        opener,
+        onDismiss,
+        null,
+        bottomAction = bottomAction,
+        endAction = endAction,
+    ) { viewport ->
+        Page(viewport, follow = follow, content = content)
     }
 }
 
@@ -175,9 +186,20 @@ class SheetBody internal constructor() {
     fun Page(
         modifier: Modifier = Modifier,
         active: Boolean = true,
+        follow: Boolean = false,
         content: @Composable ColumnScope.() -> Unit,
     ) {
         val own = rememberScrollState()
+        if (follow)
+            LaunchedEffect(own) {
+                var end = 0
+                snapshotFlow { own.maxValue }
+                    .filter { it != Int.MAX_VALUE }
+                    .collect {
+                        if (own.value >= end) own.scrollTo(it)
+                        end = it
+                    }
+            }
         var natural by remember { mutableIntStateOf(0) }
         Scrolling(own, active, { natural }) { inside ->
             Column(

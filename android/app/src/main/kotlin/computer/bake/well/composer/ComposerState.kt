@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.TextRange
 import computer.bake.well.R
+import computer.bake.well.model.Chat
 import computer.bake.well.model.Destination
 import computer.bake.well.model.Draft
 import computer.bake.well.model.Host
@@ -22,6 +23,7 @@ import computer.bake.well.platform.Attachment
 import computer.bake.well.platform.Shared
 import computer.bake.well.platform.decodeImage
 import computer.bake.well.text.Verbatim
+import computer.bake.well.text.phrase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -31,7 +33,15 @@ class ComposerState internal constructor(private val well: Well, text: String) {
 
     val field = TextFieldState(text)
 
-    var output by mutableStateOf<String?>(null)
+    private var result by mutableStateOf<String?>(null)
+
+    internal var invocation by mutableStateOf<Invocation?>(null)
+        private set
+
+    val output
+        get() =
+            invocation?.takeIf { it.view == Invocation.View.Shown }?.output?.ifBlank { null }
+                ?: result
 
     var focusRequested by mutableStateOf(false)
     var uploading by mutableIntStateOf(0)
@@ -53,7 +63,13 @@ class ComposerState internal constructor(private val well: Well, text: String) {
         private set
 
     internal val hasInput
-        get() = field.text.isNotEmpty() || busy || uploading > 0 || transcribing || dictating
+        get() =
+            field.text.isNotEmpty() ||
+                busy ||
+                invocation != null ||
+                uploading > 0 ||
+                transcribing ||
+                dictating
 
     fun dictate(arcs: Arcs, onSend: () -> Unit): (Aim) -> Unit {
         val original = field.text.toString()
@@ -124,6 +140,21 @@ class ComposerState internal constructor(private val well: Well, text: String) {
         focusRequested = true
     }
 
+    fun dismiss() {
+        result = null
+        invocation?.dismiss()
+    }
+
+    fun stop(chat: Chat? = null): Boolean {
+        val command = invocation
+        when {
+            command != null -> well.launch(command::stop)
+            chat?.running == true -> well.launch(chat::stop)
+            else -> return false
+        }
+        return true
+    }
+
     fun append(text: String) {
         field.edit {
             val appended = appended(asCharSequence(), text)
@@ -138,12 +169,23 @@ class ComposerState internal constructor(private val well: Well, text: String) {
     private suspend fun command(session: Session, destination: Destination, text: String) {
         val host = destination.host
         val dir = destination.dir
-        val effect = host.server.command(dir, destination.session, text)
-        if (
+        val running = Invocation(host.server)
+        result = null
+        invocation = running
+        val effect =
+            try {
+                running.run(destination, text)
+            } catch (e: WellException) {
+                if (running.view == Invocation.View.Shown) result = running.output.ifBlank { null }
+                throw e
+            } finally {
+                invocation = null
+            }
+        val moved =
             destination !== session.destination ||
                 destination.host !== host ||
                 destination.dir != dir
-        )
+        if (moved && (effect.open != null || effect.inbox.isNotEmpty() || effect.input != null))
             throw WellException(R.string.command_elsewhere)
         val opened =
             effect.open?.let { path ->
@@ -152,12 +194,16 @@ class ComposerState internal constructor(private val well: Well, text: String) {
         val target = opened?.current?.destination ?: destination
         val editor = opened?.composer ?: this
         for (entry in effect.inbox) target.deliver(entry)
-        effect.input?.let(editor::input)
         effect.clipboard?.let(well.platform::copy)
-        val note = effect.output.trimEnd('\n')
-        if (note.isNotBlank()) {
-            if ('\n' in note || note.length > 120) editor.output = note
+        val note = running.output.trimEnd('\n')
+        if (note.isNotBlank() && running.view != Invocation.View.Dismissed) {
+            val long = '\n' in note || note.length > 120
+            if (long || running.view == Invocation.View.Shown) editor.result = note
             else well.toast(Verbatim(note))
+        }
+        effect.input?.let {
+            editor.append(it)
+            if (editor.output == null) editor.focusRequested = true
         }
         if (effect.quit) well.platform.quit()
     }
@@ -169,19 +215,20 @@ class ComposerState internal constructor(private val well: Well, text: String) {
         if (busy || uploading > 0 || destination.host.error != null) return
         val text = field.text.toString().trim()
         if (text.isBlank()) return
+        val slash = isCommand(text)
+        if (slash && invocation != null) return well.toast(phrase(R.string.command_running))
         field.clearText()
         previews.clear()
-        val slash = isCommand(text)
         if (!slash) tab.feed.follow = true
-        busy = true
         well.scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            if (!slash) busy = true
             try {
                 if (slash) command(session, destination, text) else destination.send(text)
             } catch (e: WellException) {
-                append(text)
+                if (!slash || field.text.isBlank()) append(text)
                 well.toast(e.phrase)
             } finally {
-                busy = false
+                if (!slash) busy = false
             }
         }
     }

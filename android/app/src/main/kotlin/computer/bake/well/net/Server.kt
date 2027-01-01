@@ -18,7 +18,10 @@ import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -82,10 +85,37 @@ class Server(address: String) {
     suspend fun complete(dir: String, session: String?, text: String): Completion =
         json.decodeFromString(call("GET", "/commands?${place(dir, session)}&q=${query(text)}"))
 
-    suspend fun command(dir: String, session: String?, text: String): Effect =
-        json.decodeFromString(
-            call("POST", "/commands?${place(dir, session)}", text.encodeToByteArray())
-        )
+    suspend fun startCommand(dir: String, session: String?, text: String): String {
+        val id = UUID.randomUUID().toString()
+        val path = "/commands?id=$id&${place(dir, session)}"
+        insist { call("POST", path, text.encodeToByteArray()) }
+        return id
+    }
+
+    suspend fun command(id: String, output: (String) -> Unit): Effect {
+        while (true) {
+            var tail = ""
+            try {
+                return stream("/commands/$id", 0) { name, _, data -> progress(name, data) }
+                    .onEach {
+                        if (it is Progress.Said) {
+                            tail = (tail + it.text).takeLast(64 * 1024)
+                            output(tail)
+                        }
+                    }
+                    .filterIsInstance<Progress.Done>()
+                    .first()
+                    .effect
+            } catch (e: WellException) {
+                if (e.status != 0) throw e
+            }
+            delay(2_000)
+        }
+    }
+
+    suspend fun cancel(command: String) {
+        call("DELETE", "/commands/$command")
+    }
 
     suspend fun upload(name: String, data: ByteArray): String =
         call("POST", "/files?name=${query(name)}", data)
@@ -178,10 +208,13 @@ class Server(address: String) {
 
     private suspend fun deliver(session: String, body: String, type: String) {
         val path = "${at(session)}/inbox?id=${UUID.randomUUID()}"
+        insist { call("POST", path, body.encodeToByteArray(), type) }
+    }
+
+    private suspend fun insist(request: suspend () -> Unit) {
         repeat(3) { attempt ->
             try {
-                call("POST", path, body.encodeToByteArray(), type)
-                return
+                return request()
             } catch (e: WellException) {
                 if (e.status != 0 || attempt == 2) throw e
                 delay(1_000L shl attempt)
@@ -274,6 +307,14 @@ private fun event(name: String, id: String, data: String): Event? =
         "inbox" -> Event.Inbox(json.decodeFromString(data))
         "running" -> Event.Running(data == "true")
         "reset" -> Event.Reset
+        else -> null
+    }
+
+private fun progress(name: String, data: String): Progress? =
+    when (name) {
+        "output" -> Progress.Said(json.decodeFromString(data))
+        "done" -> Progress.Done(json.decodeFromString(data))
+        "failed" -> throw WellException(Verbatim(json.decodeFromString(data)), 400)
         else -> null
     }
 

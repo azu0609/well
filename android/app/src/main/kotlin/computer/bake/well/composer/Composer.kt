@@ -73,6 +73,7 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassFloatingToolbar
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -97,7 +98,21 @@ internal fun Composer(
         active && state.output != null,
         stringResource(R.string.command_output),
         focus,
-        { state.output = null },
+        state::dismiss,
+        endAction =
+            state.invocation?.let { invocation ->
+                {
+                    GlassIconButton(onClick = { state.stop() }) {
+                        Icon(
+                            Glyphs.Stop,
+                            stringResource(R.string.stop),
+                            Modifier.size(24.dp),
+                            tint = MiuixTheme.colorScheme.onSurface.ifEnabled(!invocation.stopping),
+                        )
+                    }
+                }
+            },
+        follow = state.invocation != null,
     ) {
         Text(state.output.orEmpty(), fontFamily = Mono)
     }
@@ -127,8 +142,8 @@ internal fun Composer(
                 destination,
                 brought,
                 offers,
-                stopping = chat?.stopping == true,
-                onStop = { chat?.let { well.launch { it.stop() } } },
+                stopping = state.invocation?.stopping ?: (chat?.stopping == true),
+                onStop = { state.stop(chat) },
                 onSubmit = submit,
             )
         }
@@ -155,6 +170,7 @@ private fun Prompt(
     val selection = state.field.selection
     val empty = text.isBlank() && state.uploading == 0
     val busy = state.busy || state.transcribing || state.uploading > 0
+    val running = state.invocation != null || destination.running
     val open = focused || text.isNotEmpty() || state.uploading > 0
     val progress = animateFloatAsState(if (open) 1f else 0f, spring(0.85f, 500f))
     val turn = animateFloatAsState(if (isCommand(text.trim())) 45f else 0f, spring(0.85f, 500f))
@@ -207,10 +223,10 @@ private fun Prompt(
                             )
                         }
                     }
-                    Fleeting(open || destination.running) {
+                    Fleeting(open || running) {
                         Row {
                             Spacer(Modifier.width(4.dp))
-                            if (destination.running && empty) {
+                            if (running && empty) {
                                 RoundAction(
                                     stringResource(R.string.stop),
                                     enabled = true,

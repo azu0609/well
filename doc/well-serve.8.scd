@@ -14,8 +14,8 @@ well-serve lets programs on other machines, such as a phone, use well sessions.
 It turns their HTTP requests into what well(5) asks of any client: reading
 session files, delivering to inboxes, waking sessions and stopping runners.
 It runs no agent and keeps no state beyond a list of the deliveries it has
-made, so it can be stopped or restarted at any time, and nothing else notices
-whether it runs at all.
+made and the commands it is running, so it can be stopped or restarted at any
+time, and nothing but those commands notices whether it runs at all.
 
 It listens on _address_, 127.0.0.1:7070 unless given, and neither
 authenticates nor encrypts. Give it an address only you can reach.
@@ -68,14 +68,29 @@ that exists.
 	"typed", the end of _text_ the offers replace, and "offers", each with the
 	"text" to put there, a "label" and a "desc". See *COMMANDS* in well(5).
 
-*POST /commands?dir=*_dir_[*&session=*_path_]
-	Runs the command the body invokes, there, or fails with 400 and why.
-	The answer is a JSON object of "output", the command's standard output,
-	and the files it left in WELL_CLIENT: "open", "input" and "clipboard"
-	as strings or null, "inbox" as an array of entries and "quit" as a
-	boolean. A nonempty "open" is made absolute and its session created.
-	The client switches sessions before delivering the entries to the
-	inbox, or keeps settings for the first message; see *COMMANDS* in well(5).
+*POST /commands?id=*_id_*&dir=*_dir_[*&session=*_path_]
+	Starts the command the body invokes, there, and answers without waiting
+	for it. _id_ is the client's own, as for an inbox, and names the command
+	below; one already started is not started again.
+
+*GET /commands/*_id_
+	The command as server-sent events: *output*, a string, is more of its
+	standard output, the first holding all there is so far. The last is
+	*failed*, a string saying why, or *done*, a JSON object describing
+	the files it left in WELL_CLIENT: "open",
+	"input" and "clipboard" as strings or null, "inbox" as an array of
+	entries and "quit" as a boolean. A nonempty "open" is made absolute and
+	its session created. The client switches sessions before delivering the
+	entries to the inbox, or keeps settings for the first message; see
+	*COMMANDS* in well(5). A comment every 15 quiet seconds keeps the
+	connection honest.
+
+	Disconnecting leaves the command running, to be asked for again until
+	an hour after it ends. Then, or once well-serve restarts, this fails
+	with 404. Restarting its systemd unit also stops what it was running.
+
+*DELETE /commands/*_id_
+	Stops the command, which then ends as *failed*.
 
 *POST /files?name=*_name_
 	Stores the body in $XDG_CACHE_HOME/well/files/ under _name_, prefixed with
@@ -247,7 +262,7 @@ curl -d 'how did it go?' \\
 # CAVEATS
 
 Anyone who reaches _address_ can drive every session you have, and run every
-command you have installed, with arguments of their choosing. Keep it on a
+command you have installed, */sh* among them, with arguments of their choosing. Keep it on a
 network only you are on.
 
 A request repeated after a thousand other deliveries to the same session is

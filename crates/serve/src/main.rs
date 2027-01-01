@@ -1,5 +1,6 @@
 mod home;
 mod http;
+mod invocation;
 
 use http::{Reply, Request};
 use serde_json::{Map, Value, json};
@@ -81,13 +82,18 @@ fn wake(session: &Session) -> Reply {
     }
 }
 
+fn id(request: &Request) -> Result<&str, Reply> {
+    let id = request.query.get("id").map_or("", String::as_str);
+    match !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        true => Ok(id),
+        false => Err(Reply::text(400, "id must be letters, digits, - and _")),
+    }
+}
+
 fn deliver(session: &Session, request: &Request) -> io::Result<Reply> {
-    let Some(id) = request
-        .query
-        .get("id")
-        .filter(|id| !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
-    else {
-        return Ok(Reply::text(400, "id must be letters, digits, - and _"));
+    let id = match id(request) {
+        Ok(id) => id,
+        Err(reply) => return Ok(reply),
     };
     let json = request.headers.get("content-type").is_some_and(|kind| kind.starts_with("application/json"));
     let entry = match json {
@@ -101,7 +107,7 @@ fn deliver(session: &Session, request: &Request) -> io::Result<Reply> {
     let record = well::state("well-serve", &session.path).join("delivered");
     let text = fs::read_to_string(&record).unwrap_or_default();
     let mut ids: Vec<_> = text.lines().collect();
-    if !ids.contains(&id.as_str()) {
+    if !ids.contains(&id) {
         session.send(&entry, Some(&format!("serve-{id}")))?;
         ids.push(id);
         let kept = ids[ids.len().saturating_sub(REMEMBERED)..].join("\n");
@@ -171,19 +177,14 @@ fn complete(request: &Request) -> io::Result<Reply> {
     })
 }
 
-fn invoke(request: &Request) -> io::Result<Reply> {
-    let Some((dir, session)) = place(request) else { return Ok(Reply::text(400, "no such dir or session")) };
-    Ok(match command::run(&dir, session.as_deref(), &String::from_utf8_lossy(&request.body)) {
-        Ok(effect) => object(json!({
-            "open": effect.open,
-            "inbox": effect.inbox.into_iter().map(Entry::into_json).collect::<Vec<_>>(),
-            "input": effect.input,
-            "clipboard": effect.clipboard,
-            "output": effect.output,
-            "quit": effect.quit,
-        })),
-        Err(error) => Reply::text(400, error.to_string()),
-    })
+fn invoke(request: &Request) -> Reply {
+    let id = match id(request) {
+        Ok(id) => id,
+        Err(reply) => return reply,
+    };
+    let Some((dir, session)) = place(request) else { return Reply::text(400, "no such dir or session") };
+    invocation::start(id, dir, session, String::from_utf8_lossy(&request.body).into_owned());
+    Reply::done()
 }
 
 fn upload(request: &Request) -> io::Result<Reply> {
@@ -357,7 +358,7 @@ fn route(request: &Request, out: &mut TcpStream) -> io::Result<Option<Reply>> {
         ("GET", "/mentions") => mentions(request)?,
         ("POST", "/mentions") => bring(request)?,
         ("GET", "/commands") => complete(request)?,
-        ("POST", "/commands") => invoke(request)?,
+        ("POST", "/commands") => invoke(request),
         ("POST", "/files") => upload(request)?,
         ("GET", "/models") => models(),
         ("GET", "/host") => host()?,
@@ -365,6 +366,22 @@ fn route(request: &Request, out: &mut TcpStream) -> io::Result<Option<Reply>> {
         ("PUT", "/icon") => set_icon(request)?,
         (_, "/home" | "/sessions" | "/mentions" | "/commands" | "/files" | "/models" | "/host" | "/icon") => {
             Reply::text(405, "method not allowed")
+        }
+        (_, path) if let Some(id) = path.strip_prefix("/commands/") => {
+            let Some(invocation) = invocation::find(id) else {
+                return Ok(Some(Reply::text(404, "the host no longer knows this command")));
+            };
+            match method {
+                "GET" => {
+                    let _ = invocation::watch(&invocation, out);
+                    return Ok(None);
+                }
+                "DELETE" => {
+                    invocation.stop();
+                    Reply::done()
+                }
+                _ => Reply::text(405, "method not allowed"),
+            }
         }
         (_, path) => {
             let Some(rest) = path.strip_prefix("/session/") else { return Ok(Some(Reply::text(404, "not found"))) };

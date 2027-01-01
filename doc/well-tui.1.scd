@@ -40,12 +40,13 @@ the new width.
 	Delivers what is typed and wakes the session.
 
 *Esc*
-	Stops the session's runner, whoever started it, and waits until it is
+	Stops the running command, if there is one; see *COMMANDS*. Otherwise
+	stops the session's runner, whoever started it, and waits until it is
 	gone. Queued messages then run.
 
 *Ctrl-C*
-	Clears what is typed; with nothing typed, stops the runner, and with no
-	runner, quits.
+	Clears what is typed; with nothing typed, stops what *Esc* would, and
+	with nothing running, quits.
 
 *Ctrl-D*
 	With nothing typed, quits.
@@ -116,10 +117,11 @@ if any, run once each time a new word starts, with the words before it; see
 
 # COMMANDS
 
-A message starting with /_name_ runs a command, while the interface waits for
-it; see well(5). Once it is done, it shows as typed, followed by its output or
-error, beside a bar that is green if it succeeded and red if it failed, and is
-cleared from the prompt unless it failed. The interface then does what the
+A message starting with /_name_ runs a command, one at a time; see well(5). It
+shows as typed, followed by the last lines of its output while it runs, then
+by all of it, beside a bar that is green if it succeeded and red if it failed.
+One that failed goes back in the prompt, if that is empty. Messages can be
+typed and sent meanwhile; quitting stops it. The interface then does what the
 command asked: it switches to another session in place, keeping the runs it
 started, delivers inbox entries, fills the prompt, copies with
 wl-copy or xclip if there is a display for them, and otherwise asks the
@@ -160,6 +162,12 @@ These ship with well:
 	and a note to look back in its own session file. This does not ask for
 	a reply by itself. The runner does the same automatically at 95% of the
 	context window, if known.
+
+*/sh* _command_
+	Runs _command_ with bash in the session's directory, after loading
+	whatever direnv(1) has for it. If it prints anything, the command and
+	its output are saved in $XDG_CACHE_HOME/well/output/ and a mention of
+	the file is left in the prompt. The session sees it only if you send it.
 
 */home* [demo|off|on|_request_]
 	Without an argument or with a request, prepares a message to edit this

@@ -145,6 +145,7 @@
     <string name="prompt_running">Steer…</string>
     <string name="prompt_transcribing">Transcribing…</string>
     <string name="command_output">Command output</string>
+    <string name="command_running">A command is still running</string>
     <string name="command_elsewhere">Command finished in another chat</string>
     <string name="model_and_effort">Model and effort</string>
     <string name="effort_default">default</string>

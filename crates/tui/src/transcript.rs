@@ -75,7 +75,7 @@ fn rows(kind: Kind, text: &str, width: usize, full: bool, dir: Option<&Path>) ->
         }
         _ => wrap(&Line::new(text, style), room),
     };
-    if matches!(kind, Kind::Output(_)) && !full && lines.len() > PREVIEW {
+    if matches!(kind, Kind::Output(_) | Kind::Said(Status::Running)) && !full && lines.len() > PREVIEW {
         let hidden = lines.len() - PREVIEW;
         lines.drain(..hidden);
         let note = format!("… {hidden} earlier line{} · ctrl+o expands", if hidden == 1 { "" } else { "s" });

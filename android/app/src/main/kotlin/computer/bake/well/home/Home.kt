@@ -164,11 +164,7 @@ fun Home(well: Well, onSettings: () -> Unit) {
                 drawer.toggle()
                 true
             }
-            Shortcut.Stop -> {
-                val running = tab?.chat?.takeIf { it.running } ?: return@shortcuts false
-                well.launch { running.stop() }
-                true
-            }
+            Shortcut.Stop -> composer?.stop(tab.chat) == true
         }
     }
 

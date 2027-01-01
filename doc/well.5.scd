@@ -390,14 +390,15 @@ A message starting with /_name_ invokes the command of that name, or the only
 one it starts; another is an error, never sent. A first word with another /
 in it, such as /etc/hosts, is no command. The words after it are its
 arguments, split at whitespace; double quotes keep one together, with \\" and
-\\\\ inside them for " and \\. No shell sees them.
+\\\\ inside them for " and \\. No shell sees them. All that follows the name is
+also its standard input, as typed.
 
 It runs in the session's directory with WELL_SESSION set, or before there is a
-session, in the directory where it would be, without. Its standard input is
-empty. It has 10 seconds. Whatever it prints on standard output is shown to
-the user. A non-zero exit shows standard error instead and leaves the command
-in the prompt. No special output is required: a link to uptime(1) in
-commands.d/ makes /uptime work.
+session, in the directory where it would be, without. It runs until it exits or
+the user stops it, which kills its process group. Standard output must be
+UTF-8 and is shown as it comes. A non-zero exit shows standard error after it
+and puts the command back in the prompt if it is empty. No special output
+is required: a link to uptime(1) in commands.d/ makes /uptime work.
 
 To ask something of the client, a command writes files in $WELL_CLIENT, a
 private, empty directory for this invocation. The client reads them only on
@@ -415,7 +416,8 @@ UTF-8 text. Output and files together are limited to 8 MiB.
 	client keeps them for the first message.
 
 *input*
-	Put this text in the prompt, unsent.
+	Put this text in the prompt, unsent, after whatever was typed there
+	while the command ran.
 
 *clipboard*
 	Copy this text on the client, even when the command ran elsewhere.
@@ -426,13 +428,14 @@ UTF-8 text. Output and files together are limited to 8 MiB.
 An executable of the same name in completions.d/, found independently in
 just the same way, completes the command's arguments. It gets the words
 before the one being typed, in the same directory and environment but
-without WELL_CLIENT, and must have no side effects. It prints one offer per
+without WELL_CLIENT, with standard input empty and for at most 10 seconds,
+and must have no side effects. It prints one offer per
 line, optionally followed by a tab and a description. The client matches the
 word against each offer or its description, keeps them otherwise in the order
 printed, and quotes them. With no such executable there are no offers. The
 command itself is never run for completion.
 
-well ships */new*, */resume*, */tree*, */model*, */compact*, */home*, */copy* and
+well ships */new*, */resume*, */tree*, */model*, */compact*, */sh*, */home*, */copy* and
 */quit*; see well-tui(1). For example, commands.d/effort could be:
 
 ```

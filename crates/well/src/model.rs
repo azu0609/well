@@ -148,7 +148,7 @@ pub fn reply(
         Ok(())
     };
     let request = serde_json::to_vec(&body(lines, instructions, tools, model, settings))?;
-    let exit = process::run(&mut curl, Some(request), Duration::from_secs(610), |stderr, bytes| {
+    let exit = process::run(&mut curl, Some(request), Duration::from_secs(610), &process::STOP, |stderr, bytes| {
         if stderr {
             errors.extend_from_slice(bytes);
             return Ok(());

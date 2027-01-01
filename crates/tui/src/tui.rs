@@ -18,11 +18,12 @@ use std::{
     panic,
     path::{Path, PathBuf},
     process::{ExitCode, Stdio},
+    sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use unicode_width::UnicodeWidthStr;
 use well::{
-    Entry, Event, Follow, Live, Queued, Result, Session, Stream, command, mention, process,
+    Entry, Event, Follow, Invocation, Live, Queued, Result, Session, Stream, command, mention, process,
     session::{self, Settings, State},
 };
 
@@ -52,6 +53,7 @@ struct Tui {
     quit: bool,
     editor: Editor,
     completer: Completer,
+    invocation: Option<(String, Arc<Invocation>)>,
     follow: Option<Follow>,
     screen: Screen,
     width: usize,
@@ -76,6 +78,9 @@ pub fn run(session: Option<Session>) -> Result<ExitCode> {
     term::enter()?;
     tui.show(session);
     let result = tui.run();
+    if let Some((_, invocation)) = tui.invocation.take() {
+        invocation.stop_and_wait();
+    }
     tui.stop_children();
     tui.leave();
     term::leave()?;
@@ -98,6 +103,7 @@ impl Tui {
             quit: false,
             editor: Editor::default(),
             completer: Completer::new(&dir),
+            invocation: None,
             follow: None,
             screen: Screen::default(),
             width: screen::width(),
@@ -124,8 +130,10 @@ impl Tui {
     fn open(&mut self, session: Option<Session>) {
         self.leave();
         let dir = session.as_ref().map_or_else(|| self.dir.clone(), |session| session.dir().into());
+        let typed = self.editor.take();
         let old = mem::replace(self, Tui::new(dir));
         (self.children, self.screen, self.keyboard, self.full) = (old.children, old.screen, old.keyboard, old.full);
+        self.editor.set(typed);
         self.show(session);
     }
 
@@ -140,6 +148,7 @@ impl Tui {
 
     fn run(&mut self) -> Result<()> {
         while !process::stopped() && !self.quit {
+            self.settle();
             self.poll();
             self.draw()?;
             let follow = self.follow.iter().flat_map(Follow::fds);
@@ -160,7 +169,7 @@ impl Tui {
     }
 
     fn timeout(&self) -> Option<Duration> {
-        let spinner = self.runner.is_some().then_some(Duration::from_millis(80));
+        let spinner = (self.runner.is_some() || self.invocation.is_some()).then_some(Duration::from_millis(80));
         let job = self.completer.deadline().map(|deadline| deadline.saturating_duration_since(Instant::now()));
         spinner.into_iter().chain(job).min()
     }
@@ -188,10 +197,10 @@ impl Tui {
         match key {
             Key::Enter if alt || shift => e.insert("\n"),
             Key::Char('j') if ctrl => e.insert("\n"),
-            Key::Enter if self.completer.chosen.is_some() => self.accept()?,
-            Key::Enter => self.submit()?,
+            Key::Enter if self.completer.chosen.is_some() => self.accept(),
+            Key::Enter => self.submit(),
             Key::Char('c') if ctrl && !e.text.is_empty() => _ = e.take(),
-            Key::Char('c') if ctrl && self.runner.is_some() => self.stop(),
+            Key::Char('c') if ctrl && (self.runner.is_some() || self.invocation.is_some()) => self.stop(),
             Key::Char('c') if ctrl => return Ok(true),
             Key::Char('d') if ctrl && e.text.is_empty() => return Ok(true),
             Key::Char('d') if ctrl => e.delete(e.at..e.right()),
@@ -246,30 +255,45 @@ impl Tui {
         }
     }
 
-    fn submit(&mut self) -> io::Result<()> {
+    fn submit(&mut self) {
         let text = self.editor.text.trim().to_owned();
         if text.is_empty() {
-            return Ok(());
+            return;
         }
-        if command::split(&text).is_none() {
-            self.editor.take();
+        let slash = command::split(&text).is_some();
+        if slash && self.invocation.is_some() {
+            self.blocks.push((Kind::Error, "a command is still running; esc stops it".into()));
+            return;
+        }
+        self.editor.take();
+        if slash {
+            let session = self.session.as_ref().map(|session| session.path.clone());
+            let invocation = Invocation::start(self.dir.clone(), session, text.clone());
+            self.invocation = Some((text, invocation));
+        } else {
             self.deliver(text);
-            return Ok(());
         }
-        let session = self.session.as_ref().map(|session| session.path.clone());
-        match command::run(&self.dir, session.as_deref(), &text) {
+    }
+
+    fn settle(&mut self) {
+        let Some((text, invocation)) = &self.invocation else { return };
+        let Some(end) = invocation.finished() else { return };
+        let result = end.result.clone();
+        let status = if result.is_ok() { Status::Passed } else { Status::Failed };
+        self.blocks.push((Kind::Command(status), text.clone()));
+        self.blocks.push((Kind::Said(status), invocation.tail(usize::MAX)));
+        if result.is_err() && self.editor.text.is_empty() {
+            self.editor.set(text.clone());
+        }
+        self.invocation = None;
+        match result {
             Ok(effect) => {
-                self.editor.take();
-                self.blocks.push((Kind::Command(Status::Passed), text));
                 if let Err(error) = self.apply(effect) {
                     self.blocks.push((Kind::Error, error.to_string()));
                 }
             }
-            Err(error) => self
-                .blocks
-                .extend([(Kind::Command(Status::Failed), text), (Kind::Said(Status::Failed), error.to_string())]),
+            Err(error) => self.blocks.push((Kind::Said(Status::Failed), error)),
         }
-        Ok(())
     }
 
     fn apply(&mut self, effect: command::Effect) -> io::Result<()> {
@@ -284,10 +308,8 @@ impl Tui {
             self.send(effect.inbox);
         }
         if let Some(input) = effect.input {
-            self.editor.set(input);
-        }
-        if !effect.output.is_empty() {
-            self.blocks.push((Kind::Said(Status::Passed), effect.output.trim_end_matches('\n').to_owned()));
+            let typed = self.editor.take();
+            self.editor.set(if typed.is_empty() { input } else { format!("{}\n{input}", typed.trim_end()) });
         }
         if let Some(text) = effect.clipboard {
             clipboard::copy(&text)?;
@@ -296,13 +318,12 @@ impl Tui {
         Ok(())
     }
 
-    fn accept(&mut self) -> io::Result<()> {
+    fn accept(&mut self) {
         if let Some(offer) = self.completer.chosen() {
             self.editor.replace(offer.range.clone(), &offer.text);
         }
-        match self.editor.text.starts_with('/') {
-            true => self.submit(),
-            false => Ok(()),
+        if self.editor.text.starts_with('/') {
+            self.submit();
         }
     }
 
@@ -343,6 +364,9 @@ impl Tui {
     }
 
     fn stop(&mut self) {
+        if let Some((_, invocation)) = &self.invocation {
+            return invocation.stop();
+        }
         let Some(session) = &self.session else { return };
         match session.stop() {
             Ok(true) if session.pending() => self.start(),
@@ -425,6 +449,10 @@ impl Tui {
     fn pending(&self) -> Vec<Block> {
         let mut blocks = self.view.pending(&self.live);
         blocks.extend(self.texts().map(|(_, text)| (Kind::Queued, text.to_owned())));
+        if let Some((text, invocation)) = &self.invocation {
+            blocks.push((Kind::Command(Status::Running), text.clone()));
+            blocks.push((Kind::Said(Status::Running), invocation.tail(64 * 1024)));
+        }
         blocks
     }
 
@@ -480,6 +508,9 @@ impl Tui {
     }
 
     fn state(&self) -> Line {
+        if let Some((name, _)) = self.invocation.as_ref().and_then(|(text, _)| command::split(text)) {
+            return Line::new(format!("{} running /{name}", transcript::spinner()), colored(ACCENT));
+        }
         let activity = self.activity();
         match self.runner {
             Some(_) if self.here() => Line::new(format!("{} {activity}", transcript::spinner()), colored(ACCENT)),

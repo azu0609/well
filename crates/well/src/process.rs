@@ -119,6 +119,7 @@ pub fn run(
     command: &mut Command,
     input: Option<Vec<u8>>,
     timeout: Duration,
+    stop: &AtomicBool,
     mut chunk: impl FnMut(bool, &[u8]) -> Result<()>,
 ) -> Result<Exit> {
     let stdin = if input.is_some() { Stdio::piped() } else { Stdio::null() };
@@ -156,7 +157,7 @@ pub fn run(
         if ended.is_none() {
             let exit = match group.child.try_wait()? {
                 Some(status) => Some(Exit::Code(status.code().unwrap_or(-1))),
-                None if stopped() => Some(Exit::Stopped),
+                None if stop.load(Ordering::Relaxed) => Some(Exit::Stopped),
                 None if start.elapsed() >= timeout => Some(Exit::TimedOut),
                 None => None,
             };

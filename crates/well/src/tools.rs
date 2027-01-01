@@ -33,7 +33,7 @@ pub fn run(
     }
     let (mut head, mut tail, mut total) = (vec![], VecDeque::new(), 0);
     let mut whole = None;
-    let exit = process::run(&mut tool, Some(arguments.into()), Duration::MAX, |_, bytes| {
+    let exit = process::run(&mut tool, Some(arguments.into()), Duration::MAX, &process::STOP, |_, bytes| {
         if total <= LIMIT && total + bytes.len() > LIMIT {
             whole = keep(&[&head, tail.make_contiguous()]).ok();
         }

@@ -98,9 +98,14 @@ data class Effect(
     val inbox: List<JsonObject>,
     val input: String? = null,
     val clipboard: String? = null,
-    val output: String,
     val quit: Boolean = false,
 )
+
+sealed interface Progress {
+    class Said(val text: String) : Progress
+
+    class Done(val effect: Effect) : Progress
+}
 
 sealed interface Event {
     data object Reset : Event

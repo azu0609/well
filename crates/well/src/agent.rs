@@ -313,7 +313,7 @@ impl Run {
             };
         }
         let (mut stdout, mut stderr) = (vec![], vec![]);
-        let exit = process::run(&mut command, None, Duration::from_secs(10), |error, bytes| {
+        let exit = process::run(&mut command, None, Duration::from_secs(10), &process::STOP, |error, bytes| {
             (if error { &mut stderr } else { &mut stdout }).extend_from_slice(bytes);
             Ok(())
         })?;

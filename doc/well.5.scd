@@ -322,19 +322,23 @@ writes is ever read back.
 # INSTRUCTIONS
 
 Before its first model reply, after the inbox has been drained, a runner
-builds the model's instructions from, in order:
+builds the model's instructions from the files in $XDG_CONFIG_HOME/well/agents.d/
+in name order, skipping dot files. There is no built-in prompt.
 
-- each file in $XDG_CONFIG_HOME/well/agents.d/ in name order, skipping
-  dot files. An executable file is run in the session's directory with a
-  10 second limit, with WELL_SESSION and the session's settings as
-  WELL_MODEL, WELL_EFFORT, WELL_CONTEXT and WELL_EXTS in its environment, and its
-  output is used instead; if it fails, so does the reply;
-- the session's directory and file name.
+An executable file is run in the session's directory with a 10 second limit,
+with WELL_SESSION and the session's settings as WELL_MODEL, WELL_EFFORT,
+WELL_CONTEXT and WELL_EXTS in its environment. Its output is used instead of
+its contents; if it fails, so does the reply.
 
-There is no built-in prompt.
+To tell the model the working directory and session path, for example, make
+_agents.d/90-context_ executable with these contents:
 
-The session's directory decides everything else: what an agents.d program
-finds, and where bash runs. A directory gets hooks of its own through a program
+```
+#!/bin/sh
+printf 'cwd:%s\\n\\nsession:%s\\n' "$PWD" "$WELL_SESSION"
+```
+
+A directory gets hooks of its own through a program
 in agents.d that tells sessions apart by where it runs. Nothing found in a
 session's directory is ever run by itself, so a cloned repository can say
 things to the model but cannot run code by being there.

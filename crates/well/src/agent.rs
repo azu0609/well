@@ -280,9 +280,7 @@ impl Run {
             .filter(|path| path.is_file())
             .collect();
         programs.sort();
-        let mut parts = programs.iter().map(|file| self.agent(file, settings)).collect::<Result<Vec<_>>>()?;
-        parts.push(format!("cwd:{}", self.dir.display()));
-        parts.push(format!("session:{}", self.path.display()));
+        let parts = programs.iter().map(|file| self.agent(file, settings)).collect::<Result<Vec<_>>>()?;
         let parts: Vec<_> = parts.iter().map(|part| part.trim()).filter(|part| !part.is_empty()).collect();
         Ok(parts.join("\n\n"))
     }

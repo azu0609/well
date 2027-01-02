@@ -149,6 +149,9 @@ impl Tui {
     fn run(&mut self) -> Result<()> {
         while !process::stopped() && !self.quit {
             self.settle();
+            if self.quit {
+                break;
+            }
             self.poll();
             self.draw()?;
             let follow = self.follow.iter().flat_map(Follow::fds);
@@ -512,11 +515,23 @@ impl Tui {
             return Line::new(format!("{} running /{name}", transcript::spinner()), colored(ACCENT));
         }
         let activity = self.activity();
-        match self.runner {
+        let line = match self.runner {
             Some(_) if self.here() => Line::new(format!("{} {activity}", transcript::spinner()), colored(ACCENT)),
             Some(_) => Line::new(format!("{activity} elsewhere"), colored(ACCENT)),
             None if self.view.state == State::Owed => Line::new("interrupted", colored(Color::Yellow)),
             None => Line::default(),
+        };
+        let streamed: usize = self
+            .live
+            .iter()
+            .filter(|live| live.kind != Stream::Output)
+            .map(|live| live.name.len() + live.text.len())
+            .sum();
+        let approx = (streamed as u64).div_ceil(4);
+        if approx > 0 && line.width() > 0 {
+            line.and(format!(" · ~{} tokens", compact(approx)), colored(GRAY))
+        } else {
+            line
         }
     }
 
@@ -592,6 +607,12 @@ impl Tui {
         self.printed = self.blocks.len();
         let mut rows = transcript::render(&self.pending(), width, self.full, None);
         rows.push(Line::default());
+        let indent = Line::new("  ", Default::default());
+        let state = self.state();
+        if state.width() > 0 {
+            rows.push(indent.clone().append(state.clip(width.saturating_sub(2))));
+            rows.push(Line::default());
+        }
         let bar = Line::new("▌ ", colored(ACCENT));
         let (lines, (row, col)) = self.editor.layout(width - 2);
         let cursor = (rows.len() + row, 2 + col);
@@ -600,12 +621,11 @@ impl Tui {
         } else {
             rows.extend(lines.into_iter().map(|line| bar.clone().and(line, Default::default())));
         }
-        let indent = Line::new("  ", Default::default());
         rows.extend(self.offers(width));
         rows.push(Line::default());
-        let (usage, state) = (self.usage(), self.state());
-        if usage.width() + state.width() > 0 {
-            rows.push(indent.clone().append(Line::spread(usage, state, width - 2)));
+        let usage = self.usage();
+        if usage.width() > 0 {
+            rows.push(indent.clone().append(usage.clip(width.saturating_sub(2))));
         }
         let place = Line::new(self.place(), colored(GRAY));
         rows.push(indent.append(Line::spread(place, self.model(), width - 2)));

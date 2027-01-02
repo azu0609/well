@@ -138,8 +138,6 @@
     <string name="sent_usage">%1$s fresh, %2$s back</string>
     <string name="cache">Cache</string>
     <string name="cache_usage">%1$s read, %2$.1f%% of input</string>
-    <string name="tree">Tree</string>
-    <string name="tree_summary">Messages and their branches</string>
 
     <string name="prompt">Awaiting a human…</string>
     <string name="prompt_running">Steer…</string>
@@ -196,7 +194,6 @@
     <string name="stream_ended">well-serve ended the stream</string>
     <string name="server_answered">well-serve answered %1$d</string>
     <string name="server_unreachable">Cannot reach well-serve at %1$s: %2$s</string>
-    <string name="step_missing">That step is not in the tree</string>
     <string name="no_camera">No camera app available</string>
     <string name="file_unreadable">Cannot read %1$s</string>
 

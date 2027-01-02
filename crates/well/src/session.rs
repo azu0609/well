@@ -265,6 +265,24 @@ fn ends_line(file: &File, offset: u64, len: u64) -> bool {
     offset <= len && file.read_exact_at(&mut byte, offset - 1).is_ok() && byte == *b"\n"
 }
 
+pub(crate) fn ends_step(file: &File, end: u64) -> io::Result<bool> {
+    if end == 0 || end > file.metadata()?.len() {
+        return Ok(false);
+    }
+    let mut size = 1024;
+    loop {
+        let start = end.saturating_sub(size);
+        let mut bytes = vec![0; (end - start) as usize];
+        file.read_exact_at(&mut bytes, start)?;
+        let Some(bytes) = bytes.strip_suffix(b"\n") else { return Ok(false) };
+        let line = bytes.rsplit(|&b| b == b'\n').next().unwrap();
+        if start == 0 || line.len() < bytes.len() {
+            return Ok(serde_json::from_slice(line).is_ok_and(|line| kind(&line) == "well.step"));
+        }
+        size *= 4;
+    }
+}
+
 pub fn load(path: &Path) -> io::Result<Vec<Value>> {
     let lines = Tail::new(path, 0).read()?.into_iter().filter_map(|change| match change {
         Change::Line(_, line) => parse(&line),

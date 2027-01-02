@@ -59,17 +59,6 @@ data class Brought(
 data class Profile(val name: String, val hostname: String = "", val icon: Pictogram? = null)
 
 @Serializable
-data class Node(
-    val parent: Int? = null,
-    val step: Int,
-    val end: Long,
-    val user: Boolean,
-    val text: String,
-    val files: List<String>,
-    val tips: List<String>,
-)
-
-@Serializable
 enum class Stream {
     @SerialName("thought") Thought,
     @SerialName("agent") Agent,

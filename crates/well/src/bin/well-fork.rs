@@ -6,9 +6,6 @@ fn run() -> Result<()> {
     let [session, end] = &args[..] else { return Err("usage: well-fork SESSION END".into()) };
     let path = Path::new(session).canonicalize()?;
     let end = end.to_string_lossy().parse()?;
-    if !well::ends(&path)?.contains(&end) {
-        return Err("end must be where one of the session's steps ends".into());
-    }
     println!("{}", Session::fork(&path, end)?.path.display());
     Ok(())
 }

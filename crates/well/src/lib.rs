@@ -14,7 +14,6 @@ pub mod process;
 mod runner;
 pub mod session;
 mod tools;
-mod tree;
 
 pub use attach::{Brought, Kind, brought, image_file};
 pub use follow::{Event, Follow};
@@ -24,7 +23,6 @@ pub use invocation::{Finished, Invocation};
 pub use listing::{Listed, Listing};
 pub use live::{Live, Stream};
 pub use model::{Model, models};
-pub use tree::{Node, ends, tree};
 
 use inbox::Inbox;
 use rustix::process::{Signal, set_parent_process_death_signal, setsid};
@@ -238,8 +236,15 @@ impl Session {
     }
 
     pub fn fork(path: &Path, end: u64) -> io::Result<Session> {
+        let source = File::open(path)?;
+        if !session::ends_step(&source, end)? {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "end must be where one of the session's steps ends",
+            ));
+        }
         let (fork, mut file) = Session::fresh(path.parent().unwrap(), &stem(path))?;
-        io::copy(&mut File::open(path)?.take(end), &mut file)?;
+        io::copy(&mut source.take(end), &mut file)?;
         Ok(fork)
     }
 

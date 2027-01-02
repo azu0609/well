@@ -43,7 +43,6 @@ import computer.bake.well.design.sinking
 import computer.bake.well.home.HomeSlide
 import computer.bake.well.model.Chat
 import computer.bake.well.model.Draft
-import computer.bake.well.model.Move
 import computer.bake.well.model.Tab
 import computer.bake.well.model.Well
 import computer.bake.well.net.State
@@ -99,12 +98,6 @@ internal fun ChatPage(
     if (chat != null && visible) {
         Follow(chat)
         LaunchedEffect(chat, active, chat.unseen) { if (active && chat.unseen) chat.see() }
-    }
-    val go = { move: Move ->
-        val to =
-            if (move.path != null) well.open(move.host, move.path)
-            else well.newTab(move.host, move.dir)
-        if (move.text.isNotEmpty()) to?.composer?.input(move.text)
     }
 
     val leaving = slide?.takeIf { chat != null && it.launching }
@@ -200,7 +193,6 @@ internal fun ChatPage(
                         composer,
                         feed,
                         padding,
-                        go,
                         slide,
                     )
                 is Draft ->
@@ -221,24 +213,7 @@ internal fun ChatPage(
     if (!active) return
     AddHostDialog(adding, hostsOpener, well) { adding = false }
     when (destination) {
-        is Chat -> {
-            InfoSheet(
-                sheet == "info",
-                destination,
-                well,
-                opener,
-                onTree = { sheet = "tree" },
-                onDismiss = { sheet = null },
-            )
-            TreeSheet(
-                sheet == "tree",
-                destination,
-                well,
-                opener,
-                onMove = go,
-                onDismiss = { sheet = null },
-            )
-        }
+        is Chat -> InfoSheet(sheet == "info", destination, well, opener) { sheet = null }
         is Draft ->
             DirectoryPicker(
                 sheet == "directory",

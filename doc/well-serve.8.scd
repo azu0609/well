@@ -156,14 +156,6 @@ that exists.
 	request safe to repeat: an _id_ already delivered to the session is
 	answered as if it had just been, without delivering it again.
 
-*GET /session/*_path_*/tree*
-	The session's steps, and those of every session beside it that shares
-	its first step, one JSON object per line, parents before children: the
-	index of its parent line, its step number, the byte offset where it
-	ends, whether it is a message, what it says (the message, the reply,
-	or else the calls it makes or answers, as $ or ✓ and ✗ and the command),
-	the sessions that hold it, and the sessions that end with it.
-
 *POST /session/*_path_*/fork?end=*_end_
 	Copies the session up to _end_, where one of its steps ends, into a new
 	session beside it, and answers with the new session's path.

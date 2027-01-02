@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+[ -n "$WELL_SESSION" ] || { echo 'no session yet' >&2; exit 1; }
+[ $# -le 1 ] || { echo 'usage: /fork [STEP]' >&2; exit 2; }
+step=$(well-steps "$WELL_SESSION" "$@")
+field() {
+  printf %s "$step" | jq "$@"
+}
+if [ $# -eq 1 ] && field -e '.user' >/dev/null; then
+  field -j '.text' >"${WELL_CLIENT:?}/input"
+  end=$(field '.start')
+else
+  end=$(field '.end')
+fi
+if [ "$end" = 0 ]; then
+  : >"${WELL_CLIENT:?}/open"
+else
+  well-fork "$WELL_SESSION" "$end" >"${WELL_CLIENT:?}/open"
+fi

@@ -65,14 +65,14 @@ These programs are also available to shell scripts and commands; see well(5).
 	Lists the endpoint's models, one per line, each name followed by a tab
 	and the context window, or 0 if unknown.
 
-*well-tree* [*--tsv*] _session_
-	Prints the session's tree as */tree* in well-tui(1) does. With *--tsv*,
-	a tab separates each _name_:_step_ from its description.
+*well-steps* _session_ [_step_]
+	Prints the numbered step, or the last complete step, as JSON: its start
+	and end byte offsets, whether it is a user message, and its text.
+	Steps are numbered from 1.
 
-*well-tree* _session_ _name_:_step_
-	Prints that step as JSON, with its text, whether it is a user message,
-	its end byte offset, the files that contain it, the tips that end there,
-	and its parent step, if any.
+*well-steps* *--tsv* _session_
+	Lists the steps newest first, each number and a preview separated by a
+	tab, for */fork* in well-tui(1).
 
 *well-fork* _session_ _end_
 	Copies the session through the step ending at byte offset _end_ to a

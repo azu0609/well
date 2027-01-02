@@ -438,7 +438,7 @@ word against each offer or its description, keeps them otherwise in the order
 printed, and quotes them. With no such executable there are no offers. The
 command itself is never run for completion.
 
-well ships */new*, */resume*, */tree*, */model*, */compact*, */sh*, */home*, */copy* and
+well ships */new*, */resume*, */fork*, */model*, */compact*, */sh*, */home*, */copy* and
 */quit*; see well-tui(1). For example, commands.d/effort could be:
 
 ```

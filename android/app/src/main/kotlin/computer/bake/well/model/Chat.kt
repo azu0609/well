@@ -131,6 +131,12 @@ class Chat(private val well: Well, override val host: Host, val path: String) : 
 
     override suspend fun deliver(entry: JsonObject) = host.server.append(path, entry)
 
+    fun fork(end: Long, input: String = "") = well.launch {
+        val tab =
+            if (end == 0L) well.newTab(host, dir) else well.open(host, host.server.fork(path, end))
+        if (input.isNotEmpty()) tab?.composer?.input(input)
+    }
+
     suspend fun stop() {
         stopping = true
         try {

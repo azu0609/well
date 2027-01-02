@@ -20,6 +20,7 @@ class Transcript {
     private val sets = ArrayList<JsonObject>()
     private val step = ArrayList<JsonObject>()
     private val calls = HashMap<String, Int>()
+    private var stepStart = 0L
     private var owes = false
     private var folded: Pair<Boolean, List<Row>>? = null
 
@@ -43,6 +44,7 @@ class Transcript {
             "well.step" -> {
                 unread = true
                 commit(line, end)
+                stepStart = end
             }
             "well.seen" -> unread = false
             "well.compact" -> {
@@ -102,7 +104,7 @@ class Transcript {
                                 attached(item, done),
                                 done.string("from"),
                                 time,
-                                end,
+                                stepStart,
                             )
                     item.kind == "message" && item.isAgent ->
                         items += Reply(key, text(item), time, end, images(item["content"]))

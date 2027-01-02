@@ -20,7 +20,6 @@ import computer.bake.well.text.tilde
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.glass.GlassCard
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -29,7 +28,6 @@ fun InfoSheet(
     chat: Chat,
     well: Well,
     opener: FocusRequester,
-    onTree: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val settings = chat.settings
@@ -91,13 +89,6 @@ fun InfoSheet(
                         } ?: stringResource(R.string.unknown),
                 )
             }
-        }
-        GlassCard(Modifier.fillMaxWidth()) {
-            ArrowPreference(
-                title = stringResource(R.string.tree),
-                summary = stringResource(R.string.tree_summary),
-                onClick = onTree,
-            )
         }
     }
 }

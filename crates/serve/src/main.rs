@@ -27,20 +27,14 @@ enum Action<'a> {
     View,
     Image,
     Deliver,
-    Tree,
     Fork,
     Recall(&'a str),
     Stop,
 }
 
 fn split(rest: &str) -> (&str, Action<'_>) {
-    let suffixes = [
-        ("/image", Action::Image),
-        ("/inbox", Action::Deliver),
-        ("/tree", Action::Tree),
-        ("/fork", Action::Fork),
-        ("/stop", Action::Stop),
-    ];
+    let suffixes =
+        [("/image", Action::Image), ("/inbox", Action::Deliver), ("/fork", Action::Fork), ("/stop", Action::Stop)];
     for (suffix, action) in suffixes {
         if let Some(session) = rest.strip_suffix(suffix) {
             return (session, action);
@@ -269,11 +263,13 @@ fn set_host(request: &Request) -> io::Result<Reply> {
 }
 
 fn fork(session: &Session, request: &Request) -> io::Result<Reply> {
-    let end = request.query.get("end").and_then(|end| end.parse().ok());
-    let ends = well::ends(&session.path)?;
-    match end.filter(|end| ends.contains(end)) {
-        Some(end) => Ok(Reply::text(200, Session::fork(&session.path, end)?.path.to_string_lossy())),
-        None => Ok(Reply::text(400, "end must be where one of the session's turns ends")),
+    let Some(end) = request.query.get("end").and_then(|end| end.parse().ok()) else {
+        return Ok(Reply::text(400, "expected a byte offset"));
+    };
+    match Session::fork(&session.path, end) {
+        Ok(fork) => Ok(Reply::text(200, fork.path.to_string_lossy())),
+        Err(e) if e.kind() == io::ErrorKind::InvalidInput => Ok(Reply::text(400, e.to_string())),
+        Err(e) => Err(e),
     }
 }
 
@@ -407,7 +403,6 @@ fn route(request: &Request, out: &mut TcpStream) -> io::Result<Option<Reply>> {
                 }
                 ("DELETE", Action::View) => delete(session)?,
                 ("POST", Action::Deliver) => deliver(&session, request)?,
-                ("GET", Action::Tree) => ndjson(well::tree(&session.path)?.iter().map(|node| json!(node))),
                 ("POST", Action::Fork) => fork(&session, request)?,
                 ("DELETE", Action::Recall(name)) => recall(&session, name)?,
                 ("POST", Action::Stop) if session.stop()? => match session.pending() {

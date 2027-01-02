@@ -170,8 +170,6 @@ class Server(address: String) {
         }
     }
 
-    suspend fun tree(session: String): List<Node> = ndjson(call("GET", "${at(session)}/tree"))
-
     suspend fun fork(session: String, end: Long): String =
         call("POST", "${at(session)}/fork?end=$end")
 

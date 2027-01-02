@@ -20,7 +20,7 @@ data class Said(
     val attached: List<Attached>,
     val from: String?,
     override val time: Long?,
-    val end: Long,
+    val start: Long,
 ) : Item
 
 data class Reply(

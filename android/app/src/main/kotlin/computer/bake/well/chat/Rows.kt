@@ -94,7 +94,7 @@ class Actions(
     val onOpenInTab: (session: String) -> Unit,
     val onCopy: (String) -> Unit,
     val onEdit: (Said) -> Unit,
-    val onBranch: (Reply) -> Unit,
+    val onBranch: (Long) -> Unit,
     val onRecall: (Pending) -> Unit,
 )
 
@@ -148,7 +148,7 @@ internal fun ReplyView(reply: Reply, tail: Boolean, actions: Actions) {
             add(
                 DropdownItem(
                     stringResource(R.string.branch_from_here),
-                    onClick = { actions.onBranch(reply) },
+                    onClick = { actions.onBranch(reply.end) },
                 )
             )
     }

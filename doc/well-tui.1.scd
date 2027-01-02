@@ -137,16 +137,13 @@ These ship with well:
 	sessions, newest first. Both keep to the sessions of the session's
 	directory, the \*.well files in it and in its .well/, if it has any.
 
-*/tree* [_name_:_step_]
-	Shows the session's steps as a tree, along with those of every session
-	beside it that shares its first message, as a fork does: messages,
-	replies, and the calls they make, marked $, and answer, marked ✓ or ✗; ●
-	marks where this session is. With a message's _name_:_step_, switches to
-	the session as it was just before that message, with the message typed,
-	to send again or rewrite. With any other step's, switches to the session
-	as it was right after it. Either is the session that ends there, or else
-	a fork of _name_ up to there: a copy of it in a new file beside it. Tab
-	offers the steps, as a tree.
+*/fork* [_step_]
+	Switches to a new copy of this session through its last complete step,
+	or through the numbered _step_. Choosing a user message instead copies
+	up to just before it and puts its text in the prompt to send again or
+	rewrite. For the first message this starts a fresh draft. Tab offers the
+	steps, newest first, with messages marked ▌, calls marked $ and their
+	answers marked ✓ or ✗. Step numbers start at 1.
 
 */model* _model_ [_effort_|-] [_context_] [_exts_]
 	Queues the settings at once. Without _effort_, or with -, the endpoint

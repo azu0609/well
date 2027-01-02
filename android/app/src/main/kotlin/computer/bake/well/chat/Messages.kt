@@ -39,10 +39,8 @@ import computer.bake.well.composer.ComposerState
 import computer.bake.well.design.Readable
 import computer.bake.well.home.HomeSlide
 import computer.bake.well.model.Chat
-import computer.bake.well.model.Move
 import computer.bake.well.model.Pending
 import computer.bake.well.model.Well
-import computer.bake.well.model.move
 import computer.bake.well.platform.decodeImage
 import computer.bake.well.text.phrase
 import computer.bake.well.widget.Offstage
@@ -80,7 +78,6 @@ internal fun Messages(
     composer: ComposerState,
     feed: Feed,
     padding: PaddingValues,
-    go: (Move) -> Unit,
     slide: HomeSlide?,
 ) {
     val pull =
@@ -142,11 +139,8 @@ internal fun Messages(
             onOpen = { well.open(chat.host, it) },
             onOpenInTab = { well.open(chat.host, it, newTab = true) },
             onCopy = well.platform::copy,
-            onEdit = { said -> well.launch { go(chat.host.move(chat.path, said.end, chat.dir)) } },
-            onBranch = { reply ->
-                val end = reply.end ?: return@Actions
-                well.launch { go(chat.host.move(chat.path, end, chat.dir)) }
-            },
+            onEdit = { chat.fork(it.start, it.text) },
+            onBranch = { chat.fork(it) },
             onRecall = { pending ->
                 well.launch {
                     val text = chat.recall(pending.entry)

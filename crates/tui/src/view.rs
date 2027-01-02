@@ -224,7 +224,7 @@ fn blocks_of(line: &Value, step: &Value) -> Vec<Block> {
         "message" if session::is_agent(line) => {
             [(Kind::Agent, session::text(line))].into_iter().chain(images(&line["content"])).collect()
         }
-        "reasoning" => vec![(Kind::Thought, session::texts(&line["summary"], "summary_text"))],
+        "reasoning" => vec![(Kind::Thought, session::thought(line))],
         _ => vec![],
     }
 }

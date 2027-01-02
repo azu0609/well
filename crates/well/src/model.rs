@@ -140,7 +140,8 @@ pub fn reply(
             "response.output_text.delta"
             | "response.refusal.delta"
             | "response.reasoning_summary_text.delta"
-            | "response.reasoning_text.delta" => live.push(id, event["delta"].as_str().unwrap_or("")),
+            | "response.reasoning_text.delta"
+            | "response.reasoning.delta" => live.push(id, event["delta"].as_str().unwrap_or("")),
             "response.completed" => completed = Some(event["response"].take()),
             "response.failed" | "response.incomplete" | "error" => return Err(format!("Responses API: {event}").into()),
             _ => {}

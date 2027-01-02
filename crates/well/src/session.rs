@@ -103,6 +103,11 @@ pub fn texts(parts: &Value, wanted: &str) -> String {
     texts.collect::<Vec<_>>().join("\n\n")
 }
 
+pub fn thought(line: &Value) -> String {
+    let summary = texts(&line["summary"], "summary_text");
+    if summary.is_empty() { texts(&line["content"], "reasoning_text") } else { summary }
+}
+
 pub fn text(line: &Value) -> String {
     if is_user(line) {
         line["content"][0]["text"].as_str().unwrap_or("").to_owned()

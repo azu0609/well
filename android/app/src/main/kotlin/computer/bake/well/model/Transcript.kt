@@ -107,7 +107,10 @@ class Transcript {
                     item.kind == "message" && item.isAgent ->
                         items += Reply(key, text(item), time, end, images(item["content"]))
                     item.kind == "reasoning" -> {
-                        val thought = texts(item["summary"], "summary_text")
+                        val thought =
+                            texts(item["summary"], "summary_text").ifBlank {
+                                texts(item["content"], "reasoning_text")
+                            }
                         if (thought.isNotBlank()) items += Thought(key, thought, time)
                     }
                 }

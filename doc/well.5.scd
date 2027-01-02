@@ -329,14 +329,13 @@ builds the model's instructions from, in order:
   10 second limit, with WELL_SESSION and the session's settings as
   WELL_MODEL, WELL_EFFORT, WELL_CONTEXT and WELL_EXTS in its environment, and its
   output is used instead; if it fails, so does the reply;
-- every AGENTS.md from / down to the session's directory;
 - the session's directory and file name.
 
 There is no built-in prompt.
 
-The session's directory decides everything else: which AGENTS.md apply, and
-where bash runs. A directory gets hooks of its own through a program in
-agents.d that tells sessions apart by where it runs. Nothing found in a
+The session's directory decides everything else: what an agents.d program
+finds, and where bash runs. A directory gets hooks of its own through a program
+in agents.d that tells sessions apart by where it runs. Nothing found in a
 session's directory is ever run by itself, so a cloned repository can say
 things to the model but cannot run code by being there.
 
@@ -542,14 +541,26 @@ Watch a session as it happens:
 tail -n +1 -F a.well
 ```
 
-Give sessions under ~/buddy the date and an index of their notes, from
-$XDG_CONFIG_HOME/well/agents.d/50-buddy:
+Give sessions under ~/buddy the date and an index of their notes:
 
 ```
 #!/bin/sh
 case $PWD in ~/buddy | ~/buddy/*) ;; *) exit 0 ;; esac
 date
 cat memory/index.md
+```
+
+Load every AGENTS.md from / down to the session's directory:
+
+```
+#!/bin/sh
+d=$PWD
+while :; do
+  set -- "$d/AGENTS.md" "$@"
+  [ / = "$d" ] && break
+  d=$(dirname "$d")
+done
+cat "$@" 2>/dev/null
 ```
 
 Follow up on a session in two hours:

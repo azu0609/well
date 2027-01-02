@@ -40,7 +40,7 @@ session, so end your turn when there is nothing to do until then. A message
 from another session comes with a note naming it; answer it, if it needs an
 answer, with well SESSION MESSAGE.
 
-A new session works in your directory under the same AGENTS.md, but knows
+A new session works in your directory with the same instructions, but knows
 nothing of your conversation: tell it everything it needs. @path in a
 message brings it that file."
     )

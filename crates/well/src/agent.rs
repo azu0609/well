@@ -281,10 +281,6 @@ impl Run {
             .collect();
         programs.sort();
         let mut parts = programs.iter().map(|file| self.agent(file, settings)).collect::<Result<Vec<_>>>()?;
-        let mut project: Vec<_> =
-            self.dir.ancestors().filter_map(|dir| fs::read_to_string(dir.join("AGENTS.md")).ok()).collect();
-        project.reverse();
-        parts.extend(project);
         parts.push(format!("cwd:{}", self.dir.display()));
         parts.push(format!("session:{}", self.path.display()));
         let parts: Vec<_> = parts.iter().map(|part| part.trim()).filter(|part| !part.is_empty()).collect();
